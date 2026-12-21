@@ -738,14 +738,22 @@
     }
   ],
   "parts": [
-    "binary-assets/assets.bin.gz.b64.part01",
-    "binary-assets/assets.bin.gz.b64.part02",
-    "binary-assets/assets.bin.gz.b64.part03",
-    "binary-assets/assets.bin.gz.b64.part04",
-    "binary-assets/assets.bin.gz.b64.part05",
-    "binary-assets/assets.bin.gz.b64.part06",
-    "binary-assets/assets.bin.gz.b64.part07",
-    "binary-assets/assets.bin.gz.b64.part08",
+    "binary-assets/assets.bin.gz.b64.part01a",
+    "binary-assets/assets.bin.gz.b64.part01b",
+    "binary-assets/assets.bin.gz.b64.part02a",
+    "binary-assets/assets.bin.gz.b64.part02b",
+    "binary-assets/assets.bin.gz.b64.part03a",
+    "binary-assets/assets.bin.gz.b64.part03b",
+    "binary-assets/assets.bin.gz.b64.part04a",
+    "binary-assets/assets.bin.gz.b64.part04b",
+    "binary-assets/assets.bin.gz.b64.part05a",
+    "binary-assets/assets.bin.gz.b64.part05b",
+    "binary-assets/assets.bin.gz.b64.part06a",
+    "binary-assets/assets.bin.gz.b64.part06b",
+    "binary-assets/assets.bin.gz.b64.part07a",
+    "binary-assets/assets.bin.gz.b64.part07b",
+    "binary-assets/assets.bin.gz.b64.part08a",
+    "binary-assets/assets.bin.gz.b64.part08b",
     "binary-assets/assets.bin.gz.b64.part09"
   ]
 }
