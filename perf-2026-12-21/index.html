@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Scheda D&amp;D interattiva</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header id="bar">
+  <button id="btn-menu" title="Personaggi" aria-label="Personaggi">☰</button>
+  <button id="btn-p1" class="page-btn active">Pagina 1</button>
+  <button id="btn-p2" class="page-btn">Pagina 2</button>
+  <span class="spacer"></span>
+  <button id="btn-highlight" title="Evidenzia le voci cliccabili">Voci</button>
+  <button id="btn-log" title="Registro dei tiri" aria-label="Registro dei tiri">🎲</button>
+  <button id="btn-reset" title="Azzera zoom" aria-label="Azzera zoom">⤢</button>
+</header>
+<main id="stage">
+  <div id="sheet-wrap">
+    <div id="sheet">
+      <img id="sheet-img" alt="Scheda personaggio" draggable="false">
+      <div id="hotspots"></div>
+      <div id="labels"></div>
+    </div>
+  </div>
+  <div id="hint">Tocca una voce della scheda · pizzica o rotella per ingrandire · doppio tocco per zoom</div>
+</main>
+<div id="sheet-backdrop" hidden></div>
+<section id="bottom-sheet" hidden role="dialog" aria-modal="true" aria-label="Dettaglio voce della scheda">
+  <svg id="sheet-frame" aria-hidden="true" focusable="false"></svg>
+  <div class="sheet-scroll" id="sheet-scroll">
+    <div id="sheet-content"></div>
+  </div>
+  <button id="sheet-close" title="Chiudi" aria-label="Chiudi">✕</button>
+</section>
+<div id="dialog-backdrop" hidden>
+  <div id="dialog" role="dialog" aria-modal="true" aria-label="Finestra"></div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

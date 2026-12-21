@@ -1,0 +1,4548 @@
+{
+ "demo1": [
+  {
+   "cx": 295,
+   "cy": 28,
+   "w": 190,
+   "h": 24,
+   "text": "Mira Valombra",
+   "size": 17,
+   "cls": "bold"
+  },
+  {
+   "cx": 188,
+   "cy": 56,
+   "w": 110,
+   "h": 22,
+   "text": "Guida",
+   "size": 12.5,
+   "cls": ""
+  },
+  {
+   "cx": 348,
+   "cy": 56,
+   "w": 95,
+   "h": 22,
+   "text": "Ranger",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 165,
+   "cy": 84,
+   "w": 145,
+   "h": 22,
+   "text": "Elfo",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 360,
+   "cy": 84,
+   "w": 110,
+   "h": 22,
+   "text": "—",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 450,
+   "cy": 38,
+   "w": 80,
+   "h": 34,
+   "text": "1°",
+   "size": 25,
+   "cls": "bold"
+  },
+  {
+   "cx": 450,
+   "cy": 80,
+   "w": 64,
+   "h": 16,
+   "text": "0",
+   "size": 11,
+   "cls": ""
+  },
+  {
+   "cx": 562,
+   "cy": 64,
+   "w": 72,
+   "h": 34,
+   "text": "15",
+   "size": 26,
+   "cls": "bold"
+  },
+  {
+   "cx": 663,
+   "cy": 63,
+   "w": 100,
+   "h": 44,
+   "text": "9",
+   "size": 28,
+   "cls": "bold"
+  },
+  {
+   "cx": 759,
+   "cy": 52,
+   "w": 76,
+   "h": 24,
+   "text": "—",
+   "size": 15,
+   "cls": ""
+  },
+  {
+   "cx": 759,
+   "cy": 85,
+   "w": 76,
+   "h": 20,
+   "text": "12",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 842,
+   "cy": 52,
+   "w": 76,
+   "h": 24,
+   "text": "0",
+   "size": 15,
+   "cls": ""
+  },
+  {
+   "cx": 842,
+   "cy": 85,
+   "w": 76,
+   "h": 20,
+   "text": "1 (d10)",
+   "size": 11.5,
+   "cls": ""
+  },
+  {
+   "cx": 100,
+   "cy": 190,
+   "w": 140,
+   "h": 44,
+   "text": "+2",
+   "size": 30,
+   "cls": "bold"
+  },
+  {
+   "cx": 427,
+   "cy": 190,
+   "w": 128,
+   "h": 40,
+   "text": "+3",
+   "size": 23,
+   "cls": "bold"
+  },
+  {
+   "cx": 582,
+   "cy": 190,
+   "w": 128,
+   "h": 40,
+   "text": "9 m",
+   "size": 21,
+   "cls": "bold"
+  },
+  {
+   "cx": 737,
+   "cy": 190,
+   "w": 128,
+   "h": 40,
+   "text": "Media",
+   "size": 18,
+   "cls": "bold"
+  },
+  {
+   "cx": 887,
+   "cy": 190,
+   "w": 133,
+   "h": 40,
+   "text": "14",
+   "size": 23,
+   "cls": "bold"
+  },
+  {
+   "cx": 82,
+   "cy": 288,
+   "w": 64,
+   "h": 36,
+   "text": "+0",
+   "size": 22,
+   "cls": "bold"
+  },
+  {
+   "cx": 150,
+   "cy": 290,
+   "w": 48,
+   "h": 22,
+   "text": "10",
+   "size": 15,
+   "cls": ""
+  },
+  {
+   "cx": 36,
+   "cy": 342,
+   "w": 16,
+   "h": 16,
+   "text": "●",
+   "size": 10,
+   "cls": "red mark"
+  },
+  {
+   "cx": 68,
+   "cy": 342,
+   "w": 30,
+   "h": 18,
+   "text": "+2",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 68,
+   "cy": 368,
+   "w": 30,
+   "h": 18,
+   "text": "+0",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 82,
+   "cy": 445,
+   "w": 64,
+   "h": 36,
+   "text": "+3",
+   "size": 22,
+   "cls": "bold"
+  },
+  {
+   "cx": 150,
+   "cy": 446,
+   "w": 48,
+   "h": 22,
+   "text": "16",
+   "size": 15,
+   "cls": ""
+  },
+  {
+   "cx": 36,
+   "cy": 495,
+   "w": 16,
+   "h": 16,
+   "text": "●",
+   "size": 10,
+   "cls": "red mark"
+  },
+  {
+   "cx": 68,
+   "cy": 495,
+   "w": 30,
+   "h": 18,
+   "text": "+5",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 68,
+   "cy": 520,
+   "w": 30,
+   "h": 18,
+   "text": "+3",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 36,
+   "cy": 538,
+   "w": 16,
+   "h": 16,
+   "text": "●",
+   "size": 10,
+   "cls": "red mark"
+  },
+  {
+   "cx": 68,
+   "cy": 538,
+   "w": 30,
+   "h": 18,
+   "text": "+5",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 68,
+   "cy": 556,
+   "w": 30,
+   "h": 18,
+   "text": "+3",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 82,
+   "cy": 633,
+   "w": 64,
+   "h": 36,
+   "text": "+2",
+   "size": 22,
+   "cls": "bold"
+  },
+  {
+   "cx": 150,
+   "cy": 633,
+   "w": 48,
+   "h": 22,
+   "text": "14",
+   "size": 15,
+   "cls": ""
+  },
+  {
+   "cx": 68,
+   "cy": 683,
+   "w": 30,
+   "h": 18,
+   "text": "+2",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 247,
+   "cy": 198,
+   "w": 64,
+   "h": 36,
+   "text": "+0",
+   "size": 22,
+   "cls": "bold"
+  },
+  {
+   "cx": 315,
+   "cy": 193,
+   "w": 48,
+   "h": 22,
+   "text": "11",
+   "size": 15,
+   "cls": ""
+  },
+  {
+   "cx": 241,
+   "cy": 243,
+   "w": 30,
+   "h": 18,
+   "text": "+0",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 241,
+   "cy": 268,
+   "w": 30,
+   "h": 18,
+   "text": "+0",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 241,
+   "cy": 286,
+   "w": 30,
+   "h": 18,
+   "text": "+0",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 212,
+   "cy": 304,
+   "w": 16,
+   "h": 16,
+   "text": "●",
+   "size": 10,
+   "cls": "red mark"
+  },
+  {
+   "cx": 241,
+   "cy": 304,
+   "w": 30,
+   "h": 18,
+   "text": "+2",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 241,
+   "cy": 322,
+   "w": 30,
+   "h": 18,
+   "text": "+0",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 241,
+   "cy": 340,
+   "w": 30,
+   "h": 18,
+   "text": "+0",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 247,
+   "cy": 419,
+   "w": 64,
+   "h": 36,
+   "text": "+2",
+   "size": 22,
+   "cls": "bold"
+  },
+  {
+   "cx": 315,
+   "cy": 421,
+   "w": 48,
+   "h": 22,
+   "text": "14",
+   "size": 15,
+   "cls": ""
+  },
+  {
+   "cx": 241,
+   "cy": 467,
+   "w": 30,
+   "h": 18,
+   "text": "+2",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 212,
+   "cy": 493,
+   "w": 16,
+   "h": 16,
+   "text": "●",
+   "size": 10,
+   "cls": "red mark"
+  },
+  {
+   "cx": 241,
+   "cy": 493,
+   "w": 30,
+   "h": 18,
+   "text": "+4",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 241,
+   "cy": 511,
+   "w": 30,
+   "h": 18,
+   "text": "+2",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 241,
+   "cy": 529,
+   "w": 30,
+   "h": 18,
+   "text": "+2",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 212,
+   "cy": 547,
+   "w": 16,
+   "h": 16,
+   "text": "●",
+   "size": 10,
+   "cls": "red mark"
+  },
+  {
+   "cx": 241,
+   "cy": 547,
+   "w": 30,
+   "h": 18,
+   "text": "+4",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 212,
+   "cy": 565,
+   "w": 16,
+   "h": 16,
+   "text": "●",
+   "size": 10,
+   "cls": "red mark"
+  },
+  {
+   "cx": 241,
+   "cy": 565,
+   "w": 30,
+   "h": 18,
+   "text": "+4",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 247,
+   "cy": 639,
+   "w": 64,
+   "h": 36,
+   "text": "+1",
+   "size": 22,
+   "cls": "bold"
+  },
+  {
+   "cx": 315,
+   "cy": 641,
+   "w": 48,
+   "h": 22,
+   "text": "12",
+   "size": 15,
+   "cls": ""
+  },
+  {
+   "cx": 241,
+   "cy": 692,
+   "w": 30,
+   "h": 18,
+   "text": "+1",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 241,
+   "cy": 718,
+   "w": 30,
+   "h": 18,
+   "text": "+1",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 241,
+   "cy": 736,
+   "w": 30,
+   "h": 18,
+   "text": "+1",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 241,
+   "cy": 754,
+   "w": 30,
+   "h": 18,
+   "text": "+1",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 241,
+   "cy": 772,
+   "w": 30,
+   "h": 18,
+   "text": "+1",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 100,
+   "cy": 763,
+   "w": 60,
+   "h": 36,
+   "text": "★",
+   "size": 27,
+   "cls": "red"
+  },
+  {
+   "cx": 186,
+   "cy": 891,
+   "w": 316,
+   "h": 56,
+   "text": "Armature leggere e medie, scudi.\nArmi semplici e da guerra.\nStrumenti da cartografo.",
+   "size": 10,
+   "cls": "block"
+  },
+  {
+   "cx": 460,
+   "cy": 262.5,
+   "w": 180,
+   "h": 22,
+   "text": "Arco lungo",
+   "size": 12.5,
+   "cls": ""
+  },
+  {
+   "cx": 595,
+   "cy": 262.5,
+   "w": 74,
+   "h": 22,
+   "text": "+5",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 697,
+   "cy": 262.5,
+   "w": 120,
+   "h": 22,
+   "text": "1d8+3 perforanti",
+   "size": 11.5,
+   "cls": ""
+  },
+  {
+   "cx": 857,
+   "cy": 262.5,
+   "w": 190,
+   "h": 22,
+   "text": "Vessazione · gittata 45/180 m",
+   "size": 10.5,
+   "cls": ""
+  },
+  {
+   "cx": 460,
+   "cy": 287.5,
+   "w": 180,
+   "h": 22,
+   "text": "Spada corta",
+   "size": 12.5,
+   "cls": ""
+  },
+  {
+   "cx": 595,
+   "cy": 287.5,
+   "w": 74,
+   "h": 22,
+   "text": "+5",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 697,
+   "cy": 287.5,
+   "w": 120,
+   "h": 22,
+   "text": "1d6+3 perforanti",
+   "size": 11.5,
+   "cls": ""
+  },
+  {
+   "cx": 857,
+   "cy": 287.5,
+   "w": 190,
+   "h": 22,
+   "text": "Rallentamento · leggera",
+   "size": 10.5,
+   "cls": ""
+  },
+  {
+   "cx": 460,
+   "cy": 312.5,
+   "w": 180,
+   "h": 22,
+   "text": "Marchio del Cacciatore",
+   "size": 12.5,
+   "cls": ""
+  },
+  {
+   "cx": 595,
+   "cy": 312.5,
+   "w": 74,
+   "h": 22,
+   "text": "CD 12",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 697,
+   "cy": 312.5,
+   "w": 120,
+   "h": 22,
+   "text": "+1d6 a ogni colpo",
+   "size": 11.5,
+   "cls": ""
+  },
+  {
+   "cx": 857,
+   "cy": 312.5,
+   "w": 190,
+   "h": 22,
+   "text": "Concentrazione, 1 ora",
+   "size": 10.5,
+   "cls": ""
+  },
+  {
+   "cx": 667,
+   "cy": 595,
+   "w": 580,
+   "h": 234,
+   "text": "Nemico prescelto: Marchio del Cacciatore sempre preparato.\nEsploratore esperto: competenza in due abilità, vantaggio alle prove di Saggezza (Sopravvivenza) per seguire tracce.\nMaestria nelle armi: Vessazione (arco lungo), Rallentamento (spada corta).",
+   "size": 11.5,
+   "cls": "block"
+  },
+  {
+   "cx": 510,
+   "cy": 875,
+   "w": 270,
+   "h": 210,
+   "text": "Scurovisione 18 m.\nAscendenza fatata: vantaggio contro affascinato.\nTrance: riposo lungo in 4 ore.\nSensi acuti: Percezione.\nLignaggio elfico: incantesimo del lignaggio al livello 3.",
+   "size": 11,
+   "cls": "block"
+  },
+  {
+   "cx": 825,
+   "cy": 875,
+   "w": 270,
+   "h": 210,
+   "text": "Iniziato alla magia (Druido): trucchetti Guida e un altro, incantesimo di 1° livello una volta al giorno.",
+   "size": 11,
+   "cls": "block"
+  }
+ ],
+ "demo2": [
+  {
+   "cx": 135,
+   "cy": 28,
+   "w": 220,
+   "h": 26,
+   "text": "Saggezza",
+   "size": 15,
+   "cls": "bold"
+  },
+  {
+   "cx": 50,
+   "cy": 72,
+   "w": 56,
+   "h": 28,
+   "text": "+2",
+   "size": 17,
+   "cls": "bold"
+  },
+  {
+   "cx": 50,
+   "cy": 107,
+   "w": 56,
+   "h": 28,
+   "text": "12",
+   "size": 17,
+   "cls": "bold"
+  },
+  {
+   "cx": 50,
+   "cy": 142,
+   "w": 56,
+   "h": 28,
+   "text": "+4",
+   "size": 17,
+   "cls": "bold"
+  },
+  {
+   "cx": 312,
+   "cy": 115,
+   "w": 26,
+   "h": 18,
+   "text": "2",
+   "size": 11.5,
+   "cls": "bold"
+  },
+  {
+   "cx": 50,
+   "cy": 237,
+   "w": 30,
+   "h": 20,
+   "text": "T",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 237,
+   "w": 180,
+   "h": 20,
+   "text": "Guida",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 280,
+   "cy": 237,
+   "w": 52,
+   "h": 20,
+   "text": "az.",
+   "size": 8.5,
+   "cls": ""
+  },
+  {
+   "cx": 347,
+   "cy": 237,
+   "w": 70,
+   "h": 20,
+   "text": "cont.",
+   "size": 8.5,
+   "cls": ""
+  },
+  {
+   "cx": 401,
+   "cy": 237,
+   "w": 18,
+   "h": 18,
+   "text": "◆",
+   "size": 11,
+   "cls": "red"
+  },
+  {
+   "cx": 50,
+   "cy": 262,
+   "w": 30,
+   "h": 20,
+   "text": "1",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 262,
+   "w": 180,
+   "h": 20,
+   "text": "Marchio del Cacciatore",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 280,
+   "cy": 262,
+   "w": 52,
+   "h": 20,
+   "text": "az. bonus",
+   "size": 8.5,
+   "cls": ""
+  },
+  {
+   "cx": 347,
+   "cy": 262,
+   "w": 70,
+   "h": 20,
+   "text": "27 m",
+   "size": 8.5,
+   "cls": ""
+  },
+  {
+   "cx": 401,
+   "cy": 262,
+   "w": 18,
+   "h": 18,
+   "text": "◆",
+   "size": 11,
+   "cls": "red"
+  },
+  {
+   "cx": 50,
+   "cy": 287,
+   "w": 30,
+   "h": 20,
+   "text": "1",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 287,
+   "w": 180,
+   "h": 20,
+   "text": "Cura Ferite",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 280,
+   "cy": 287,
+   "w": 52,
+   "h": 20,
+   "text": "az.",
+   "size": 8.5,
+   "cls": ""
+  },
+  {
+   "cx": 347,
+   "cy": 287,
+   "w": 70,
+   "h": 20,
+   "text": "cont.",
+   "size": 8.5,
+   "cls": ""
+  },
+  {
+   "cx": 822,
+   "cy": 92,
+   "w": 270,
+   "h": 84,
+   "text": "Mantello verde scuro, arco lungo in legno chiaro, capelli neri raccolti.",
+   "size": 11,
+   "cls": "block"
+  },
+  {
+   "cx": 822,
+   "cy": 270,
+   "w": 270,
+   "h": 170,
+   "text": "Guida delle Marche Boscose, conosce sentieri che non compaiono sulle mappe.",
+   "size": 11,
+   "cls": "block"
+  },
+  {
+   "cx": 875,
+   "cy": 376,
+   "w": 160,
+   "h": 22,
+   "text": "Neutrale buono",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 822,
+   "cy": 461,
+   "w": 270,
+   "h": 48,
+   "text": "Comune, Elfico, Silvano",
+   "size": 11.5,
+   "cls": "block"
+  },
+  {
+   "cx": 822,
+   "cy": 642,
+   "w": 270,
+   "h": 234,
+   "text": "Armatura di cuoio borchiato, arco lungo, 20 frecce, due spade corte, zaino da esploratore, corda (15 m), razioni (5 giorni).",
+   "size": 11,
+   "cls": "block"
+  },
+  {
+   "cx": 886,
+   "cy": 922,
+   "w": 42,
+   "h": 26,
+   "text": "15",
+   "size": 16,
+   "cls": "bold"
+  }
+ ],
+ "shot1": [
+  {
+   "cx": 295,
+   "cy": 28,
+   "w": 190,
+   "h": 24,
+   "text": "Mira Valombra",
+   "size": 17,
+   "cls": "bold"
+  },
+  {
+   "cx": 188,
+   "cy": 56,
+   "w": 110,
+   "h": 22,
+   "text": "Guida",
+   "size": 12.5,
+   "cls": ""
+  },
+  {
+   "cx": 348,
+   "cy": 56,
+   "w": 95,
+   "h": 22,
+   "text": "Ranger",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 165,
+   "cy": 84,
+   "w": 145,
+   "h": 22,
+   "text": "Elfo",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 360,
+   "cy": 84,
+   "w": 110,
+   "h": 22,
+   "text": "—",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 450,
+   "cy": 38,
+   "w": 80,
+   "h": 34,
+   "text": "7°",
+   "size": 25,
+   "cls": "bold"
+  },
+  {
+   "cx": 450,
+   "cy": 80,
+   "w": 64,
+   "h": 16,
+   "text": "18",
+   "size": 11,
+   "cls": ""
+  },
+  {
+   "cx": 562,
+   "cy": 64,
+   "w": 72,
+   "h": 34,
+   "text": "14",
+   "size": 26,
+   "cls": "bold"
+  },
+  {
+   "cx": 663,
+   "cy": 63,
+   "w": 100,
+   "h": 44,
+   "text": "13",
+   "size": 28,
+   "cls": "bold"
+  },
+  {
+   "cx": 759,
+   "cy": 52,
+   "w": 76,
+   "h": 24,
+   "text": "—",
+   "size": 15,
+   "cls": ""
+  },
+  {
+   "cx": 759,
+   "cy": 85,
+   "w": 76,
+   "h": 20,
+   "text": "12",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 842,
+   "cy": 52,
+   "w": 76,
+   "h": 24,
+   "text": "0",
+   "size": 15,
+   "cls": ""
+  },
+  {
+   "cx": 842,
+   "cy": 85,
+   "w": 76,
+   "h": 20,
+   "text": "7 (d10)",
+   "size": 11.5,
+   "cls": ""
+  },
+  {
+   "cx": 906,
+   "cy": 60,
+   "w": 22,
+   "h": 20,
+   "text": "◆",
+   "size": 15,
+   "cls": "red"
+  },
+  {
+   "cx": 906,
+   "cy": 88,
+   "w": 22,
+   "h": 20,
+   "text": "◆",
+   "size": 15,
+   "cls": "red"
+  },
+  {
+   "cx": 928,
+   "cy": 60,
+   "w": 22,
+   "h": 20,
+   "text": "◆",
+   "size": 15,
+   "cls": "red"
+  },
+  {
+   "cx": 928,
+   "cy": 88,
+   "w": 22,
+   "h": 20,
+   "text": "◆",
+   "size": 15,
+   "cls": "red"
+  },
+  {
+   "cx": 950,
+   "cy": 60,
+   "w": 22,
+   "h": 20,
+   "text": "◆",
+   "size": 15,
+   "cls": "red"
+  },
+  {
+   "cx": 950,
+   "cy": 88,
+   "w": 22,
+   "h": 20,
+   "text": "◆",
+   "size": 15,
+   "cls": "red"
+  },
+  {
+   "cx": 100,
+   "cy": 190,
+   "w": 140,
+   "h": 44,
+   "text": "+2",
+   "size": 30,
+   "cls": "bold"
+  },
+  {
+   "cx": 427,
+   "cy": 190,
+   "w": 128,
+   "h": 40,
+   "text": "+3",
+   "size": 23,
+   "cls": "bold"
+  },
+  {
+   "cx": 582,
+   "cy": 190,
+   "w": 128,
+   "h": 40,
+   "text": "9 m",
+   "size": 21,
+   "cls": "bold"
+  },
+  {
+   "cx": 737,
+   "cy": 190,
+   "w": 128,
+   "h": 40,
+   "text": "Media",
+   "size": 18,
+   "cls": "bold"
+  },
+  {
+   "cx": 887,
+   "cy": 190,
+   "w": 133,
+   "h": 40,
+   "text": "14",
+   "size": 23,
+   "cls": "bold"
+  },
+  {
+   "cx": 82,
+   "cy": 288,
+   "w": 64,
+   "h": 36,
+   "text": "+0",
+   "size": 22,
+   "cls": "bold"
+  },
+  {
+   "cx": 150,
+   "cy": 290,
+   "w": 48,
+   "h": 22,
+   "text": "10",
+   "size": 15,
+   "cls": ""
+  },
+  {
+   "cx": 36,
+   "cy": 342,
+   "w": 16,
+   "h": 16,
+   "text": "●",
+   "size": 10,
+   "cls": "red mark"
+  },
+  {
+   "cx": 68,
+   "cy": 342,
+   "w": 30,
+   "h": 18,
+   "text": "+2",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 68,
+   "cy": 368,
+   "w": 30,
+   "h": 18,
+   "text": "+0",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 82,
+   "cy": 445,
+   "w": 64,
+   "h": 36,
+   "text": "+3",
+   "size": 22,
+   "cls": "bold"
+  },
+  {
+   "cx": 150,
+   "cy": 446,
+   "w": 48,
+   "h": 22,
+   "text": "16",
+   "size": 15,
+   "cls": ""
+  },
+  {
+   "cx": 36,
+   "cy": 495,
+   "w": 16,
+   "h": 16,
+   "text": "●",
+   "size": 10,
+   "cls": "red mark"
+  },
+  {
+   "cx": 68,
+   "cy": 495,
+   "w": 30,
+   "h": 18,
+   "text": "+5",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 68,
+   "cy": 520,
+   "w": 30,
+   "h": 18,
+   "text": "+3",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 36,
+   "cy": 538,
+   "w": 16,
+   "h": 16,
+   "text": "●",
+   "size": 10,
+   "cls": "red mark"
+  },
+  {
+   "cx": 68,
+   "cy": 538,
+   "w": 30,
+   "h": 18,
+   "text": "+5",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 68,
+   "cy": 556,
+   "w": 30,
+   "h": 18,
+   "text": "+3",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 82,
+   "cy": 633,
+   "w": 64,
+   "h": 36,
+   "text": "+2",
+   "size": 22,
+   "cls": "bold"
+  },
+  {
+   "cx": 150,
+   "cy": 633,
+   "w": 48,
+   "h": 22,
+   "text": "14",
+   "size": 15,
+   "cls": ""
+  },
+  {
+   "cx": 68,
+   "cy": 683,
+   "w": 30,
+   "h": 18,
+   "text": "+2",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 247,
+   "cy": 198,
+   "w": 64,
+   "h": 36,
+   "text": "+0",
+   "size": 22,
+   "cls": "bold"
+  },
+  {
+   "cx": 315,
+   "cy": 193,
+   "w": 48,
+   "h": 22,
+   "text": "11",
+   "size": 15,
+   "cls": ""
+  },
+  {
+   "cx": 241,
+   "cy": 243,
+   "w": 30,
+   "h": 18,
+   "text": "+0",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 241,
+   "cy": 268,
+   "w": 30,
+   "h": 18,
+   "text": "+0",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 241,
+   "cy": 286,
+   "w": 30,
+   "h": 18,
+   "text": "+0",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 212,
+   "cy": 304,
+   "w": 16,
+   "h": 16,
+   "text": "●",
+   "size": 10,
+   "cls": "red mark"
+  },
+  {
+   "cx": 241,
+   "cy": 304,
+   "w": 30,
+   "h": 18,
+   "text": "+2",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 241,
+   "cy": 322,
+   "w": 30,
+   "h": 18,
+   "text": "+0",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 241,
+   "cy": 340,
+   "w": 30,
+   "h": 18,
+   "text": "+0",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 247,
+   "cy": 419,
+   "w": 64,
+   "h": 36,
+   "text": "+2",
+   "size": 22,
+   "cls": "bold"
+  },
+  {
+   "cx": 315,
+   "cy": 421,
+   "w": 48,
+   "h": 22,
+   "text": "14",
+   "size": 15,
+   "cls": ""
+  },
+  {
+   "cx": 241,
+   "cy": 467,
+   "w": 30,
+   "h": 18,
+   "text": "+2",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 212,
+   "cy": 493,
+   "w": 16,
+   "h": 16,
+   "text": "●",
+   "size": 10,
+   "cls": "red mark"
+  },
+  {
+   "cx": 241,
+   "cy": 493,
+   "w": 30,
+   "h": 18,
+   "text": "+4",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 241,
+   "cy": 511,
+   "w": 30,
+   "h": 18,
+   "text": "+2",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 241,
+   "cy": 529,
+   "w": 30,
+   "h": 18,
+   "text": "+2",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 212,
+   "cy": 547,
+   "w": 16,
+   "h": 16,
+   "text": "●",
+   "size": 10,
+   "cls": "red mark"
+  },
+  {
+   "cx": 241,
+   "cy": 547,
+   "w": 30,
+   "h": 18,
+   "text": "+4",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 212,
+   "cy": 565,
+   "w": 16,
+   "h": 16,
+   "text": "●",
+   "size": 10,
+   "cls": "red mark"
+  },
+  {
+   "cx": 241,
+   "cy": 565,
+   "w": 30,
+   "h": 18,
+   "text": "+4",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 247,
+   "cy": 639,
+   "w": 64,
+   "h": 36,
+   "text": "+1",
+   "size": 22,
+   "cls": "bold"
+  },
+  {
+   "cx": 315,
+   "cy": 641,
+   "w": 48,
+   "h": 22,
+   "text": "12",
+   "size": 15,
+   "cls": ""
+  },
+  {
+   "cx": 241,
+   "cy": 692,
+   "w": 30,
+   "h": 18,
+   "text": "+1",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 241,
+   "cy": 718,
+   "w": 30,
+   "h": 18,
+   "text": "+1",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 241,
+   "cy": 736,
+   "w": 30,
+   "h": 18,
+   "text": "+1",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 241,
+   "cy": 754,
+   "w": 30,
+   "h": 18,
+   "text": "+1",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 241,
+   "cy": 772,
+   "w": 30,
+   "h": 18,
+   "text": "+1",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 100,
+   "cy": 763,
+   "w": 60,
+   "h": 36,
+   "text": "★",
+   "size": 27,
+   "cls": "red"
+  },
+  {
+   "cx": 186,
+   "cy": 891,
+   "w": 316,
+   "h": 56,
+   "text": "Armature leggere e medie, scudi.\nArmi semplici e da guerra.\nStrumenti da cartografo.",
+   "size": 10,
+   "cls": "block"
+  },
+  {
+   "cx": 460,
+   "cy": 262.5,
+   "w": 180,
+   "h": 22,
+   "text": "Arco lungo",
+   "size": 12.5,
+   "cls": ""
+  },
+  {
+   "cx": 595,
+   "cy": 262.5,
+   "w": 74,
+   "h": 22,
+   "text": "+5",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 697,
+   "cy": 262.5,
+   "w": 120,
+   "h": 22,
+   "text": "1d8+3 perforanti",
+   "size": 11.5,
+   "cls": ""
+  },
+  {
+   "cx": 857,
+   "cy": 262.5,
+   "w": 190,
+   "h": 22,
+   "text": "Vessazione · gittata 45/180 m",
+   "size": 10.5,
+   "cls": ""
+  },
+  {
+   "cx": 460,
+   "cy": 287.5,
+   "w": 180,
+   "h": 22,
+   "text": "Spada corta",
+   "size": 12.5,
+   "cls": ""
+  },
+  {
+   "cx": 595,
+   "cy": 287.5,
+   "w": 74,
+   "h": 22,
+   "text": "+5",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 697,
+   "cy": 287.5,
+   "w": 120,
+   "h": 22,
+   "text": "1d6+3 perforanti",
+   "size": 11.5,
+   "cls": ""
+  },
+  {
+   "cx": 857,
+   "cy": 287.5,
+   "w": 190,
+   "h": 22,
+   "text": "Rallentamento · leggera",
+   "size": 10.5,
+   "cls": ""
+  },
+  {
+   "cx": 460,
+   "cy": 312.5,
+   "w": 180,
+   "h": 22,
+   "text": "Marchio del Cacciatore",
+   "size": 12.5,
+   "cls": ""
+  },
+  {
+   "cx": 595,
+   "cy": 312.5,
+   "w": 74,
+   "h": 22,
+   "text": "CD 12",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 697,
+   "cy": 312.5,
+   "w": 120,
+   "h": 22,
+   "text": "+1d6 a ogni colpo",
+   "size": 11.5,
+   "cls": ""
+  },
+  {
+   "cx": 857,
+   "cy": 312.5,
+   "w": 190,
+   "h": 22,
+   "text": "Concentrazione, 1 ora",
+   "size": 10.5,
+   "cls": ""
+  },
+  {
+   "cx": 667,
+   "cy": 595,
+   "w": 580,
+   "h": 234,
+   "text": "Nemico prescelto: Marchio del Cacciatore sempre preparato.\nEsploratore esperto: competenza in due abilità, vantaggio alle prove di Saggezza (Sopravvivenza) per seguire tracce.\nMaestria nelle armi: Vessazione (arco lungo), Rallentamento (spada corta).",
+   "size": 11.5,
+   "cls": "block"
+  },
+  {
+   "cx": 510,
+   "cy": 875,
+   "w": 270,
+   "h": 210,
+   "text": "Scurovisione 18 m.\nAscendenza fatata: vantaggio contro affascinato.\nTrance: riposo lungo in 4 ore.\nSensi acuti: Percezione.\nLignaggio elfico: incantesimo del lignaggio al livello 3.",
+   "size": 11,
+   "cls": "block"
+  },
+  {
+   "cx": 825,
+   "cy": 875,
+   "w": 270,
+   "h": 210,
+   "text": "Iniziato alla magia (Druido): trucchetti Guida e un altro, incantesimo di 1° livello una volta al giorno.",
+   "size": 11,
+   "cls": "block"
+  }
+ ],
+ "shot2": [
+  {
+   "cx": 135,
+   "cy": 28,
+   "w": 220,
+   "h": 26,
+   "text": "Saggezza",
+   "size": 15,
+   "cls": "bold"
+  },
+  {
+   "cx": 50,
+   "cy": 72,
+   "w": 56,
+   "h": 28,
+   "text": "+2",
+   "size": 17,
+   "cls": "bold"
+  },
+  {
+   "cx": 50,
+   "cy": 107,
+   "w": 56,
+   "h": 28,
+   "text": "12",
+   "size": 17,
+   "cls": "bold"
+  },
+  {
+   "cx": 50,
+   "cy": 142,
+   "w": 56,
+   "h": 28,
+   "text": "+4",
+   "size": 17,
+   "cls": "bold"
+  },
+  {
+   "cx": 312,
+   "cy": 115,
+   "w": 26,
+   "h": 18,
+   "text": "2",
+   "size": 11.5,
+   "cls": "bold"
+  },
+  {
+   "cx": 50,
+   "cy": 237,
+   "w": 30,
+   "h": 20,
+   "text": "T",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 237,
+   "w": 180,
+   "h": 20,
+   "text": "Guida",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 280,
+   "cy": 237,
+   "w": 52,
+   "h": 20,
+   "text": "az.",
+   "size": 8.5,
+   "cls": ""
+  },
+  {
+   "cx": 347,
+   "cy": 237,
+   "w": 70,
+   "h": 20,
+   "text": "cont.",
+   "size": 8.5,
+   "cls": ""
+  },
+  {
+   "cx": 401,
+   "cy": 237,
+   "w": 18,
+   "h": 18,
+   "text": "◆",
+   "size": 11,
+   "cls": "red"
+  },
+  {
+   "cx": 50,
+   "cy": 262,
+   "w": 30,
+   "h": 20,
+   "text": "1",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 262,
+   "w": 180,
+   "h": 20,
+   "text": "Marchio del Cacciatore",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 280,
+   "cy": 262,
+   "w": 52,
+   "h": 20,
+   "text": "az. bonus",
+   "size": 8.5,
+   "cls": ""
+  },
+  {
+   "cx": 347,
+   "cy": 262,
+   "w": 70,
+   "h": 20,
+   "text": "27 m",
+   "size": 8.5,
+   "cls": ""
+  },
+  {
+   "cx": 401,
+   "cy": 262,
+   "w": 18,
+   "h": 18,
+   "text": "◆",
+   "size": 11,
+   "cls": "red"
+  },
+  {
+   "cx": 50,
+   "cy": 287,
+   "w": 30,
+   "h": 20,
+   "text": "1",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 287,
+   "w": 180,
+   "h": 20,
+   "text": "Cura Ferite",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 280,
+   "cy": 287,
+   "w": 52,
+   "h": 20,
+   "text": "az.",
+   "size": 8.5,
+   "cls": ""
+  },
+  {
+   "cx": 347,
+   "cy": 287,
+   "w": 70,
+   "h": 20,
+   "text": "cont.",
+   "size": 8.5,
+   "cls": ""
+  },
+  {
+   "cx": 50,
+   "cy": 312,
+   "w": 30,
+   "h": 20,
+   "text": "T",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 312,
+   "w": 180,
+   "h": 20,
+   "text": "Deflagrazione Occulta",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 280,
+   "cy": 312,
+   "w": 52,
+   "h": 20,
+   "text": "az.",
+   "size": 8.5,
+   "cls": ""
+  },
+  {
+   "cx": 347,
+   "cy": 312,
+   "w": 70,
+   "h": 20,
+   "text": "36 m",
+   "size": 8.5,
+   "cls": ""
+  },
+  {
+   "cx": 822,
+   "cy": 92,
+   "w": 270,
+   "h": 84,
+   "text": "Mantello verde scuro, arco lungo in legno chiaro, capelli neri raccolti.",
+   "size": 11,
+   "cls": "block"
+  },
+  {
+   "cx": 822,
+   "cy": 270,
+   "w": 270,
+   "h": 170,
+   "text": "Guida delle Marche Boscose, conosce sentieri che non compaiono sulle mappe.",
+   "size": 11,
+   "cls": "block"
+  },
+  {
+   "cx": 875,
+   "cy": 376,
+   "w": 160,
+   "h": 22,
+   "text": "Neutrale buono",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 822,
+   "cy": 461,
+   "w": 270,
+   "h": 48,
+   "text": "Comune, Elfico, Silvano",
+   "size": 11.5,
+   "cls": "block"
+  },
+  {
+   "cx": 822,
+   "cy": 642,
+   "w": 270,
+   "h": 234,
+   "text": "Armatura di cuoio borchiato, arco lungo, 20 frecce, due spade corte, zaino da esploratore, corda (15 m), razioni (5 giorni).",
+   "size": 11,
+   "cls": "block"
+  },
+  {
+   "cx": 886,
+   "cy": 922,
+   "w": 42,
+   "h": 26,
+   "text": "15",
+   "size": 16,
+   "cls": "bold"
+  }
+ ],
+ "full1": [
+  {
+   "cx": 295,
+   "cy": 28,
+   "w": 190,
+   "h": 24,
+   "text": "Mira Valombra",
+   "size": 17,
+   "cls": "bold"
+  },
+  {
+   "cx": 188,
+   "cy": 56,
+   "w": 110,
+   "h": 22,
+   "text": "Guida",
+   "size": 12.5,
+   "cls": ""
+  },
+  {
+   "cx": 348,
+   "cy": 56,
+   "w": 95,
+   "h": 22,
+   "text": "Ranger",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 165,
+   "cy": 84,
+   "w": 145,
+   "h": 22,
+   "text": "Elfo",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 360,
+   "cy": 84,
+   "w": 110,
+   "h": 22,
+   "text": "—",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 450,
+   "cy": 38,
+   "w": 80,
+   "h": 34,
+   "text": "1°",
+   "size": 25,
+   "cls": "bold"
+  },
+  {
+   "cx": 450,
+   "cy": 80,
+   "w": 64,
+   "h": 16,
+   "text": "0",
+   "size": 11,
+   "cls": ""
+  },
+  {
+   "cx": 562,
+   "cy": 64,
+   "w": 72,
+   "h": 34,
+   "text": "15",
+   "size": 26,
+   "cls": "bold"
+  },
+  {
+   "cx": 562,
+   "cy": 103,
+   "w": 26,
+   "h": 18,
+   "text": "◆",
+   "size": 13,
+   "cls": "red"
+  },
+  {
+   "cx": 663,
+   "cy": 63,
+   "w": 100,
+   "h": 44,
+   "text": "9",
+   "size": 28,
+   "cls": "bold"
+  },
+  {
+   "cx": 759,
+   "cy": 52,
+   "w": 76,
+   "h": 24,
+   "text": "+5",
+   "size": 15,
+   "cls": ""
+  },
+  {
+   "cx": 759,
+   "cy": 85,
+   "w": 76,
+   "h": 20,
+   "text": "12",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 842,
+   "cy": 52,
+   "w": 76,
+   "h": 24,
+   "text": "0",
+   "size": 15,
+   "cls": ""
+  },
+  {
+   "cx": 842,
+   "cy": 85,
+   "w": 76,
+   "h": 20,
+   "text": "1 (d10)",
+   "size": 11.5,
+   "cls": ""
+  },
+  {
+   "cx": 906,
+   "cy": 60,
+   "w": 22,
+   "h": 20,
+   "text": "◆",
+   "size": 15,
+   "cls": "red"
+  },
+  {
+   "cx": 906,
+   "cy": 88,
+   "w": 22,
+   "h": 20,
+   "text": "◆",
+   "size": 15,
+   "cls": "red"
+  },
+  {
+   "cx": 928,
+   "cy": 60,
+   "w": 22,
+   "h": 20,
+   "text": "◆",
+   "size": 15,
+   "cls": "red"
+  },
+  {
+   "cx": 928,
+   "cy": 88,
+   "w": 22,
+   "h": 20,
+   "text": "◆",
+   "size": 15,
+   "cls": "red"
+  },
+  {
+   "cx": 950,
+   "cy": 60,
+   "w": 22,
+   "h": 20,
+   "text": "◆",
+   "size": 15,
+   "cls": "red"
+  },
+  {
+   "cx": 950,
+   "cy": 88,
+   "w": 22,
+   "h": 20,
+   "text": "◆",
+   "size": 15,
+   "cls": "red"
+  },
+  {
+   "cx": 100,
+   "cy": 190,
+   "w": 140,
+   "h": 44,
+   "text": "+2",
+   "size": 30,
+   "cls": "bold"
+  },
+  {
+   "cx": 427,
+   "cy": 190,
+   "w": 128,
+   "h": 40,
+   "text": "+3",
+   "size": 23,
+   "cls": "bold"
+  },
+  {
+   "cx": 582,
+   "cy": 190,
+   "w": 128,
+   "h": 40,
+   "text": "9 m",
+   "size": 21,
+   "cls": "bold"
+  },
+  {
+   "cx": 737,
+   "cy": 190,
+   "w": 128,
+   "h": 40,
+   "text": "Media",
+   "size": 18,
+   "cls": "bold"
+  },
+  {
+   "cx": 887,
+   "cy": 190,
+   "w": 133,
+   "h": 40,
+   "text": "14",
+   "size": 23,
+   "cls": "bold"
+  },
+  {
+   "cx": 82,
+   "cy": 288,
+   "w": 64,
+   "h": 36,
+   "text": "+0",
+   "size": 22,
+   "cls": "bold"
+  },
+  {
+   "cx": 150,
+   "cy": 290,
+   "w": 48,
+   "h": 22,
+   "text": "10",
+   "size": 15,
+   "cls": ""
+  },
+  {
+   "cx": 36,
+   "cy": 342,
+   "w": 16,
+   "h": 16,
+   "text": "●",
+   "size": 10,
+   "cls": "red mark"
+  },
+  {
+   "cx": 68,
+   "cy": 342,
+   "w": 30,
+   "h": 18,
+   "text": "+2",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 68,
+   "cy": 368,
+   "w": 30,
+   "h": 18,
+   "text": "+0",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 82,
+   "cy": 445,
+   "w": 64,
+   "h": 36,
+   "text": "+3",
+   "size": 22,
+   "cls": "bold"
+  },
+  {
+   "cx": 150,
+   "cy": 446,
+   "w": 48,
+   "h": 22,
+   "text": "16",
+   "size": 15,
+   "cls": ""
+  },
+  {
+   "cx": 36,
+   "cy": 495,
+   "w": 16,
+   "h": 16,
+   "text": "●",
+   "size": 10,
+   "cls": "red mark"
+  },
+  {
+   "cx": 68,
+   "cy": 495,
+   "w": 30,
+   "h": 18,
+   "text": "+5",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 68,
+   "cy": 520,
+   "w": 30,
+   "h": 18,
+   "text": "+3",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 36,
+   "cy": 538,
+   "w": 16,
+   "h": 16,
+   "text": "●",
+   "size": 10,
+   "cls": "red mark"
+  },
+  {
+   "cx": 68,
+   "cy": 538,
+   "w": 30,
+   "h": 18,
+   "text": "+5",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 68,
+   "cy": 556,
+   "w": 30,
+   "h": 18,
+   "text": "+3",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 82,
+   "cy": 633,
+   "w": 64,
+   "h": 36,
+   "text": "+2",
+   "size": 22,
+   "cls": "bold"
+  },
+  {
+   "cx": 150,
+   "cy": 633,
+   "w": 48,
+   "h": 22,
+   "text": "14",
+   "size": 15,
+   "cls": ""
+  },
+  {
+   "cx": 68,
+   "cy": 683,
+   "w": 30,
+   "h": 18,
+   "text": "+2",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 247,
+   "cy": 198,
+   "w": 64,
+   "h": 36,
+   "text": "+0",
+   "size": 22,
+   "cls": "bold"
+  },
+  {
+   "cx": 315,
+   "cy": 193,
+   "w": 48,
+   "h": 22,
+   "text": "11",
+   "size": 15,
+   "cls": ""
+  },
+  {
+   "cx": 241,
+   "cy": 243,
+   "w": 30,
+   "h": 18,
+   "text": "+0",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 241,
+   "cy": 268,
+   "w": 30,
+   "h": 18,
+   "text": "+0",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 241,
+   "cy": 286,
+   "w": 30,
+   "h": 18,
+   "text": "+0",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 212,
+   "cy": 304,
+   "w": 16,
+   "h": 16,
+   "text": "●",
+   "size": 10,
+   "cls": "red mark"
+  },
+  {
+   "cx": 241,
+   "cy": 304,
+   "w": 30,
+   "h": 18,
+   "text": "+2",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 241,
+   "cy": 322,
+   "w": 30,
+   "h": 18,
+   "text": "+0",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 241,
+   "cy": 340,
+   "w": 30,
+   "h": 18,
+   "text": "+0",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 247,
+   "cy": 419,
+   "w": 64,
+   "h": 36,
+   "text": "+2",
+   "size": 22,
+   "cls": "bold"
+  },
+  {
+   "cx": 315,
+   "cy": 421,
+   "w": 48,
+   "h": 22,
+   "text": "14",
+   "size": 15,
+   "cls": ""
+  },
+  {
+   "cx": 241,
+   "cy": 467,
+   "w": 30,
+   "h": 18,
+   "text": "+2",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 212,
+   "cy": 493,
+   "w": 16,
+   "h": 16,
+   "text": "●",
+   "size": 10,
+   "cls": "red mark"
+  },
+  {
+   "cx": 241,
+   "cy": 493,
+   "w": 30,
+   "h": 18,
+   "text": "+4",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 241,
+   "cy": 511,
+   "w": 30,
+   "h": 18,
+   "text": "+2",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 241,
+   "cy": 529,
+   "w": 30,
+   "h": 18,
+   "text": "+2",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 212,
+   "cy": 547,
+   "w": 16,
+   "h": 16,
+   "text": "●",
+   "size": 10,
+   "cls": "red mark"
+  },
+  {
+   "cx": 241,
+   "cy": 547,
+   "w": 30,
+   "h": 18,
+   "text": "+4",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 212,
+   "cy": 565,
+   "w": 16,
+   "h": 16,
+   "text": "●",
+   "size": 10,
+   "cls": "red mark"
+  },
+  {
+   "cx": 241,
+   "cy": 565,
+   "w": 30,
+   "h": 18,
+   "text": "+4",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 247,
+   "cy": 639,
+   "w": 64,
+   "h": 36,
+   "text": "+1",
+   "size": 22,
+   "cls": "bold"
+  },
+  {
+   "cx": 315,
+   "cy": 641,
+   "w": 48,
+   "h": 22,
+   "text": "12",
+   "size": 15,
+   "cls": ""
+  },
+  {
+   "cx": 241,
+   "cy": 692,
+   "w": 30,
+   "h": 18,
+   "text": "+1",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 241,
+   "cy": 718,
+   "w": 30,
+   "h": 18,
+   "text": "+1",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 241,
+   "cy": 736,
+   "w": 30,
+   "h": 18,
+   "text": "+1",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 241,
+   "cy": 754,
+   "w": 30,
+   "h": 18,
+   "text": "+1",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 241,
+   "cy": 772,
+   "w": 30,
+   "h": 18,
+   "text": "+1",
+   "size": 12,
+   "cls": "skill"
+  },
+  {
+   "cx": 100,
+   "cy": 763,
+   "w": 60,
+   "h": 36,
+   "text": "★",
+   "size": 27,
+   "cls": "red"
+  },
+  {
+   "cx": 186,
+   "cy": 891,
+   "w": 316,
+   "h": 56,
+   "text": "Armature leggere e medie, scudi.\nArmi semplici e da guerra.\nStrumenti da cartografo.",
+   "size": 10,
+   "cls": "block"
+  },
+  {
+   "cx": 460,
+   "cy": 262.5,
+   "w": 180,
+   "h": 22,
+   "text": "Arco lungo",
+   "size": 12.5,
+   "cls": ""
+  },
+  {
+   "cx": 595,
+   "cy": 262.5,
+   "w": 74,
+   "h": 22,
+   "text": "+5",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 697,
+   "cy": 262.5,
+   "w": 120,
+   "h": 22,
+   "text": "1d8+3 perforanti",
+   "size": 11.5,
+   "cls": ""
+  },
+  {
+   "cx": 857,
+   "cy": 262.5,
+   "w": 190,
+   "h": 22,
+   "text": "Vessazione · gittata 45/180 m",
+   "size": 10.5,
+   "cls": ""
+  },
+  {
+   "cx": 460,
+   "cy": 287.5,
+   "w": 180,
+   "h": 22,
+   "text": "Spada corta",
+   "size": 12.5,
+   "cls": ""
+  },
+  {
+   "cx": 595,
+   "cy": 287.5,
+   "w": 74,
+   "h": 22,
+   "text": "+5",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 697,
+   "cy": 287.5,
+   "w": 120,
+   "h": 22,
+   "text": "1d6+3 perforanti",
+   "size": 11.5,
+   "cls": ""
+  },
+  {
+   "cx": 857,
+   "cy": 287.5,
+   "w": 190,
+   "h": 22,
+   "text": "Rallentamento · leggera",
+   "size": 10.5,
+   "cls": ""
+  },
+  {
+   "cx": 460,
+   "cy": 312.5,
+   "w": 180,
+   "h": 22,
+   "text": "Marchio del Cacciatore",
+   "size": 12.5,
+   "cls": ""
+  },
+  {
+   "cx": 595,
+   "cy": 312.5,
+   "w": 74,
+   "h": 22,
+   "text": "CD 12",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 697,
+   "cy": 312.5,
+   "w": 120,
+   "h": 22,
+   "text": "+1d6 a ogni colpo",
+   "size": 11.5,
+   "cls": ""
+  },
+  {
+   "cx": 857,
+   "cy": 312.5,
+   "w": 190,
+   "h": 22,
+   "text": "Concentrazione, 1 ora",
+   "size": 10.5,
+   "cls": ""
+  },
+  {
+   "cx": 667,
+   "cy": 595,
+   "w": 580,
+   "h": 234,
+   "text": "Nemico prescelto: Marchio del Cacciatore sempre preparato.\nEsploratore esperto: competenza in due abilità, vantaggio alle prove di Saggezza (Sopravvivenza) per seguire tracce.\nMaestria nelle armi: Vessazione (arco lungo), Rallentamento (spada corta).",
+   "size": 11.5,
+   "cls": "block"
+  },
+  {
+   "cx": 510,
+   "cy": 875,
+   "w": 270,
+   "h": 210,
+   "text": "Scurovisione 18 m.\nAscendenza fatata: vantaggio contro affascinato.\nTrance: riposo lungo in 4 ore.\nSensi acuti: Percezione.\nLignaggio elfico: incantesimo del lignaggio al livello 3.",
+   "size": 11,
+   "cls": "block"
+  },
+  {
+   "cx": 825,
+   "cy": 875,
+   "w": 270,
+   "h": 210,
+   "text": "Iniziato alla magia (Druido): trucchetti Guida e un altro, incantesimo di 1° livello una volta al giorno.",
+   "size": 11,
+   "cls": "block"
+  }
+ ],
+ "full2": [
+  {
+   "cx": 135,
+   "cy": 28,
+   "w": 220,
+   "h": 26,
+   "text": "Saggezza",
+   "size": 15,
+   "cls": "bold"
+  },
+  {
+   "cx": 50,
+   "cy": 72,
+   "w": 56,
+   "h": 28,
+   "text": "+2",
+   "size": 17,
+   "cls": "bold"
+  },
+  {
+   "cx": 50,
+   "cy": 107,
+   "w": 56,
+   "h": 28,
+   "text": "12",
+   "size": 17,
+   "cls": "bold"
+  },
+  {
+   "cx": 50,
+   "cy": 142,
+   "w": 56,
+   "h": 28,
+   "text": "+4",
+   "size": 17,
+   "cls": "bold"
+  },
+  {
+   "cx": 312,
+   "cy": 115,
+   "w": 26,
+   "h": 18,
+   "text": "4",
+   "size": 11.5,
+   "cls": "bold"
+  },
+  {
+   "cx": 338,
+   "cy": 115,
+   "w": 18,
+   "h": 18,
+   "text": "◆",
+   "size": 11,
+   "cls": "red"
+  },
+  {
+   "cx": 357,
+   "cy": 115,
+   "w": 18,
+   "h": 18,
+   "text": "◆",
+   "size": 11,
+   "cls": "red"
+  },
+  {
+   "cx": 376,
+   "cy": 115,
+   "w": 18,
+   "h": 18,
+   "text": "◆",
+   "size": 11,
+   "cls": "red"
+  },
+  {
+   "cx": 395,
+   "cy": 115,
+   "w": 18,
+   "h": 18,
+   "text": "◆",
+   "size": 11,
+   "cls": "red"
+  },
+  {
+   "cx": 312,
+   "cy": 135,
+   "w": 26,
+   "h": 18,
+   "text": "3",
+   "size": 11.5,
+   "cls": "bold"
+  },
+  {
+   "cx": 338,
+   "cy": 135,
+   "w": 18,
+   "h": 18,
+   "text": "◆",
+   "size": 11,
+   "cls": "red"
+  },
+  {
+   "cx": 357,
+   "cy": 135,
+   "w": 18,
+   "h": 18,
+   "text": "◆",
+   "size": 11,
+   "cls": "red"
+  },
+  {
+   "cx": 376,
+   "cy": 135,
+   "w": 18,
+   "h": 18,
+   "text": "◆",
+   "size": 11,
+   "cls": "red"
+  },
+  {
+   "cx": 312,
+   "cy": 155,
+   "w": 26,
+   "h": 18,
+   "text": "3",
+   "size": 11.5,
+   "cls": "bold"
+  },
+  {
+   "cx": 338,
+   "cy": 155,
+   "w": 18,
+   "h": 18,
+   "text": "◆",
+   "size": 11,
+   "cls": "red"
+  },
+  {
+   "cx": 357,
+   "cy": 155,
+   "w": 18,
+   "h": 18,
+   "text": "◆",
+   "size": 11,
+   "cls": "red"
+  },
+  {
+   "cx": 376,
+   "cy": 155,
+   "w": 18,
+   "h": 18,
+   "text": "◆",
+   "size": 11,
+   "cls": "red"
+  },
+  {
+   "cx": 452,
+   "cy": 115,
+   "w": 26,
+   "h": 18,
+   "text": "3",
+   "size": 11.5,
+   "cls": "bold"
+  },
+  {
+   "cx": 478,
+   "cy": 115,
+   "w": 18,
+   "h": 18,
+   "text": "◆",
+   "size": 11,
+   "cls": "red"
+  },
+  {
+   "cx": 497,
+   "cy": 115,
+   "w": 18,
+   "h": 18,
+   "text": "◆",
+   "size": 11,
+   "cls": "red"
+  },
+  {
+   "cx": 516,
+   "cy": 115,
+   "w": 18,
+   "h": 18,
+   "text": "◆",
+   "size": 11,
+   "cls": "red"
+  },
+  {
+   "cx": 452,
+   "cy": 135,
+   "w": 26,
+   "h": 18,
+   "text": "2",
+   "size": 11.5,
+   "cls": "bold"
+  },
+  {
+   "cx": 478,
+   "cy": 135,
+   "w": 18,
+   "h": 18,
+   "text": "◆",
+   "size": 11,
+   "cls": "red"
+  },
+  {
+   "cx": 497,
+   "cy": 135,
+   "w": 18,
+   "h": 18,
+   "text": "◆",
+   "size": 11,
+   "cls": "red"
+  },
+  {
+   "cx": 452,
+   "cy": 155,
+   "w": 26,
+   "h": 18,
+   "text": "1",
+   "size": 11.5,
+   "cls": "bold"
+  },
+  {
+   "cx": 478,
+   "cy": 155,
+   "w": 18,
+   "h": 18,
+   "text": "◆",
+   "size": 11,
+   "cls": "red"
+  },
+  {
+   "cx": 582,
+   "cy": 115,
+   "w": 26,
+   "h": 18,
+   "text": "1",
+   "size": 11.5,
+   "cls": "bold"
+  },
+  {
+   "cx": 605,
+   "cy": 115,
+   "w": 18,
+   "h": 18,
+   "text": "◆",
+   "size": 11,
+   "cls": "red"
+  },
+  {
+   "cx": 582,
+   "cy": 135,
+   "w": 26,
+   "h": 18,
+   "text": "1",
+   "size": 11.5,
+   "cls": "bold"
+  },
+  {
+   "cx": 605,
+   "cy": 135,
+   "w": 18,
+   "h": 18,
+   "text": "◆",
+   "size": 11,
+   "cls": "red"
+  },
+  {
+   "cx": 582,
+   "cy": 155,
+   "w": 26,
+   "h": 18,
+   "text": "1",
+   "size": 11.5,
+   "cls": "bold"
+  },
+  {
+   "cx": 605,
+   "cy": 155,
+   "w": 18,
+   "h": 18,
+   "text": "◆",
+   "size": 11,
+   "cls": "red"
+  },
+  {
+   "cx": 50,
+   "cy": 237,
+   "w": 30,
+   "h": 20,
+   "text": "T",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 237,
+   "w": 180,
+   "h": 20,
+   "text": "Incantesimo 1",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 577,
+   "cy": 237,
+   "w": 148,
+   "h": 20,
+   "text": "nota 1",
+   "size": 10,
+   "cls": ""
+  },
+  {
+   "cx": 50,
+   "cy": 262,
+   "w": 30,
+   "h": 20,
+   "text": "1",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 262,
+   "w": 180,
+   "h": 20,
+   "text": "Incantesimo 2",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 577,
+   "cy": 262,
+   "w": 148,
+   "h": 20,
+   "text": "nota 2",
+   "size": 10,
+   "cls": ""
+  },
+  {
+   "cx": 50,
+   "cy": 287,
+   "w": 30,
+   "h": 20,
+   "text": "2",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 287,
+   "w": 180,
+   "h": 20,
+   "text": "Incantesimo 3",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 577,
+   "cy": 287,
+   "w": 148,
+   "h": 20,
+   "text": "nota 3",
+   "size": 10,
+   "cls": ""
+  },
+  {
+   "cx": 50,
+   "cy": 312,
+   "w": 30,
+   "h": 20,
+   "text": "3",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 312,
+   "w": 180,
+   "h": 20,
+   "text": "Incantesimo 4",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 577,
+   "cy": 312,
+   "w": 148,
+   "h": 20,
+   "text": "nota 4",
+   "size": 10,
+   "cls": ""
+  },
+  {
+   "cx": 50,
+   "cy": 337,
+   "w": 30,
+   "h": 20,
+   "text": "4",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 337,
+   "w": 180,
+   "h": 20,
+   "text": "Incantesimo 5",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 577,
+   "cy": 337,
+   "w": 148,
+   "h": 20,
+   "text": "nota 5",
+   "size": 10,
+   "cls": ""
+  },
+  {
+   "cx": 50,
+   "cy": 362,
+   "w": 30,
+   "h": 20,
+   "text": "5",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 362,
+   "w": 180,
+   "h": 20,
+   "text": "Incantesimo 6",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 577,
+   "cy": 362,
+   "w": 148,
+   "h": 20,
+   "text": "nota 6",
+   "size": 10,
+   "cls": ""
+  },
+  {
+   "cx": 50,
+   "cy": 387,
+   "w": 30,
+   "h": 20,
+   "text": "6",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 387,
+   "w": 180,
+   "h": 20,
+   "text": "Incantesimo 7",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 577,
+   "cy": 387,
+   "w": 148,
+   "h": 20,
+   "text": "nota 7",
+   "size": 10,
+   "cls": ""
+  },
+  {
+   "cx": 50,
+   "cy": 412,
+   "w": 30,
+   "h": 20,
+   "text": "7",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 412,
+   "w": 180,
+   "h": 20,
+   "text": "Incantesimo 8",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 577,
+   "cy": 412,
+   "w": 148,
+   "h": 20,
+   "text": "nota 8",
+   "size": 10,
+   "cls": ""
+  },
+  {
+   "cx": 50,
+   "cy": 437,
+   "w": 30,
+   "h": 20,
+   "text": "8",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 437,
+   "w": 180,
+   "h": 20,
+   "text": "Incantesimo 9",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 577,
+   "cy": 437,
+   "w": 148,
+   "h": 20,
+   "text": "nota 9",
+   "size": 10,
+   "cls": ""
+  },
+  {
+   "cx": 50,
+   "cy": 462,
+   "w": 30,
+   "h": 20,
+   "text": "9",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 462,
+   "w": 180,
+   "h": 20,
+   "text": "Incantesimo 10",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 577,
+   "cy": 462,
+   "w": 148,
+   "h": 20,
+   "text": "nota 10",
+   "size": 10,
+   "cls": ""
+  },
+  {
+   "cx": 50,
+   "cy": 487,
+   "w": 30,
+   "h": 20,
+   "text": "T",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 487,
+   "w": 180,
+   "h": 20,
+   "text": "Incantesimo 11",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 577,
+   "cy": 487,
+   "w": 148,
+   "h": 20,
+   "text": "nota 11",
+   "size": 10,
+   "cls": ""
+  },
+  {
+   "cx": 50,
+   "cy": 512,
+   "w": 30,
+   "h": 20,
+   "text": "1",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 512,
+   "w": 180,
+   "h": 20,
+   "text": "Incantesimo 12",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 577,
+   "cy": 512,
+   "w": 148,
+   "h": 20,
+   "text": "nota 12",
+   "size": 10,
+   "cls": ""
+  },
+  {
+   "cx": 50,
+   "cy": 537,
+   "w": 30,
+   "h": 20,
+   "text": "2",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 537,
+   "w": 180,
+   "h": 20,
+   "text": "Incantesimo 13",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 577,
+   "cy": 537,
+   "w": 148,
+   "h": 20,
+   "text": "nota 13",
+   "size": 10,
+   "cls": ""
+  },
+  {
+   "cx": 50,
+   "cy": 562,
+   "w": 30,
+   "h": 20,
+   "text": "3",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 562,
+   "w": 180,
+   "h": 20,
+   "text": "Incantesimo 14",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 577,
+   "cy": 562,
+   "w": 148,
+   "h": 20,
+   "text": "nota 14",
+   "size": 10,
+   "cls": ""
+  },
+  {
+   "cx": 50,
+   "cy": 587,
+   "w": 30,
+   "h": 20,
+   "text": "4",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 587,
+   "w": 180,
+   "h": 20,
+   "text": "Incantesimo 15",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 577,
+   "cy": 587,
+   "w": 148,
+   "h": 20,
+   "text": "nota 15",
+   "size": 10,
+   "cls": ""
+  },
+  {
+   "cx": 50,
+   "cy": 612,
+   "w": 30,
+   "h": 20,
+   "text": "5",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 612,
+   "w": 180,
+   "h": 20,
+   "text": "Incantesimo 16",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 577,
+   "cy": 612,
+   "w": 148,
+   "h": 20,
+   "text": "nota 16",
+   "size": 10,
+   "cls": ""
+  },
+  {
+   "cx": 50,
+   "cy": 637,
+   "w": 30,
+   "h": 20,
+   "text": "6",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 637,
+   "w": 180,
+   "h": 20,
+   "text": "Incantesimo 17",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 577,
+   "cy": 637,
+   "w": 148,
+   "h": 20,
+   "text": "nota 17",
+   "size": 10,
+   "cls": ""
+  },
+  {
+   "cx": 50,
+   "cy": 662,
+   "w": 30,
+   "h": 20,
+   "text": "7",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 662,
+   "w": 180,
+   "h": 20,
+   "text": "Incantesimo 18",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 577,
+   "cy": 662,
+   "w": 148,
+   "h": 20,
+   "text": "nota 18",
+   "size": 10,
+   "cls": ""
+  },
+  {
+   "cx": 50,
+   "cy": 687,
+   "w": 30,
+   "h": 20,
+   "text": "8",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 687,
+   "w": 180,
+   "h": 20,
+   "text": "Incantesimo 19",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 577,
+   "cy": 687,
+   "w": 148,
+   "h": 20,
+   "text": "nota 19",
+   "size": 10,
+   "cls": ""
+  },
+  {
+   "cx": 50,
+   "cy": 712,
+   "w": 30,
+   "h": 20,
+   "text": "9",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 712,
+   "w": 180,
+   "h": 20,
+   "text": "Incantesimo 20",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 577,
+   "cy": 712,
+   "w": 148,
+   "h": 20,
+   "text": "nota 20",
+   "size": 10,
+   "cls": ""
+  },
+  {
+   "cx": 50,
+   "cy": 737,
+   "w": 30,
+   "h": 20,
+   "text": "T",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 737,
+   "w": 180,
+   "h": 20,
+   "text": "Incantesimo 21",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 577,
+   "cy": 737,
+   "w": 148,
+   "h": 20,
+   "text": "nota 21",
+   "size": 10,
+   "cls": ""
+  },
+  {
+   "cx": 50,
+   "cy": 762,
+   "w": 30,
+   "h": 20,
+   "text": "1",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 762,
+   "w": 180,
+   "h": 20,
+   "text": "Incantesimo 22",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 577,
+   "cy": 762,
+   "w": 148,
+   "h": 20,
+   "text": "nota 22",
+   "size": 10,
+   "cls": ""
+  },
+  {
+   "cx": 50,
+   "cy": 787,
+   "w": 30,
+   "h": 20,
+   "text": "2",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 787,
+   "w": 180,
+   "h": 20,
+   "text": "Incantesimo 23",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 577,
+   "cy": 787,
+   "w": 148,
+   "h": 20,
+   "text": "nota 23",
+   "size": 10,
+   "cls": ""
+  },
+  {
+   "cx": 50,
+   "cy": 812,
+   "w": 30,
+   "h": 20,
+   "text": "3",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 812,
+   "w": 180,
+   "h": 20,
+   "text": "Incantesimo 24",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 577,
+   "cy": 812,
+   "w": 148,
+   "h": 20,
+   "text": "nota 24",
+   "size": 10,
+   "cls": ""
+  },
+  {
+   "cx": 50,
+   "cy": 837,
+   "w": 30,
+   "h": 20,
+   "text": "4",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 837,
+   "w": 180,
+   "h": 20,
+   "text": "Incantesimo 25",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 577,
+   "cy": 837,
+   "w": 148,
+   "h": 20,
+   "text": "nota 25",
+   "size": 10,
+   "cls": ""
+  },
+  {
+   "cx": 50,
+   "cy": 862,
+   "w": 30,
+   "h": 20,
+   "text": "5",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 862,
+   "w": 180,
+   "h": 20,
+   "text": "Incantesimo 26",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 577,
+   "cy": 862,
+   "w": 148,
+   "h": 20,
+   "text": "nota 26",
+   "size": 10,
+   "cls": ""
+  },
+  {
+   "cx": 50,
+   "cy": 887,
+   "w": 30,
+   "h": 20,
+   "text": "6",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 887,
+   "w": 180,
+   "h": 20,
+   "text": "Incantesimo 27",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 577,
+   "cy": 887,
+   "w": 148,
+   "h": 20,
+   "text": "nota 27",
+   "size": 10,
+   "cls": ""
+  },
+  {
+   "cx": 50,
+   "cy": 912,
+   "w": 30,
+   "h": 20,
+   "text": "7",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 912,
+   "w": 180,
+   "h": 20,
+   "text": "Incantesimo 28",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 577,
+   "cy": 912,
+   "w": 148,
+   "h": 20,
+   "text": "nota 28",
+   "size": 10,
+   "cls": ""
+  },
+  {
+   "cx": 50,
+   "cy": 937,
+   "w": 30,
+   "h": 20,
+   "text": "8",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 937,
+   "w": 180,
+   "h": 20,
+   "text": "Incantesimo 29",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 577,
+   "cy": 937,
+   "w": 148,
+   "h": 20,
+   "text": "nota 29",
+   "size": 10,
+   "cls": ""
+  },
+  {
+   "cx": 50,
+   "cy": 962,
+   "w": 30,
+   "h": 20,
+   "text": "9",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 159,
+   "cy": 962,
+   "w": 180,
+   "h": 20,
+   "text": "Incantesimo 30",
+   "size": 13,
+   "cls": ""
+  },
+  {
+   "cx": 577,
+   "cy": 962,
+   "w": 148,
+   "h": 20,
+   "text": "nota 30",
+   "size": 10,
+   "cls": ""
+  },
+  {
+   "cx": 822,
+   "cy": 92,
+   "w": 270,
+   "h": 84,
+   "text": "Mantello verde scuro, arco lungo in legno chiaro, capelli neri raccolti.",
+   "size": 11,
+   "cls": "block"
+  },
+  {
+   "cx": 822,
+   "cy": 270,
+   "w": 270,
+   "h": 170,
+   "text": "Guida delle Marche Boscose, conosce sentieri che non compaiono sulle mappe.",
+   "size": 11,
+   "cls": "block"
+  },
+  {
+   "cx": 875,
+   "cy": 376,
+   "w": 160,
+   "h": 22,
+   "text": "Neutrale buono",
+   "size": 12,
+   "cls": ""
+  },
+  {
+   "cx": 822,
+   "cy": 461,
+   "w": 270,
+   "h": 48,
+   "text": "Comune, Elfico, Silvano",
+   "size": 11.5,
+   "cls": "block"
+  },
+  {
+   "cx": 822,
+   "cy": 642,
+   "w": 270,
+   "h": 234,
+   "text": "Armatura di cuoio borchiato, arco lungo, 20 frecce, due spade corte, zaino da esploratore, corda (15 m), razioni (5 giorni).",
+   "size": 11,
+   "cls": "block"
+  },
+  {
+   "cx": 837,
+   "cy": 788,
+   "w": 230,
+   "h": 20,
+   "text": "Anello di protezione",
+   "size": 11,
+   "cls": ""
+  },
+  {
+   "cx": 837,
+   "cy": 813,
+   "w": 230,
+   "h": 20,
+   "text": "Mantello elfico",
+   "size": 11,
+   "cls": ""
+  },
+  {
+   "cx": 837,
+   "cy": 838,
+   "w": 230,
+   "h": 20,
+   "text": "Spada +1",
+   "size": 11,
+   "cls": ""
+  },
+  {
+   "cx": 711,
+   "cy": 922,
+   "w": 42,
+   "h": 26,
+   "text": "11",
+   "size": 16,
+   "cls": "bold"
+  },
+  {
+   "cx": 769,
+   "cy": 922,
+   "w": 42,
+   "h": 26,
+   "text": "22",
+   "size": 16,
+   "cls": "bold"
+  },
+  {
+   "cx": 828,
+   "cy": 922,
+   "w": 42,
+   "h": 26,
+   "text": "33",
+   "size": 16,
+   "cls": "bold"
+  },
+  {
+   "cx": 886,
+   "cy": 922,
+   "w": 42,
+   "h": 26,
+   "text": "44",
+   "size": 16,
+   "cls": "bold"
+  },
+  {
+   "cx": 944,
+   "cy": 922,
+   "w": 42,
+   "h": 26,
+   "text": "55",
+   "size": 16,
+   "cls": "bold"
+  }
+ ],
+ "demo": {
+  "name": "Mira Valombra",
+  "background": "Guida",
+  "clazz": "Ranger",
+  "species": "Elfo",
+  "subclass": "—",
+  "level": 1,
+  "xp": 0,
+  "armorClass": 15,
+  "shield": false,
+  "hpCurrent": 9,
+  "hpMax": 12,
+  "hpTemp": 0,
+  "hitDiceSpent": 0,
+  "hitDiceMax": 1,
+  "hitDie": 10,
+  "deathSuccess": 0,
+  "deathFail": 0,
+  "profBonus": 2,
+  "initiativeOverride": null,
+  "speed": "9 m",
+  "size": "Media",
+  "scores": [
+   10,
+   16,
+   14,
+   11,
+   14,
+   12
+  ],
+  "saveProf": [
+   0,
+   1
+  ],
+  "skillProf": [
+   "Furtività",
+   "Percezione",
+   "Sopravvivenza",
+   "Addestrare animali",
+   "Natura"
+  ],
+  "skillExpertise": [],
+  "inspiration": true,
+  "training": "Armature leggere e medie, scudi.\nArmi semplici e da guerra.\nStrumenti da cartografo.",
+  "weapons": [
+   {
+    "name": "Arco lungo",
+    "bonus": "+5",
+    "damage": "1d8+3 perforanti",
+    "notes": "Vessazione · gittata 45/180 m"
+   },
+   {
+    "name": "Spada corta",
+    "bonus": "+5",
+    "damage": "1d6+3 perforanti",
+    "notes": "Rallentamento · leggera"
+   },
+   {
+    "name": "Marchio del Cacciatore",
+    "bonus": "CD 12",
+    "damage": "+1d6 a ogni colpo",
+    "notes": "Concentrazione, 1 ora"
+   },
+   {
+    "name": "",
+    "bonus": "",
+    "damage": "",
+    "notes": ""
+   },
+   {
+    "name": "",
+    "bonus": "",
+    "damage": "",
+    "notes": ""
+   },
+   {
+    "name": "",
+    "bonus": "",
+    "damage": "",
+    "notes": ""
+   }
+  ],
+  "classFeatures": "Nemico prescelto: Marchio del Cacciatore sempre preparato.\nEsploratore esperto: competenza in due abilità, vantaggio alle prove di Saggezza (Sopravvivenza) per seguire tracce.\nMaestria nelle armi: Vessazione (arco lungo), Rallentamento (spada corta).",
+  "speciesTraits": "Scurovisione 18 m.\nAscendenza fatata: vantaggio contro affascinato.\nTrance: riposo lungo in 4 ore.\nSensi acuti: Percezione.\nLignaggio elfico: incantesimo del lignaggio al livello 3.",
+  "feats": "Iniziato alla magia (Druido): trucchetti Guida e un altro, incantesimo di 1° livello una volta al giorno.",
+  "spellAbility": 4,
+  "slotsTotal": [
+   2,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "slotsSpent": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "spellRows": [
+   {
+    "level": 0,
+    "name": "Guida",
+    "spellId": "guida",
+    "notes": ""
+   },
+   {
+    "level": 1,
+    "name": "Marchio del Cacciatore",
+    "spellId": "marchio-del-cacciatore",
+    "notes": ""
+   },
+   {
+    "level": 1,
+    "name": "Cura Ferite",
+    "spellId": "cura-ferite",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   }
+  ],
+  "appearance": "Mantello verde scuro, arco lungo in legno chiaro, capelli neri raccolti.",
+  "story": "Guida delle Marche Boscose, conosce sentieri che non compaiono sulle mappe.",
+  "alignment": "Neutrale buono",
+  "languages": "Comune, Elfico, Silvano",
+  "equipment": "Armatura di cuoio borchiato, arco lungo, 20 frecce, due spade corte, zaino da esploratore, corda (15 m), razioni (5 giorni).",
+  "attunement": "",
+  "coins": [
+   0,
+   0,
+   0,
+   15,
+   0
+  ],
+  "concentration": ""
+ },
+ "shotChar": {
+  "name": "Mira Valombra",
+  "background": "Guida",
+  "clazz": "Ranger",
+  "species": "Elfo",
+  "subclass": "—",
+  "level": 7,
+  "xp": 18,
+  "armorClass": 14,
+  "shield": false,
+  "hpCurrent": 13,
+  "hpMax": 12,
+  "hpTemp": 0,
+  "hitDiceSpent": 0,
+  "hitDiceMax": 7,
+  "hitDie": 10,
+  "deathSuccess": 3,
+  "deathFail": 3,
+  "profBonus": 2,
+  "initiativeOverride": null,
+  "speed": "9 m",
+  "size": "Media",
+  "scores": [
+   10,
+   16,
+   14,
+   11,
+   14,
+   12
+  ],
+  "saveProf": [
+   0,
+   1
+  ],
+  "skillProf": [
+   "Furtività",
+   "Percezione",
+   "Sopravvivenza",
+   "Addestrare animali",
+   "Natura"
+  ],
+  "skillExpertise": [],
+  "inspiration": true,
+  "training": "Armature leggere e medie, scudi.\nArmi semplici e da guerra.\nStrumenti da cartografo.",
+  "weapons": [
+   {
+    "name": "Arco lungo",
+    "bonus": "+5",
+    "damage": "1d8+3 perforanti",
+    "notes": "Vessazione · gittata 45/180 m"
+   },
+   {
+    "name": "Spada corta",
+    "bonus": "+5",
+    "damage": "1d6+3 perforanti",
+    "notes": "Rallentamento · leggera"
+   },
+   {
+    "name": "Marchio del Cacciatore",
+    "bonus": "CD 12",
+    "damage": "+1d6 a ogni colpo",
+    "notes": "Concentrazione, 1 ora"
+   },
+   {
+    "name": "",
+    "bonus": "",
+    "damage": "",
+    "notes": ""
+   },
+   {
+    "name": "",
+    "bonus": "",
+    "damage": "",
+    "notes": ""
+   },
+   {
+    "name": "",
+    "bonus": "",
+    "damage": "",
+    "notes": ""
+   }
+  ],
+  "classFeatures": "Nemico prescelto: Marchio del Cacciatore sempre preparato.\nEsploratore esperto: competenza in due abilità, vantaggio alle prove di Saggezza (Sopravvivenza) per seguire tracce.\nMaestria nelle armi: Vessazione (arco lungo), Rallentamento (spada corta).",
+  "speciesTraits": "Scurovisione 18 m.\nAscendenza fatata: vantaggio contro affascinato.\nTrance: riposo lungo in 4 ore.\nSensi acuti: Percezione.\nLignaggio elfico: incantesimo del lignaggio al livello 3.",
+  "feats": "Iniziato alla magia (Druido): trucchetti Guida e un altro, incantesimo di 1° livello una volta al giorno.",
+  "spellAbility": 4,
+  "slotsTotal": [
+   2,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "slotsSpent": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "spellRows": [
+   {
+    "level": 0,
+    "name": "Guida",
+    "spellId": "guida",
+    "notes": ""
+   },
+   {
+    "level": 1,
+    "name": "Marchio del Cacciatore",
+    "spellId": "marchio-del-cacciatore",
+    "notes": ""
+   },
+   {
+    "level": 1,
+    "name": "Cura Ferite",
+    "spellId": "cura-ferite",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "Deflagrazione Occulta",
+    "spellId": "deflagrazione-occulta",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   },
+   {
+    "level": 0,
+    "name": "",
+    "spellId": "",
+    "notes": ""
+   }
+  ],
+  "appearance": "Mantello verde scuro, arco lungo in legno chiaro, capelli neri raccolti.",
+  "story": "Guida delle Marche Boscose, conosce sentieri che non compaiono sulle mappe.",
+  "alignment": "Neutrale buono",
+  "languages": "Comune, Elfico, Silvano",
+  "equipment": "Armatura di cuoio borchiato, arco lungo, 20 frecce, due spade corte, zaino da esploratore, corda (15 m), razioni (5 giorni).",
+  "attunement": "",
+  "coins": [
+   0,
+   0,
+   0,
+   15,
+   0
+  ],
+  "concentration": ""
+ }
+}

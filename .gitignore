@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+*.log
+.DS_Store
+release/scheda-interattiva.html
+# asset binari ripristinati localmente: non ricommittarli duplicati
+web/ocr/*.wasm
+web/ocr/*.onnx
+web/*.jpg
+web/*.webp
+screenshots/*
+audit-2026-12-21/**/*.png
+forma-2026-12-21/**/*.png
+perf-ux-2026-12-21/**/*.jpg
+riferimento-scheda/*.png

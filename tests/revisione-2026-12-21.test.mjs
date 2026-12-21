@@ -1,0 +1,22 @@
+import fs from 'node:fs';
+const js=fs.readFileSync(new URL('../web/app.js',import.meta.url),'utf8');
+const css=fs.readFileSync(new URL('../web/app.css',import.meta.url),'utf8');
+const spells=JSON.parse(fs.readFileSync(new URL('../web/spells.json',import.meta.url),'utf8'));
+let fail=0; const ok=(n,c)=>{console.log((c?'PASS ':'FAIL ')+n); if(!c)fail++};
+// Coordinate misurate audit A
+for(const s of ['229.7,28.8','906.5,181.9','126.5','302.5','72.9','248.9','60.2','780.1,802.4,828.3','236.8+25.15','41,cy','868.5','829.5']) ok('coord '+s, js.includes(s));
+ok('no translateY skill hack', !css.includes('translateY(0.35em)'));
+ok('font Android prevedibile', css.includes('Roboto Condensed'));
+ok('apertura immediata no 260ms', !js.includes('}, 260)'));
+ok('pannello centrato', css.includes('top: 50%') && css.includes('translate(-50%, -50%)'));
+ok('ghost casella', js.includes('flip-ghost'));
+ok('titolo simmetrico', !css.includes('padding-right: 38px'));
+ok('higherLevels dedup', js.includes('stripHigherLevels'));
+ok('arma CD non attacco', js.includes('CD\\s*\\d'));
+ok('danni multi-gruppo', js.includes('matchAll'));
+ok('lancio senza slot bloccato', js.includes('Nessuno slot disponibile'));
+ok('ricerca accenti', js.includes('normalize'));
+ok('spells 391', spells.length===391);
+ok('spells no duplicazione higher', spells.every(s=>!s.higherLevels || !s.description.includes(s.higherLevels.slice(0,60))));
+ok('spells no spazzatura OCR nota', !JSON.stringify(spells).includes('N uwz'));
+console.log(fail?`\n${fail} FAIL`:'\nALL PASS'); process.exit(fail?1:0);

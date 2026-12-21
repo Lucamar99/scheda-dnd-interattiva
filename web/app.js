@@ -1,0 +1,4628 @@
+'use strict';
+/* Scheda D&D interattiva — web app separata da Compagno 5.5.
+   Scheda esatta a due pagine, ogni voce cliccabile con finestrella. */
+
+const ABILITIES = ['Forza','Destrezza','Costituzione','Intelligenza','Saggezza','Carisma'];
+const SKILLS = [
+  ['Atletica',0],['Acrobazia',1],['Furtività',1],['Rapidità di mano',1],
+  ['Arcano',3],['Indagare',3],['Natura',3],['Religione',3],['Storia',3],
+  ['Addestrare animali',4],['Intuizione',4],['Medicina',4],['Percezione',4],['Sopravvivenza',4],
+  ['Inganno',5],['Intimidire',5],['Intrattenere',5],['Persuasione',5]
+];
+/* Condizioni 2024: nome + effetto in breve, per il tavolo. */
+const CONDITIONS = [
+  ['Accecato','Non vedi: fallisci le prove che richiedono la vista; attacchi contro di te con vantaggio, i tuoi con svantaggio.'],
+  ['Affascinato','Non puoi attaccare chi ti ha affascinato né sceglierlo come bersaglio di effetti dannosi; vantaggio sociale per lui.'],
+  ['Afferrato','Velocità 0; svantaggio agli attacchi contro chi non ti afferra.'],
+  ['Assordato','Non senti: fallisci le prove che richiedono l\'udito.'],
+  ['Avvelenato','Svantaggio a tiri per colpire e prove di caratteristica.'],
+  ['Inabile','Non puoi compiere azioni, azioni bonus o reazioni; concentrazione interrotta.'],
+  ['Invisibile','Non puoi essere visto senza mezzi speciali: vantaggio ai tuoi attacchi, svantaggio a quelli contro di te.'],
+  ['Paralizzato','Inabile e velocità 0; fallisci TS Forza e Destrezza; attacchi contro di te con vantaggio e critici automatici da vicino.'],
+  ['Pietrificato','Trasformato in sostanza inanimata: inabile, resistenza a tutti i danni, immune a veleno e malattia.'],
+  ['Prono','Svantaggio ai tuoi attacchi; attacchi da vicino contro di te con vantaggio, da lontano con svantaggio. Alzarti costa metà movimento.'],
+  ['Privo di sensi','Inabile, prono, lasci cadere ciò che impugni; attacchi contro di te con vantaggio e critici automatici da vicino; concentrazione interrotta.'],
+  ['Spaventato','Svantaggio a prove e attacchi finché vedi la fonte; non puoi avvicinarti volontariamente a essa.'],
+  ['Stordito','Inabile, velocità 0; fallisci TS Forza e Destrezza; attacchi contro di te con vantaggio.'],
+  ['Trattenuto','Velocità 0; attacchi contro di te con vantaggio, i tuoi con svantaggio; svantaggio ai TS Destrezza.']
+];
+const mod = s => Math.floor((s - 10) / 2);
+const signed = v => (v >= 0 ? '+' : '') + v;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, ch =>
+  ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+const norm = s => String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+function stripHigherLevels(spell){
+  let d=String(spell.description||'');
+  if(spell.higherLevels){
+    const hl=String(spell.higherLevels).trim();
+    const idx=d.indexOf(hl.slice(0,60));
+    if(idx>0) d=d.slice(0,idx).trim();
+    d=d.replace(/\n*Utilizzo di uno slot incantesimo di livello superiore[\s\S]*$/,'').trim();
+  }
+  return d;
+}
+
+function blankCharacter() {
+  return {
+    name:'', background:'', clazz:'', species:'', subclass:'', level:1, xp:0,
+    armorClass:10, shield:false, hpCurrent:10, hpMax:10, hpTemp:0,
+    hitDiceSpent:0, hitDiceMax:1, hitDie:8, deathSuccess:0, deathFail:0,
+    profBonus:2, initiativeOverride:null, speed:'9 m', size:'Media',
+    scores:[10,10,10,10,10,10], saveProf:[], skillProf:[], skillExpertise:[],
+    inspiration:false, training:'',
+    weapons:Array.from({length:6},()=>({name:'',bonus:'',damage:'',notes:''})),
+    classFeatures:'', speciesTraits:'', feats:'', spellAbility:4,
+    slotsTotal:Array(9).fill(0), slotsSpent:Array(9).fill(0),
+    spellRows:Array.from({length:30},()=>({level:0,name:'',spellId:'',notes:''})),
+    appearance:'', story:'', alignment:'', languages:'', equipment:'', attunement:'',
+    coins:[0,0,0,0,0], concentration:'', conditions:[], exhaustion:0
+  };
+}
+function demoCharacter() {
+  const c = blankCharacter();
+  Object.assign(c, {
+    name:'Mira Valombra', background:'Guida', clazz:'Ranger', species:'Elfo', subclass:'',
+    level:1, armorClass:15, hpCurrent:9, hpMax:12, hitDie:10, profBonus:2,
+    scores:[10,16,14,11,14,12], saveProf:[0,1],
+    skillProf:['Furtività','Percezione','Sopravvivenza','Addestrare animali','Natura'], skillExpertise:['Furtività','Sopravvivenza'],
+    inspiration:true,
+    training:'Armature leggere e medie, scudi.\nArmi semplici e da guerra.\nStrumenti da cartografo.',
+    classFeatures:'Nemico prescelto: Marchio del Cacciatore sempre preparato.\nEsploratore esperto: maestria in due abilità (Furtività e Sopravvivenza).\nMaestria nelle armi: Rallentamento (arco lungo), Vessazione (spada corta).',
+    speciesTraits:'Scurovisione 18 m.\nAscendenza fatata: vantaggio contro affascinato.\nTrance: riposo lungo in 4 ore.\nSensi acuti: Percezione.\nLignaggio elfico: incantesimo del lignaggio al livello 3.',
+    feats:'Iniziato alla magia (Druido): trucchetti Guida e Artigianato druidico, incantesimo di 1° livello una volta al giorno.',
+    appearance:'Mantello verde scuro, arco lungo in legno chiaro, capelli neri raccolti.',
+    story:'Guida delle Marche Boscose, conosce sentieri che non compaiono sulle mappe.',
+    alignment:'Neutrale buono', languages:'Comune, Elfico, Silvano',
+    equipment:'Armatura di cuoio borchiato, arco lungo, 20 frecce, due spade corte, zaino da esploratore, corda (15 m), razioni (5 giorni).'
+  });
+  c.weapons[0] = {name:'Arco lungo', bonus:'+5', damage:'1d8+3 perforanti', notes:'Rallentamento · gittata 45/180 m'};
+  c.weapons[1] = {name:'Spada corta', bonus:'+5', damage:'1d6+3 perforanti', notes:'Vessazione · leggera'};
+  c.weapons[2] = {name:'Marchio del Cacciatore', bonus:'CD 12', damage:'+1d6 a ogni colpo', notes:'Concentrazione, 1 ora'};
+  c.slotsTotal[0] = 2;
+  c.spellRows[0] = {level:0, name:'Guida', spellId:'guida', notes:''};
+  c.spellRows[1] = {level:1, name:'Marchio del Cacciatore', spellId:'marchio-del-cacciatore', notes:''};
+  c.spellRows[2] = {level:1, name:'Cura Ferite', spellId:'cura-ferite', notes:''};
+  c.coins[3] = 15;
+  return c;
+}
+
+/* ============================================================
+   Ciclo 3 — robustezza dati. Ogni personaggio che entra in app
+   (salvataggio locale, backup importato, annulla) passa da
+   sanitizeCharacter: tipi verificati, intervalli limitati,
+   array annidati ricostruiti alla lunghezza giusta, campi
+   mancanti completati, condizioni/esaurimento migrati dai
+   backup vecchi. Niente merge superficiale: un campo corrotto
+   (scores stringa, weapons null, active negativo...) non deve
+   mai far cadere scheda, pannelli o calcoli. Le correzioni
+   vengono contate e riferite all'utente: nessuna perdita
+   silenziosa (l'originale corrotto viene conservato a parte).
+   ============================================================ */
+const SLOT_CAPS = [4,3,3,3,3,2,2,1,1];
+const TEXT_CAP_SHORT = 500, TEXT_CAP_LONG = 30000, MAX_CHARACTERS = 100;
+const CONDITION_NAMES = CONDITIONS.map(c => c[0]);
+const SKILL_NAMES = SKILLS.map(s => s[0]);
+function repairNote(repairs, note){ if(repairs) repairs.push(note); }
+function sanitizeCharacter(raw, repairs){
+  const c = blankCharacter();
+  if(!raw || typeof raw !== 'object' || Array.isArray(raw)){
+    repairNote(repairs, 'personaggio non valido sostituito da scheda vuota');
+    return c;
+  }
+  // Alias di backup molto vecchi / altri strumenti: solo se il
+  // campo canonico manca, mai sopra un valore presente.
+  const src = {...raw};
+  if(src.clazz == null && typeof src.class === 'string'){ src.clazz = src.class; repairNote(repairs,'campo class migrato in classe'); }
+  if(src.species == null && typeof src.race === 'string'){ src.species = src.race; repairNote(repairs,'campo race migrato in specie'); }
+  if(src.exhaustion == null && src.exhaustionLevel != null){ src.exhaustion = src.exhaustionLevel; repairNote(repairs,'esaurimento migrato dal vecchio campo'); }
+  const known = new Set([...Object.keys(c), 'class','race','exhaustionLevel']);
+  if(Object.keys(src).some(k => !known.has(k)))
+    repairNote(repairs, 'campi sconosciuti ignorati');
+  const num = (field, def, min, max) => {
+    let v = src[field];
+    if(v == null){ if(!(field in src)) repairNote(repairs,'campi mancanti completati'); return def; }
+    if(typeof v === 'string'){ const t = v.trim().replace(',','.'); v = t === '' ? NaN : Number(t);
+      if(Number.isFinite(v)) repairNote(repairs,'numeri salvati come testo convertiti'); }
+    if(typeof v !== 'number' || !Number.isFinite(v)){
+      repairNote(repairs,'valori numerici non validi ripristinati'); return def; }
+    const r = Math.round(v), cl = Math.max(min, Math.min(max, r));
+    if(cl !== v) repairNote(repairs,'valori fuori intervallo limitati');
+    return cl;
+  };
+  const str = (field, cap) => {
+    const v = src[field];
+    if(v == null){ if(!(field in src)) repairNote(repairs,'campi mancanti completati'); return ''; }
+    if(typeof v !== 'string'){ repairNote(repairs,'testi non validi ripristinati'); return ''; }
+    if(v.length > cap){ repairNote(repairs,'testi troppo lunghi accorciati'); return v.slice(0, cap); }
+    return v;
+  };
+  const bool = field => {
+    const v = src[field];
+    if(typeof v === 'boolean') return v;
+    if(v == null){ if(!(field in src)) repairNote(repairs,'campi mancanti completati'); return false; }
+    repairNote(repairs,'valori sì/no non validi corretti');
+    return v === 1 || v === 'true' || v === 'si' || v === 'sì';
+  };
+  for(const f of ['name','background','clazz','species','subclass','speed','size','alignment','concentration'])
+    c[f] = str(f, TEXT_CAP_SHORT);
+  for(const f of ['training','classFeatures','speciesTraits','feats','appearance','story','languages','equipment','attunement'])
+    c[f] = str(f, TEXT_CAP_LONG);
+  c.level = num('level',1,1,20); c.xp = num('xp',0,0,999999);
+  c.armorClass = num('armorClass',10,1,40);
+  c.hpCurrent = num('hpCurrent',10,0,999); c.hpMax = num('hpMax',10,1,999);
+  c.hpTemp = num('hpTemp',0,0,999);
+  c.hitDiceSpent = num('hitDiceSpent',0,0,20); c.hitDiceMax = num('hitDiceMax',1,0,20);
+  c.deathSuccess = num('deathSuccess',0,0,3); c.deathFail = num('deathFail',0,0,3);
+  c.profBonus = num('profBonus',2,0,10); c.spellAbility = num('spellAbility',4,0,5);
+  c.exhaustion = num('exhaustion',0,0,6);
+  c.shield = bool('shield'); c.inspiration = bool('inspiration');
+  const hd = num('hitDie',8,4,20);
+  c.hitDie = [4,6,8,10,12,20].includes(hd) ? hd : 8;
+  if(c.hitDie !== hd) repairNote(repairs,'Dado Vita non valido ripristinato (d8)');
+  c.initiativeOverride = src.initiativeOverride == null ? null
+    : num('initiativeOverride',0,-10,20);
+  const intList = (field, len, def, min, max, caps) => {
+    const v = src[field];
+    if(!Array.isArray(v)){ repairNote(repairs,'elenchi numerici ricostruiti');
+      return Array.from({length:len},(_,i)=>def(i)); }
+    if(v.length !== len) repairNote(repairs,'elenchi numerici riallineati');
+    return Array.from({length:len},(_,i)=>{
+      let x = v[i];
+      if(typeof x === 'string') x = Number(x.trim().replace(',','.'));
+      if(typeof x !== 'number' || !Number.isFinite(x)){
+        if(i < v.length) repairNote(repairs,'valori numerici non validi ripristinati');
+        return def(i); }
+      const cap = caps ? caps[i] : max;
+      const cl = Math.max(min, Math.min(cap, Math.round(x)));
+      if(cl !== x) repairNote(repairs,'valori fuori intervallo limitati');
+      return cl;
+    });
+  };
+  c.scores = intList('scores',6,()=>10,1,30);
+  c.slotsTotal = intList('slotsTotal',9,()=>0,0,4,SLOT_CAPS);
+  c.slotsSpent = intList('slotsSpent',9,()=>0,0,4,SLOT_CAPS)
+    .map((v,i)=>{ if(v > c.slotsTotal[i]){ repairNote(repairs,'slot spesi oltre il totale corretti'); return c.slotsTotal[i]; } return v; });
+  c.coins = intList('coins',5,()=>0,0,999999999);
+  const pickList = (field, allowed) => {
+    const v = src[field];
+    if(!Array.isArray(v)){ if(field in src) repairNote(repairs,'elenchi ricostruiti');
+      else repairNote(repairs,'campi mancanti completati'); return []; }
+    const out = [...new Set(v.filter(x => allowed.includes(x)))];
+    if(out.length !== v.length) repairNote(repairs,'voci non riconosciute rimosse dagli elenchi');
+    return out;
+  };
+  c.saveProf = pickList('saveProf',[0,1,2,3,4,5]);
+  c.skillProf = pickList('skillProf',SKILL_NAMES);
+  c.skillExpertise = pickList('skillExpertise',SKILL_NAMES);
+  for(const sk of c.skillExpertise)
+    if(!c.skillProf.includes(sk)){ c.skillProf.push(sk);
+      repairNote(repairs,'maestria senza competenza completata'); }
+  // Condizioni: array moderno, oppure mappa {nome:true} di vecchi backup.
+  if(Array.isArray(src.conditions)) c.conditions = pickList('conditions',CONDITION_NAMES);
+  else if(src.conditions && typeof src.conditions === 'object'){
+    c.conditions = CONDITION_NAMES.filter(n => src.conditions[n]);
+    repairNote(repairs,'condizioni migrate dal vecchio formato');
+  } else { c.conditions = [];
+    repairNote(repairs, 'conditions' in src ? 'condizioni ricostruite' : 'campi mancanti completati'); }
+  const rows = (field, len, blank, fill) => {
+    const v = src[field];
+    if(!Array.isArray(v)){ repairNote(repairs,'righe della scheda ricostruite');
+      return Array.from({length:len},blank); }
+    if(v.length !== len) repairNote(repairs, v.length > len
+      ? 'righe in eccesso oltre quelle della scheda rimosse' : 'righe mancanti completate');
+    return Array.from({length:len},(_,i)=>{
+      const r = v[i];
+      if(!r || typeof r !== 'object' || Array.isArray(r)){
+        if(i < v.length) repairNote(repairs,'righe non valide sostituite da righe vuote');
+        return blank(); }
+      return fill(r);
+    });
+  };
+  const rowStr = (r,f) => typeof r[f] === 'string' ? r[f].slice(0,TEXT_CAP_SHORT) : '';
+  c.weapons = rows('weapons',6,()=>({name:'',bonus:'',damage:'',notes:''}),
+    r => ({name:rowStr(r,'name'),bonus:rowStr(r,'bonus'),damage:rowStr(r,'damage'),notes:rowStr(r,'notes')}));
+  c.spellRows = rows('spellRows',30,()=>({level:0,name:'',spellId:'',notes:''}), r => {
+    let lv = typeof r.level === 'string' ? Number(r.level) : r.level;
+    if(typeof lv !== 'number' || !Number.isFinite(lv)) lv = 0;
+    return {level:Math.max(0,Math.min(9,Math.round(lv))),
+      name:rowStr(r,'name'), spellId:rowStr(r,'spellId'), notes:rowStr(r,'notes')};
+  });
+  return c;
+}
+function sanitizeRollLog(raw, repairs){
+  if(!Array.isArray(raw)){ if(raw != null) repairNote(repairs,'registro tiri ricostruito'); return []; }
+  const out = [];
+  for(const r of raw){
+    if(r && typeof r === 'object' && typeof r.label === 'string'
+       && typeof r.total === 'number' && Number.isFinite(r.total))
+      out.push({label:r.label.slice(0,200),
+        detail:typeof r.detail === 'string' ? r.detail.slice(0,500) : '',
+        total:r.total});
+    else repairNote(repairs,'voci del registro tiri non valide rimosse');
+    if(out.length >= 60) break;
+  }
+  return out;
+}
+/* Accetta {characters,active,rollLog}, un array di personaggi o un
+   singolo personaggio. Restituisce null se non c'è nulla di valido. */
+function sanitizeState(parsed, repairs){
+  let list = null, active = 0, rollLog = [];
+  if(Array.isArray(parsed)) list = parsed;
+  else if(parsed && typeof parsed === 'object'){
+    if(Array.isArray(parsed.characters)){ list = parsed.characters;
+      active = parsed.active; rollLog = parsed.rollLog; }
+    else if(Array.isArray(parsed.scores) || typeof parsed.name === 'string') list = [parsed];
+  }
+  if(!list || !list.length) return null;
+  const valid = list.filter(ch => ch && typeof ch === 'object' && !Array.isArray(ch));
+  if(valid.length !== list.length)
+    repairNote(repairs,'personaggi non validi scartati');
+  if(!valid.length) return null;
+  if(valid.length > MAX_CHARACTERS)
+    repairNote(repairs,'personaggi oltre il massimo di '+MAX_CHARACTERS+' non importati');
+  const characters = valid.slice(0,MAX_CHARACTERS)
+    .map(ch => sanitizeCharacter(ch, repairs));
+  let act = typeof active === 'string' ? Number(active) : active;
+  if(typeof act !== 'number' || !Number.isFinite(act)) act = 0;
+  act = Math.max(0, Math.min(characters.length-1, Math.floor(act)));
+  if(act !== active) repairNote(repairs,'personaggio attivo riallineato');
+  return {characters, active:act, rollLog:sanitizeRollLog(rollLog, repairs)};
+}
+function repairsSummary(repairs){
+  const notes = [...new Set(repairs||[])];
+  return notes.length ? notes.slice(0,6).join('; ')
+    + (notes.length > 6 ? '; e altre correzioni' : '') : '';
+}
+
+/* Valori derivati */
+const D = {
+  mod: (c,i) => mod(c.scores[i]),
+  save: (c,i) => mod(c.scores[i]) + (c.saveProf.includes(i) ? c.profBonus : 0),
+  skill: (c,name) => {
+    const a = SKILLS.find(s => s[0] === name)[1];
+    return mod(c.scores[a]) + (c.skillExpertise.includes(name) ? c.profBonus*2
+      : c.skillProf.includes(name) ? c.profBonus : 0);
+  },
+  initiative: c => c.initiativeOverride ?? mod(c.scores[1]),
+  passive: c => 10 + D.skill(c,'Percezione'),
+  spellMod: c => mod(c.scores[c.spellAbility]),
+  spellDc: c => 8 + c.profBonus + D.spellMod(c),
+  spellAttack: c => c.profBonus + D.spellMod(c),
+  exhPenalty: c => 2 * (c.exhaustion || 0)
+};
+
+/* ============================================================
+   Ciclo 4 — personaggio e progressione. Soglie PE e bonus di
+   competenza dal Manuale del Giocatore 2024; valore fisso del
+   Dado Vita (meta' dado +1) come alternativa al tiro. Nessuna
+   tabella di classe inventata: slot e privilegi restano manuali
+   dichiarati, perche' dipendono da classe/sottoclasse. Gli
+   override manuali (competenza, Dadi Vita massimi) vengono
+   rispettati: si aggiornano da soli solo se seguivano gia' il
+   livello, altrimenti l'anteprima lo dichiara e non li tocca.
+   ============================================================ */
+const XP_THRESHOLDS=[0,300,900,2700,6500,14000,23000,34000,48000,64000,
+  85000,100000,120000,140000,165000,195000,225000,265000,305000,355000];
+const profForLevel=l=>l>=17?6:l>=13?5:l>=9?4:l>=5?3:2;
+const levelForXp=xp=>{let l=1;XP_THRESHOLDS.forEach((t,i)=>{if(xp>=t)l=i+1;});return l;};
+const fixedHitDieValue=c=>Math.max(1,c.hitDie/2+1+mod(c.scores[2]));
+function levelPreview(c,target){
+  target=Math.max(1,Math.min(20,Math.round(target)||c.level));
+  const levels=target-c.level;
+  return {from:c.level,to:target,levels,
+    profTracked:c.profBonus===profForLevel(c.level),
+    profFrom:c.profBonus,profTo:profForLevel(target),
+    diceTracked:c.hitDiceMax===c.level,
+    diceFrom:c.hitDiceMax,diceTo:target,
+    hpPerLevel:fixedHitDieValue(c),
+    hpGain:levels>0?fixedHitDieValue(c)*levels:0,
+    subclassDue:c.level<3&&target>=3,
+    asiDue:[4,8,12,16,19].some(l=>c.level<l&&target>=l)};
+}
+function applyLevelChange(ch,target,applyHp){
+  const p=levelPreview(ch,target);
+  ch.level=p.to;
+  if(p.profTracked) ch.profBonus=p.profTo;
+  if(p.diceTracked){ ch.hitDiceMax=p.to;
+    ch.hitDiceSpent=Math.min(ch.hitDiceSpent,ch.hitDiceMax); }
+  if(applyHp&&p.hpGain>0){
+    ch.hpMax=Math.min(999,ch.hpMax+p.hpGain);
+    ch.hpCurrent=Math.min(ch.hpMax,ch.hpCurrent+p.hpGain);
+  }
+  return p;
+}
+function uniqueName(base,characters){
+  // Duplicare una copia continua la serie: (copia), (copia 2)...
+  const root=(String(base||'').trim().replace(/\s*\(copia(?: \d+)?\)$/,'')||'Senza nome');
+  const taken=new Set(characters.map(c=>String(c.name||'').trim().toLowerCase()));
+  const fit=suffix=>{
+    const room=TEXT_CAP_SHORT-suffix.length;
+    return root.slice(0,Math.max(0,room)).trimEnd()+suffix;
+  };
+  let name=fit(' (copia)');
+  for(let n=2;taken.has(name.toLowerCase());n++) name=fit(' (copia '+n+')');
+  return name;
+}
+/* Creazione guidata: valori derivati dichiarati e modificabili
+   dopo (PF massimi dal Dado Vita, CA senza armatura 10+Des). */
+function createCharacter(opts){
+  const c=blankCharacter(), o=opts||{};
+  const clamp=(v,min,max,def)=>{const n=Number(v);
+    return Number.isFinite(n)?Math.max(min,Math.min(max,Math.round(n))):def;};
+  c.name=String(o.name||'').trim().slice(0,TEXT_CAP_SHORT);
+  c.clazz=String(o.clazz||'').trim().slice(0,TEXT_CAP_SHORT);
+  c.species=String(o.species||'').trim().slice(0,TEXT_CAP_SHORT);
+  c.background=String(o.background||'').trim().slice(0,TEXT_CAP_SHORT);
+  c.subclass=String(o.subclass||'').trim().slice(0,TEXT_CAP_SHORT);
+  c.level=clamp(o.level,1,20,1);
+  c.xp=XP_THRESHOLDS[c.level-1];
+  c.hitDie=[6,8,10,12].includes(+o.hitDie)?+o.hitDie:8;
+  if(Array.isArray(o.scores))
+    c.scores=o.scores.slice(0,6).map(v=>clamp(v,1,30,10))
+      .concat([10,10,10,10,10,10]).slice(0,6);
+  c.profBonus=profForLevel(c.level);
+  c.hitDiceMax=c.level; c.hitDiceSpent=0;
+  const first=Math.max(1,c.hitDie+mod(c.scores[2]));
+  c.hpMax=Math.min(999,first+(c.level-1)*fixedHitDieValue(c));
+  c.hpCurrent=c.hpMax;
+  c.armorClass=Math.max(1,Math.min(40,10+mod(c.scores[1])));
+  return c;
+}
+
+/* Dadi */
+function rollDie(sides){ return 1 + Math.floor(Math.random()*sides); }
+function rollExpression(expr, label, crit=false){
+  const groups=[...String(expr).matchAll(/(\d+)\s*d\s*(\d+)/gi)].slice(0,20);
+  if(!groups.length) return null;
+  let total=0; const parts=[];
+  for(const m of groups){
+    const count=Math.min(40,parseInt(m[1])*(crit?2:1)), sides=Math.max(2,Math.min(1000,parseInt(m[2])));
+    const rolls=Array.from({length:count},()=>rollDie(sides));
+    total+=rolls.reduce((a,b)=>a+b,0);
+    parts.push(`${count}d${sides} [${rolls.join(', ')}]`);
+  }
+  const rest=String(expr).replace(/\d+\s*d\s*\d+/gi,'');
+  const bonus=(rest.match(/[+-]\s*\d+/g)||[]).reduce((a,x)=>a+parseInt(x.replace(/\s/g,'')),0);
+  total+=bonus;
+  return {label, detail:(crit?'critico: dadi raddoppiati · ':'')+parts.join(' + ')+(bonus?` ${signed(bonus)}`:''), total};
+}
+function rollD20(label, bonus, advantage=0, physical=null){
+  if(physical!=null){
+    const p = Math.max(1, Math.min(20, physical));
+    return {label, detail:`d20 fisico ${p} ${signed(bonus)}`, total:p+bonus, raw:p};
+  }
+  if(advantage>0){ const a=rollDie(20),b=rollDie(20),best=Math.max(a,b);
+    return {label, detail:`d20 vantaggio [${a}, ${b}] → ${best} ${signed(bonus)}`, total:best+bonus, raw:best}; }
+  if(advantage<0){ const a=rollDie(20),b=rollDie(20),worst=Math.min(a,b);
+    return {label, detail:`d20 svantaggio [${a}, ${b}] → ${worst} ${signed(bonus)}`, total:worst+bonus, raw:worst}; }
+  const a=rollDie(20);
+  return {label, detail:`d20 ${a} ${signed(bonus)}`, total:a+bonus, raw:a};
+}
+
+/* Stato + salvataggio locale */
+const STORE_KEY = 'scheda-interattiva-v1';
+let state = { characters:[demoCharacter()], active:0, rollLog:[] };
+let loadNotice = '';
+let saveTimer=null, savePending=false, saveFailToastAt=0;
+try {
+  const raw = localStorage.getItem(STORE_KEY);
+  if(raw){
+    let parsed = null, parseOk = true;
+    try { parsed = JSON.parse(raw); } catch(e) { parseOk = false; }
+    const repairs = [];
+    const clean = parseOk ? sanitizeState(parsed, repairs) : null;
+    if(clean){
+      state = clean;
+      if(repairs.length){
+        // Originale conservato a parte prima di riscrivere pulito:
+        // il ripristino non deve mai essere una perdita silenziosa.
+        let rescued = false;
+        try { localStorage.setItem(STORE_KEY+'-originale', raw); rescued = true; } catch(e) {}
+        loadNotice = 'Dati salvati ripristinati con correzioni ('+repairsSummary(repairs)+').'
+          + (rescued ? ' Copia dell\'originale conservata nel browser.' : '');
+        savePending = true;
+      }
+    } else {
+      let rescued = false;
+      try { localStorage.setItem(STORE_KEY+'-originale', raw); rescued = true; } catch(e) {}
+      loadNotice = 'I dati salvati in questo browser non erano leggibili: parti dalla demo.'
+        + (rescued ? ' Una copia dell\'originale è conservata nel browser; importa un backup per recuperare i personaggi.'
+                    : ' Importa un backup per recuperare i personaggi.');
+    }
+  }
+} catch(e) {
+  loadNotice = 'Salvataggio nel browser non disponibile (spazio negato o navigazione privata): le modifiche restano solo in questa sessione, esporta un backup.';
+}
+let page = 1, highlight = false, currentSheet = null, undoState = null;
+let SPELLS = [], SPELLS_BY_ID = {}, HOTSPOTS = [];
+const C = () => state.characters[state.active];
+let noSave=false;
+/* Salvataggio debounced: JSON.stringify+localStorage sono sincroni e
+   non devono cadere dentro un'animazione o a ogni stepper. Flush
+   immediato su azioni critiche (menu/import/export) e quando la
+   pagina sta per sparire, così non si perde nulla. */
+function flushSave(force=false){
+  if(noSave) return true;
+  if(!savePending && !force) return true;
+  clearTimeout(saveTimer); saveTimer=null;
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    savePending=false; return true;
+  } catch(e) {
+    // Spazio pieno/negato: prima si riprova senza registro tiri
+    // (i personaggi contano più del registro), poi si resta in
+    // attesa di riprovare alla prossima modifica: mai dichiarare
+    // salvato ciò che non lo è.
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(
+        {characters:state.characters, active:state.active, rollLog:[]}));
+      savePending=false;
+      showToast('Spazio del browser quasi pieno: personaggi salvati, registro dei tiri non salvato. Esporta un backup.');
+      return true;
+    } catch(e2) {
+      savePending=true;
+      if(Date.now()-saveFailToastAt > 15000){
+        saveFailToastAt=Date.now();
+        showToast('Salvataggio non riuscito: spazio del browser pieno o negato. Le modifiche restano in memoria: esporta un backup.');
+      }
+      return false;
+    }
+  }
+}
+function save(immediate=false){
+  if(noSave) return;
+  if(immediate){ flushSave(true); return; }
+  savePending=true;
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(()=>flushSave(), 220);
+}
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='hidden') flushSave(); });
+window.addEventListener('pagehide', ()=>flushSave());
+window.addEventListener('beforeunload', ()=>flushSave());
+let announceFlip=false;
+function announce(msg){
+  const el=document.getElementById('sr-live'); if(!el||!msg) return;
+  announceFlip=!announceFlip;
+  el.textContent=String(msg)+(announceFlip?'\u00a0':'');
+}
+let toastUntil=0;
+function showToast(msg){ const h=$('hint'); announce(msg); if(!h) return;
+  toastUntil=Date.now()+4200;
+  h.textContent=msg; h.style.display=''; h.style.opacity='1';
+  clearTimeout(showToast.t); showToast.t=setTimeout(()=>{h.style.opacity='0';},4200); }
+function focusSignature(el){
+  if(!el||el===document.body) return null;
+  if(el.id) return {id:el.id};
+  const d=el.dataset||{};
+  if(d.action) return {action:d.action,arg:d.arg||'',delta:d.delta||'',spell:d.spell||''};
+  if(d.menu) return {menu:d.menu,arg:d.arg||''};
+  if(d.voice) return {voice:d.voice};
+  if(d.hotspot) return {hotspot:d.hotspot};
+  return null;
+}
+function restoreFocusSignature(sig,root){
+  if(!sig) return false;
+  const scope=root||document;
+  let el=null;
+  if(sig.id) el=document.getElementById(sig.id);
+  else if(scope.querySelectorAll){
+    el=[...scope.querySelectorAll('button,input,textarea,select,[tabindex]')].find(x=>{
+      const d=x.dataset||{};
+      return (sig.action&&d.action===sig.action&&(d.arg||'')===sig.arg&&(d.delta||'')===sig.delta&&(d.spell||'')===sig.spell)
+        || (sig.menu&&d.menu===sig.menu&&(d.arg||'')===sig.arg)
+        || (sig.voice&&d.voice===sig.voice)
+        || (sig.hotspot&&d.hotspot===sig.hotspot);
+    });
+  }
+  if(el&&el.focus){ el.focus({preventScroll:true}); return true; }
+  return false;
+}
+function update(fn){
+  const ae=document.activeElement;
+  const fid=ae&&ae.id?ae.id:null, fval=fid?ae.value:null;
+  const sel=fid&&ae.selectionStart!=null?[ae.selectionStart,ae.selectionEnd]:null;
+  fn(C()); charVersion++; save(); renderLabels();
+  if(currentSheet) renderSheet(currentSheet, true);
+  if(fid){ const el=$(fid); if(el){ if(fval!=null && el.value!==fval && !el.dataset.keep) el.value=fval;
+    el.focus({preventScroll:true});
+    if(sel&&el.setSelectionRange) try{el.setSelectionRange(sel[0],sel[1]);}catch(e){} } }
+}
+/* Annulla coerente: istantanea del personaggio prima di ogni azione
+   rapida al tavolo (PF, riposi, slot, lancio, morte, ispirazione). */
+function pushUndo(label){ undoState = {label, active:state.active, data:JSON.stringify(C())}; }
+/* Per stepper/toggle ripetuti: l'annulla torna a prima della serie,
+   non di un singolo tocco. */
+function pushUndoOnce(label){
+  if(!undoState||undoState.active!==state.active||undoState.label!==label)
+    pushUndo(label);
+}
+function undoButton(){
+  return undoState && undoState.active===state.active
+    ? `<div class="row"><button class="ghost" data-action="undo">Annulla: ${esc(undoState.label)}</button></div>` : '';
+}
+function conditionsHtml(c){
+  const active = c.conditions || [];
+  return '<h3>Condizioni</h3><div class="cond-grid">' + CONDITIONS.map(([name]) =>
+    `<button class="ghost cond-chip${active.includes(name)?' on':''}" data-action="toggle-condition" data-arg="${esc(name)}" aria-pressed="${active.includes(name)}">${active.includes(name)?'◆ ':''}${esc(name)}</button>`).join('')
+    + '</div>' + CONDITIONS.filter(([name])=>active.includes(name))
+      .map(([name,eff])=>info(name+': '+eff)).join('')
+    + stepper('Esaurimento (0-6)', c.exhaustion||0, 'step', 'exhaustion')
+    + info(`Esaurimento: ogni livello dà −2 alle prove con d20${c.exhaustion?` (ora ${signed(-D.exhPenalty(c))}, già applicato ai tiri qui)`:' e riduce la velocità di 1,5 m'}; al 6° livello si muore. Un riposo lungo ne rimuove un livello.`);
+}
+function logRoll(r){ state.rollLog = [r, ...state.rollLog].slice(0,60); save(); announce(`${r.label}: ${r.total}. ${r.detail}`); }
+
+/* Etichette valori sulla scheda: ogni scritta è ancorata al CENTRO della
+   sua casella/riga/colonna stampata (coordinate normalizzate 0-1000,
+   misurate sulla scheda reale). add(cx, cy, w, h, ...) definisce la
+   casella utile; il testo viene centrato orizzontalmente e verticalmente
+   e ridotto automaticamente se troppo lungo per la casella.
+   Mappa condivisa e identica con lo Space (client/src/character.ts). */
+function labelsFor(c, pg){
+  const out = [];
+  const add = (cx,cy,w,h,text,size=15,cls='') => {
+    if(text !== '' && text != null) out.push({cx,cy,w,h,text:String(text),size,cls});
+  };
+  const block = (cx,cy,w,h,text,size=11,cls='block') => add(cx,cy,w,h,text,size,cls);
+  if(pg === 1){
+    // Coordinate misurate sui pixel stampati (audit 2026-12-21):
+    // centro ottico dello spazio utile, etichette stampate escluse.
+    add(229.7,28.8,360,26,c.name,17,'bold wrap');
+    add(139.2,57,190,24,c.background,12.5,'wrap');
+    add(329.1,57,160,24,c.clazz,13,'wrap');
+    add(138.9,85,190,24,c.species,13,'wrap');
+    add(337,85,175,24,c.subclass,13,'wrap');
+    add(458.5,39.8,80,36,c.level+'°',25,'bold');
+    add(458.5,78.6,64,18,c.xp,11.5);
+    add(563,66,72,36,c.armorClass,26,'bold');
+    if(c.shield) add(563,98.5,18,18,'◆',11,'red diamond');
+    add(668,62.6,100,46,c.hpCurrent,28,'bold'+(c.hpCurrent<=c.hpMax/4?' red':''));
+    add(762,47.8,76,24,c.hpTemp>0?'+'+c.hpTemp:'—',15);
+    add(762,82.7,76,20,c.hpMax,13.5);
+    add(848,47.8,76,24,c.hitDiceSpent,15);
+    add(848,82.7,76,20,`${c.hitDiceMax} (d${c.hitDie})`,11.5);
+    [905.4,923.6,941.8].forEach((x,i)=>{
+      if(i<c.deathSuccess) add(x,62.3,15,15,'◆',10,'red diamond');
+      if(i<c.deathFail) add(x,90,15,15,'◆',10,'red diamond');
+    });
+    add(95.5,194.8,140,44,signed(c.profBonus),30,'bold');
+    add(435,181.9,128,34,signed(D.initiative(c)),23,'bold');
+    add(592,181.8,128,34,c.speed,21,'bold wrap');
+    add(748.5,181.6,128,34,c.size,18,'bold wrap');
+    add(906.5,181.9,133,34,D.passive(c),23,'bold');
+    // [idx, modCx, modCy, scoreCx, scoreCy, dotCx, bonusCx, rowCenters]
+    const blocks=[
+      [0,72.9,289.9,126.5,294.2,36.2,60.2,[342,368]],
+      [1,72.9,442.2,126.5,446.8,36.2,60.2,[495,520,538,556]],
+      [2,72.9,630.6,126.5,635,36.2,60.2,[683]],
+      [3,248.9,190.3,302.5,194.5,212.3,237,[243,268,286,304,322,340]],
+      [4,248.9,415,302.5,418.9,212.3,237,[467,493,511,529,547,565]],
+      [5,248.9,639.3,302.5,643.8,212.3,237,[692,718,736,754,772]]
+    ];
+    for(const [idx,modCx,modCy,scoreCx,scoreCy,dotCx,bonusCx,rowCenters] of blocks){
+      add(modCx,modCy,58,36,signed(D.mod(c,idx)),22,'bold');
+      add(scoreCx,scoreCy,42,22,c.scores[idx],15,'bold');
+      const rows=[['ts',D.save(c,idx)], ...SKILLS.filter(s=>s[1]===idx).map(s=>[s[0],D.skill(c,s[0])])];
+      rows.forEach(([kind,bonus],i)=>{
+        const centerY=rowCenters[i] ?? rowCenters[rowCenters.length-1] ?? 0;
+        const prof = kind==='ts' ? c.saveProf.includes(idx)
+          : c.skillProf.includes(kind)||c.skillExpertise.includes(kind);
+        const exp = kind!=='ts' && c.skillExpertise.includes(kind);
+        if(prof) add(dotCx,centerY,13,13,'●',9,'red mark'+(exp?' expertise':''));
+        add(bonusCx,centerY+0.8,30,18,signed(bonus),12.5,'skill');
+      });
+    }
+    add(95.7,765.5,34,34,c.inspiration?'★':'☆',22,c.inspiration?'red star':'star-empty');
+    // Addestramento: rombi armature dai dati testuali, armi e strumenti
+    // nelle rispettive sezioni stampate.
+    const train=String(c.training||'');
+    const low=train.toLowerCase();
+    [[104,'legger'],[161,'medi'],[234,'pesant'],[296,'scud']].forEach(([x,key])=>{
+      if(low.includes(key)) add(x,837.8,14,14,'◆',10,'red diamond');
+    });
+    const trainLines=train.split('\n').filter(Boolean);
+    const toolLines=trainLines.filter(l=>/strument/i.test(l));
+    const weaponLines=trainLines.filter(l=>!/strument/i.test(l) && !/armatur/i.test(l));
+    block(183,897,316,50,weaponLines.join('\n'),10.5);
+    block(183,961,316,34,toolLines.join('\n'),10.5);
+    c.weapons.forEach((w,i)=>{
+      const cy=i===0?265.1:288+25.12*(i-1);
+      add(464.5,cy,185,22,w.name,12.5);
+      add(594.5,cy,74,22,w.bonus,13);
+      add(698.5,cy,120,22,w.damage,11.5);
+      add(868.5,cy,190,22,w.notes,10.5);
+    });
+    // Privilegi: due colonne stampate, testo in due colonne con vuoto
+    // centrale sulla linea divisoria (mai attraversata).
+    block(676,584.5,580,261,c.classFeatures,11.5,'block cols');
+    block(513,872,270,212,c.speciesTraits,11);
+    block(829.5,872,270,212,c.feats,11);
+  } else {
+    add(121.5,29.6,200,26,ABILITIES[c.spellAbility],15,'bold');
+    add(47.5,76.3,56,28,signed(D.spellMod(c)),17,'bold');
+    add(47.5,112,56,28,D.spellDc(c),17,'bold');
+    add(47.5,148.2,56,28,signed(D.spellAttack(c)),17,'bold');
+    const slotCols=[[312.5,337.8],[452.5,481.4],[582.5,612.4]];
+    const slotCy=[117.7,135.7,153.9];
+    const slotPrinted=[4,3,3,3,3,2,2,1,1];
+    for(let lv=1;lv<=9;lv++){
+      const col=slotCols[Math.floor((lv-1)/3)], cy=slotCy[(lv-1)%3];
+      const total=c.slotsTotal[lv-1], spent=c.slotsSpent[lv-1];
+      if(total>0){
+        add(col[0],cy,26,18,total,12,'bold');
+        for(let i=0;i<Math.min(total,slotPrinted[lv-1]);i++)
+          if(i<spent) add(col[1]+i*15.55,cy,13,13,'◆',9,'red diamond');
+      }
+    }
+    c.spellRows.forEach((row,i)=>{
+      if(!row.name) return;
+      const cy=236.8+25.15*i, spell=SPELLS_BY_ID[row.spellId];
+      add(41,cy,30,20,row.level===0?'T':row.level,12.5);
+      add(159.5,cy,185,20,row.name,13,spell&&spell.name===c.concentration?'bold':'');
+      if(spell){
+        add(281,cy,54,20,spell.castingTime.replace('azione bonus','az. bonus').replace('azione','az.').replace('reazione','reaz.'),9.5);
+        add(347,cy,72,20,spell.range.replace(' metri',' m').replace('contatto','cont.'),9.5);
+        if(spell.concentration) add(403.5,cy+3.3,13,13,'◆',9,'red diamond');
+        if(spell.ritual) add(439.8,cy+3.3,13,13,'◆',9,'red diamond');
+        if((spell.components||'').includes('M')) add(475.6,cy+3.3,13,13,'◆',9,'red diamond');
+      }
+      add(579.5,cy,150,20,row.notes,10.5);
+    });
+    block(829.5,88,270,86,c.appearance,11);
+    block(829.5,269.5,270,175,c.story,11);
+    add(829.5,381.5,260,22,c.alignment,12,'wrap');
+    block(829.5,463,270,38,c.languages,11.5);
+    block(829.5,643,270,222,c.equipment,11);
+    String(c.attunement||'').split('\n').slice(0,3).forEach((line,i)=>{
+      add(848,[780.1,802.4,828.3][i],230,20,line,11);
+    });
+    [710.5,769.5,828.5,886.5,945.5].forEach((x,i)=>{
+      if(c.coins[i]) add(x,923,44,26,c.coins[i],16,'bold');
+    });
+  }
+  return out;
+}
+/* Rendering scheda + zoom/pan */
+const $ = id => document.getElementById(id);
+/* Avvio difensivo (bug tablet 2026-12-21): #sheet-close-bottom
+   stava dopo <script src=app.js>, al parsing sincrono era null e
+   $('sheet-close-bottom').onclick uccideva tutto lo script prima
+   di init(). Ora l'elemento sta prima dello script E ogni
+   controllo opzionale si collega con bindClick: se manca, avviso
+   con nome e fase, ritento a DOMContentLoaded, mai blocco totale. */
+window.__schedaBootWarnings = window.__schedaBootWarnings || [];
+function bootWarn(msg){
+  window.__schedaBootWarnings.push(msg);
+  if(window.console && console.warn) console.warn('[Scheda] '+msg);
+}
+function bindClick(id, fn, phase='controlli'){
+  window.__schedaBootPhase = phase;
+  const el = $(id);
+  if(el){ el.onclick = fn; return el; }
+  bootWarn('controllo #'+id+' assente in fase '+phase
+    +': funzione saltata, scheda utilizzabile');
+  if(document.readyState === 'loading')
+    document.addEventListener('DOMContentLoaded', () => {
+      const late = $(id);
+      if(late && !late.onclick) late.onclick = fn;
+    }, {once:true});
+  return null;
+}
+function setHidden(id, hidden){
+  const el = $(id); if(el) el.hidden = hidden; return el;
+}
+/* Guardia click fantasma (bug tablet 2026-12-21: «ogni volta che
+   apro qualcosa si richiude immediatamente»). La finestrella si
+   apre su pointerup dello stage (passivo, niente preventDefault:
+   l'apertura deve restare immediata), quindi Chrome Android
+   emette subito dopo mousedown/mouseup/click di compatibilita'
+   dello STESSO tocco, hit-testati alle stesse coordinate dove
+   ora c'e' il backdrop appena montato: il suo onclick chiudeva
+   tutto. Niente ritardi/blocchi a tempo: il backdrop chiude solo
+   per un gesto INIZIATO sul backdrop dopo l'apertura
+   (pointerdown+pointerup registrati per pointerId/coordinate/
+   tempo, dito, S Pen o mouse) o per click tastiera/programmatico
+   (detail=0). Il click fantasma non ha nessun pointerdown sul
+   backdrop: ignorato. Un secondo tocco intenzionale fuori,
+   anche immediato, ha il suo pointerdown sul backdrop: chiude.
+   pointercancel annulla il gesto; markBackdropOpened a ogni
+   apertura scarta gesti precedenti (mai chiudere un contenuto
+   nuovo con un gesto vecchio). La modalita' penna non ha
+   chiusura da fuori per scelta (inchiostro protetto): solo
+   X/Escape/indietro, quindi nessun bindBackdropClose per lei. */
+const bdOpenedAt=new Map(), bdGestures=new Map();
+function markBackdropOpened(id){
+  bdOpenedAt.set(id,Date.now()); bdGestures.delete(id);
+}
+function bindBackdropClose(id,closeFn,phase='finestrella'){
+  const el=bindClick(id,e=>{
+    if(e&&e.target&&e.target.id!==id) return; // iniziato nel pannello
+    if(!e||!e.detail){ closeFn(); return; } // tastiera/programmatico
+    const gs=bdGestures.get(id); bdGestures.delete(id);
+    if(!gs) return; // click fantasma: nessun gesto sul backdrop
+    const opened=bdOpenedAt.get(id)||0, now=Date.now();
+    for(const g of gs.values())
+      if(g.upAt!=null&&g.downAt>=opened&&now-g.upAt<=1500
+        &&Math.hypot((e.clientX||0)-g.upX,(e.clientY||0)-g.upY)<=96){
+        closeFn(); return; }
+  },phase);
+  if(el&&!el._bdGuard){
+    el._bdGuard=true;
+    el.addEventListener('pointerdown',e=>{
+      if(!e.target||e.target.id!==id) return;
+      if(!bdGestures.has(id)) bdGestures.set(id,new Map());
+      bdGestures.get(id).set(e.pointerId,{pointerType:e.pointerType||'mouse',
+        downX:e.clientX,downY:e.clientY,downAt:Date.now(),upAt:null});
+    });
+    el.addEventListener('pointerup',e=>{
+      const gs=bdGestures.get(id), g=gs&&gs.get(e.pointerId);
+      if(g&&e.target&&e.target.id===id){
+        g.upX=e.clientX; g.upY=e.clientY; g.upAt=Date.now(); }
+    });
+    el.addEventListener('pointercancel',e=>{
+      const gs=bdGestures.get(id); if(gs) gs.delete(e.pointerId);
+    });
+  }
+  return el;
+}
+const stage = $('stage'), sheet = $('sheet'), img = $('sheet-img');
+if(!stage || !sheet || !img)
+  throw new Error('elementi scheda assenti in fase struttura: '
+    + [!stage&&'#stage', !sheet&&'#sheet', !img&&'#sheet-img']
+      .filter(Boolean).join(' '));
+let scale = 1, tx = 0, ty = 0, sheetW = 0, sheetH = 0;
+
+function layout(){
+  const r = stage.getBoundingClientRect();
+  sheetW = Math.min(r.width, r.height * 1843/2365);
+  sheetH = sheetW * 2365/1843;
+  sheet.style.width = sheetW + 'px';
+  sheet.style.height = sheetH + 'px';
+  if(scale<=1.01){ tx=0; ty=0; } else clampPan();
+  applyTransform(true);
+  renderLabels();
+  renderHotspots();
+  // Rotazione/resize/tastiera durante il morph: il bersaglio del
+  // ghost non esiste piu', si atterra subito nello stato finale.
+  if(typeof morphActive!=='undefined' && morphActive) snapMorphToFinal();
+  const ae=document.activeElement;
+  if(ae&&ae.scrollIntoView&&$('sheet-scroll').contains&&$('sheet-scroll').contains(ae)
+     &&['INPUT','TEXTAREA','SELECT'].includes(ae.tagName))
+    ae.scrollIntoView({block:'nearest'});
+}
+/* Zoom/pan: transform-only e coalesced in un rAF (mai una scrittura
+   per pointermove); will-change solo mentre si interagisce. */
+let transformRaf=null, hintShown=null, sheetWillTimer=null;
+function writeTransform(){
+  transformRaf=null;
+  sheet.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${scale})`;
+  const showHint = scale <= 1.01 || Date.now()<toastUntil;
+  if(showHint!==hintShown){ hintShown=showHint; $('hint').style.display = showHint ? '' : 'none'; }
+}
+function applyTransform(immediate=false){
+  if(immediate){
+    if(transformRaf) cancelAnimationFrame(transformRaf);
+    writeTransform();
+    return;
+  }
+  if(!transformRaf) transformRaf=requestAnimationFrame(writeTransform);
+}
+function flushTransform(){ if(transformRaf) applyTransform(true); }
+function markSheetAnimating(){
+  if(sheet.style.willChange!=='transform') sheet.style.willChange='transform';
+  clearTimeout(sheetWillTimer);
+  sheetWillTimer=setTimeout(()=>{ sheet.style.willChange=''; }, 350);
+}
+function resetZoom(){ scale = 1; tx = 0; ty = 0; applyTransform(true); }
+let rovingHotspotId=null, hotspotsKey='';
+function renderHotspots(){
+  const list=HOTSPOTS.filter(h => h.page === page);
+  if(!list.some(h=>h.id===rovingHotspotId)) rovingHotspotId=list.length?list[0].id:null;
+  const key=page+'|'+rovingHotspotId+'|'+list.length+'|'+(list[0]?list[0].id:'');
+  if(key===hotspotsKey && $('hotspots').innerHTML) return; // niente rebuild identico: focus preservato
+  hotspotsKey=key;
+  const focusedId=document.activeElement&&document.activeElement.dataset
+    ? document.activeElement.dataset.hotspot : null;
+  $('hotspots').innerHTML = list.map(h =>
+    `<button type="button" class="hotspot" data-hotspot="${esc(h.id)}" tabindex="${h.id===rovingHotspotId?'0':'-1'}" aria-label="${esc(h.label)}" title="${esc(h.label)}" style="left:${h.x/10}%;top:${h.y/10}%;width:${h.w/10}%;height:${h.h/10}%"></button>`
+  ).join('');
+  if(focusedId&&list.some(h=>h.id===focusedId)){
+    const el=$('hotspots').querySelector(`[data-hotspot="${focusedId}"]`);
+    if(el) el.focus({preventScroll:true});
+  }
+}
+function focusHotspot(id){
+  const h=HOTSPOTS.find(x=>x.id===id&&x.page===page); if(!h) return;
+  rovingHotspotId=id;
+  [...$('hotspots').querySelectorAll('[data-hotspot]')].forEach(el=>{
+    el.tabIndex = el.dataset.hotspot===id ? 0 : -1;
+    if(el.dataset.hotspot===id) el.focus({preventScroll:true});
+  });
+}
+/* Ciclo 3 perf: la firma evita rebuild identici (init/layout/
+   cambio pagina ripetuto); la cache shrink evita di rimisurare
+   con Range ogni etichetta a ogni stepper/cambio pagina: si
+   misura solo ciò che è cambiato (testo/casella/larghezza). */
+let labelsKey = '', charVersion = 0;
+const shrinkCache = new Map();
+function renderLabels(){
+  const fs = sheetW / 1000;
+  // Chiave economica: pagina + larghezza + versione personaggio
+  // (incrementata a ogni modifica), niente serializzazione.
+  const key = page+'|'+Math.round(sheetW)+'|'+charVersion;
+  if(key === labelsKey && $('labels').innerHTML) return;
+  labelsKey = key;
+  const labels = labelsFor(C(), page);
+  const shrinkKey = l => l.text+'|'+l.size+'|'+l.w+'x'+l.h+'|'+Math.round(sheetW);
+  $('labels').innerHTML = labels.map(l => {
+    const cached = shrinkCache.get(shrinkKey(l));
+    return `<div class="label ${l.cls}" data-size="${l.size}" data-shrink="${cached==null?'':'1'}" style="left:${(l.cx-l.w/2)/10}%;top:${(l.cy-l.h/2)/10}%;` +
+    `width:${l.w/10}%;height:${l.h/10}%;font-size:${cached==null?l.size*fs:cached}px"><span class="label-text">${esc(l.text)}</span></div>`;
+  }).join('');
+  // Riduzione automatica: valori lunghi restano centrati nella casella.
+  // Batch: prima tutte le letture, poi le scritture (niente layout
+  // thrash lettura/scrittura alternata per etichetta).
+  const els=[...document.querySelectorAll('#labels .label')]
+    .filter(el => !el.dataset || !el.dataset.shrink);
+  const range=document.createRange();
+  const measure=el=>{ range.selectNodeContents(el); const r=range.getBoundingClientRect();
+    return {w:r.width, h:r.height, bw:el.clientWidth, bh:el.clientHeight}; };
+  const shrunk=[];
+  for(const el of els){
+    const m=measure(el);
+    if(m.w<=m.bw+1 && m.h<=m.bh+2) continue;
+    const size=parseFloat(el.dataset.size)*fs, min=7.5*fs;
+    const k=Math.min(m.bw/Math.max(m.w,1), m.bh/Math.max(m.h,1));
+    const next=Math.max(min, size*k*0.985);
+    if(next<size){ el.style.fontSize=next+'px'; shrunk.push([el,next,min]); }
+  }
+  for(const [el,size,min] of shrunk){
+    const m=measure(el);
+    if(m.w<=m.bw+1 && m.h<=m.bh+2) continue;
+    const k=Math.min(m.bw/Math.max(m.w,1), m.bh/Math.max(m.h,1));
+    el.style.fontSize=Math.max(min, size*k*0.985)+'px';
+  }
+  // Memorizza la misura finale di ogni etichetta appena misurata.
+  if(shrinkCache.size > 800) shrinkCache.clear();
+  const all=[...document.querySelectorAll('#labels .label')];
+  all.forEach((el,i)=>{
+    if(labels[i]) shrinkCache.set(shrinkKey(labels[i]),
+      parseFloat(el.style.fontSize) || labels[i].size*fs);
+  });
+}
+const pageImageSrc = p => (window.SHEET_IMAGES && window.SHEET_IMAGES[p]) || `pagina${p}.webp`;
+/* Immagine scheda non decodificata (formato non supportato o
+   anteprima che blocca i data URI): avviso chiaro, valori e voci
+   restano usabili su fondo carta invece di uno schermo vuoto. */
+let sheetImageWarned=false;
+img.addEventListener('error',()=>{
+  document.getElementById('sheet').style.background='#fdfdfd';
+  if(sheetImageWarned) return; sheetImageWarned=true;
+  showToast('Immagine della scheda non caricata in questo browser: valori e voci restano toccabili. Prova ad aprire il file in Chrome o Samsung Internet aggiornato.');
+});
+let pagesPreloaded=false;
+function preloadPages(){
+  // Solo l'altra pagina: quella visibile è già decodificata, e
+  // ogni bitmap 1843x2365 occupa ~17 MB in memoria.
+  if(pagesPreloaded) return; pagesPreloaded=true;
+  const im=new Image(); im.decoding='async'; im.src=pageImageSrc(page===1?2:1);
+  if(im.decode) im.decode().catch(()=>{});
+}
+function setPage(p, announcePage=false){
+  const changed = p!==page;
+  page = p;
+  img.alt = `Scheda personaggio D&D, pagina ${p}`;
+  stage.setAttribute('aria-label', `Scheda personaggio, pagina ${p}`);
+  img.decoding='async';
+  img.src = pageImageSrc(p);
+  const bp1=$('btn-p1'), bp2=$('btn-p2');
+  if(bp1){ bp1.classList.toggle('active', p === 1);
+    if(p===1) bp1.setAttribute('aria-current','page'); else bp1.removeAttribute('aria-current'); }
+  if(bp2){ bp2.classList.toggle('active', p === 2);
+    if(p===2) bp2.setAttribute('aria-current','page'); else bp2.removeAttribute('aria-current'); }
+  resetZoom(); renderHotspots(); renderLabels();
+  if(announcePage&&changed) announce(`Pagina ${p}`);
+}
+/* Coordinate schermo -> coordinate scheda normalizzate 0-1000 */
+function toSheet(clientX, clientY){
+  const r = stage.getBoundingClientRect();
+  const cx = r.left + r.width/2, cy = r.top + r.height/2;
+  const localX = cx + (clientX - cx - tx) / scale;
+  const localY = cy + (clientY - cy - ty) / scale;
+  const originX = r.left + (r.width - sheetW)/2;
+  const originY = r.top + (r.height - sheetH)/2;
+  return { x:(localX-originX)/sheetW*1000, y:(localY-originY)/sheetH*1000 };
+}
+const HIT_PRIORITY = id => /^(pf|ca|iniziativa|caratteristica-|ts-|abilita-|arma-|slot-|incantesimo-)/.test(id) ? 0 : 1;
+function hitAt(clientX, clientY){
+  const p = toSheet(clientX, clientY);
+  const exact = HOTSPOTS.filter(h => h.page === page &&
+    p.x >= h.x && p.x <= h.x + h.w && p.y >= h.y && p.y <= h.y + h.h);
+  if(exact.length){
+    exact.sort((a,b) => a.w*a.h-b.w*b.h || HIT_PRIORITY(a.id)-HIT_PRIORITY(b.id));
+    return exact[0];
+  }
+  // Area attiva invisibile allargata: a pagina intera una riga è alta
+  // ~9px sul telefono. Vince la casella più vicina al tocco (distanza
+  // normalizzata), con priorità alle voci di combattimento a parità.
+  const tolX = 14/Math.max(sheetW*scale,1)*1000, tolY = 14/Math.max(sheetH*scale,1)*1000;
+  let best=null, bestScore=Infinity;
+  for(const h of HOTSPOTS){
+    if(h.page!==page) continue;
+    const dx=Math.max(h.x-p.x,0,p.x-(h.x+h.w))/tolX;
+    const dy=Math.max(h.y-p.y,0,p.y-(h.y+h.h))/tolY;
+    const d=Math.hypot(dx,dy);
+    if(d>1) continue;
+    const score=d + HIT_PRIORITY(h.id)*0.04 + Math.min(h.w*h.h,20000)/2000000;
+    if(score<bestScore){ bestScore=score; best=h; }
+  }
+  return best;
+}
+function tapFeedback(rect){
+  if(!rect || reducedMotion()) return;
+  const el=document.createElement('div'); el.className='tap-feedback'; el.setAttribute('aria-hidden','true');
+  Object.assign(el.style,{left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px'});
+  document.body.appendChild(el);
+  el.animate([{opacity:1,transform:'scale(1)'},{opacity:0,transform:'scale(1.06)'}],
+    {duration:220,easing:'ease-out'}).onfinish=()=>el.remove();
+  setTimeout(()=>el.remove(),300);
+}
+
+const pointers = new Map();
+let downAt = null, downPos = null, moved = 0, pinchDist = 0, lastTap = 0, lastTapPos = null;
+let gesturePinched = false, swipePreview = false;
+stage.addEventListener('pointerdown', e => {
+  if(e.pointerType==='mouse' && e.button>0) return;
+  markSheetAnimating();
+  try{ stage.setPointerCapture(e.pointerId); }catch(err){}
+  pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  if(pointers.size === 1){ downAt = Date.now(); downPos = {x:e.clientX, y:e.clientY}; moved = 0; gesturePinched=false; }
+  if(pointers.size >= 2){
+    gesturePinched = true; swipePreview = false;
+    if(scale<=1.01 && (tx||ty)){ tx=0; ty=0; applyTransform(); }
+    const [a,b] = [...pointers.values()];
+    pinchDist = Math.hypot(a.x-b.x, a.y-b.y);
+  }
+}, {passive:true});
+stage.addEventListener('pointermove', e => {
+  if(!pointers.has(e.pointerId)) return;
+  const prev = pointers.get(e.pointerId);
+  const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+  pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  if(pointers.size >= 2){
+    const [a,b] = [...pointers.values()];
+    const dist = Math.hypot(a.x-b.x, a.y-b.y);
+    if(pinchDist > 0){
+      const midX = (a.x+b.x)/2, midY = (a.y+b.y)/2;
+      zoomAt(midX, midY, dist/pinchDist);
+    }
+    pinchDist = dist; moved += 10;
+  } else if(pointers.size === 1){
+    moved += Math.abs(dx) + Math.abs(dy);
+    if(scale > 1.01 && moved > 6){ tx += dx; ty += dy; clampPan(); markSheetAnimating(); applyTransform(); }
+    else if(scale <= 1.01 && downPos && !reducedMotion()){
+      // Anteprima swipe pagina: la scheda segue il dito con
+      // resistenza (solo transform), poi conferma o torna indietro.
+      const totalX=e.clientX-downPos.x, totalY=e.clientY-downPos.y;
+      if(Math.abs(totalX)>14 && Math.abs(totalX)>Math.abs(totalY)*1.4){
+        swipePreview=true;
+        tx=Math.max(-90,Math.min(90,totalX*0.35)); ty=0;
+        markSheetAnimating(); applyTransform();
+      }
+    }
+  }
+}, {passive:true});
+function endPointer(e){
+  const wasSingle = pointers.size === 1;
+  pointers.delete(e.pointerId);
+  if(gesturePinched){
+    // Dopo un pinch, sollevare le dita non deve diventare tap/swipe.
+    if(pointers.size===0){ gesturePinched=false; downPos=null; moved=0; }
+    else { const rest=[...pointers.values()][0]; downPos={...rest}; moved=999; }
+    return;
+  }
+  if(!wasSingle) return;
+  // Swipe orizzontale a vista intera: cambia pagina (pulsanti restano).
+  if(scale<=1.01 && downPos && Math.abs(e.clientX-downPos.x)>72 &&
+     Math.abs(e.clientX-downPos.x)>Math.abs(e.clientY-downPos.y)*1.6 &&
+     Date.now()-(downAt||0)<650){
+    swipePreview=false;
+    setPage(e.clientX<downPos.x ? Math.min(2,page+1) : Math.max(1,page-1), true); return;
+  }
+  if(swipePreview){
+    swipePreview=false;
+    const fromX=tx; tx=0; ty=0;
+    if(fromX && sheet.animate && !reducedMotion()){
+      const anim=sheet.animate(
+        [{transform:`translate3d(${fromX}px,0,0) scale(${scale})`},
+         {transform:`translate3d(0,0,0) scale(${scale})`}],
+        {duration:180,easing:'ease-out'});
+      anim.onfinish=()=>applyTransform(true);
+    } else applyTransform(true);
+    return;
+  }
+  const quick = Date.now() - (downAt||0) < 700;
+  if(moved < 10 && quick){
+    const hit = hitAt(e.clientX, e.clientY);
+    if(hit){ lastTap = 0; const r=hotspotRect(hit); tapFeedback(r); openSheet(hit.id, r); return; }
+    const now = Date.now();
+    if(now - lastTap < 320 && lastTapPos &&
+       Math.hypot(e.clientX-lastTapPos.x, e.clientY-lastTapPos.y) < 40){
+      if(scale > 1.2) resetZoom(); else zoomAt(e.clientX, e.clientY, 2.4/scale);
+      lastTap = 0;
+    } else { lastTap = now; lastTapPos = {x:e.clientX, y:e.clientY}; }
+  }
+}
+stage.addEventListener('pointerup', endPointer, {passive:true});
+stage.addEventListener('pointercancel', e => {
+  pointers.delete(e.pointerId);
+  if(pointers.size===0){
+    gesturePinched=false; downPos=null; moved=0; swipePreview=false;
+    if(scale<=1.01&&(tx||ty)){ tx=0; ty=0; applyTransform(true); }
+  } else {
+    const rest=[...pointers.values()][0];
+    downPos={...rest}; moved=999; // niente tap/swipe dopo un cancel
+  }
+}, {passive:true});
+stage.addEventListener('wheel', e => {
+  e.preventDefault();
+  // Rotella, trackpad e pinch ctrl+rotella: fattore proporzionale
+  // al delta (deltaMode righe/pagine normalizzato), mai salti fissi.
+  const unit = e.deltaMode===1 ? 16 : e.deltaMode===2 ? 400 : 1;
+  const k = e.ctrlKey ? 0.01 : 0.0016;
+  const factor = Math.max(0.5, Math.min(2, Math.exp(-e.deltaY*unit*k)));
+  zoomAt(e.clientX, e.clientY, factor);
+}, {passive:false});
+function zoomAt(clientX, clientY, factor){
+  const r = stage.getBoundingClientRect();
+  const cx = r.left + r.width/2, cy = r.top + r.height/2;
+  const newScale = Math.max(1, Math.min(4.5, scale * factor));
+  const k = newScale / scale;
+  tx = (clientX - cx) - (clientX - cx - tx) * k;
+  ty = (clientY - cy) - (clientY - cy - ty) * k;
+  scale = newScale;
+  if(scale <= 1.01){ tx = 0; ty = 0; }
+  clampPan(); markSheetAnimating(); applyTransform();
+}
+function clampPan(){
+  const maxX = sheetW * (scale - 1) / 2 + 60;
+  const maxY = sheetH * (scale - 1) / 2 + 60;
+  tx = Math.max(-maxX, Math.min(maxX, tx));
+  ty = Math.max(-maxY, Math.min(maxY, ty));
+}
+let resizeT=null; window.addEventListener('resize',()=>{clearTimeout(resizeT); resizeT=setTimeout(layout,90);});
+if(window.visualViewport) visualViewport.addEventListener('resize',()=>{clearTimeout(resizeT); resizeT=setTimeout(layout,90);});
+bindClick('btn-p1', () => setPage(1, true), 'controlli pagina');
+bindClick('btn-p2', () => setPage(2, true), 'controlli pagina');
+bindClick('btn-reset', () => { resetZoom(); announce('Zoom azzerato'); }, 'controlli pagina');
+/* Tastiera sulla scheda: frecce spaziali tra le voci (roving
+   tabindex), Home/Fine, Pagina su/giu' cambia pagina, +/-/0 zoom.
+   Invio/Spazio aprono la voce (click nativo del pulsante). */
+if($('hotspots')) $('hotspots').addEventListener('keydown', e => {
+  const btn=e.target.closest ? e.target.closest('[data-hotspot]') : null;
+  if(!btn) return;
+  const list=HOTSPOTS.filter(h=>h.page===page);
+  const cur=list.find(h=>h.id===btn.dataset.hotspot); if(!cur) return;
+  const reading=[...list].sort((a,b)=>a.y-b.y||a.x-b.x);
+  if(e.key==='Home'){ e.preventDefault(); focusHotspot(reading[0].id); return; }
+  if(e.key==='End'){ e.preventDefault(); focusHotspot(reading[reading.length-1].id); return; }
+  if(e.key==='PageDown'||e.key==='PageUp'){
+    e.preventDefault();
+    const target=e.key==='PageDown'?Math.min(2,page+1):Math.max(1,page-1);
+    if(target!==page){ setPage(target,true); focusHotspot(rovingHotspotId); }
+    return;
+  }
+  if(e.key==='+'||e.key==='='||e.key==='-'||e.key==='0'){
+    e.preventDefault();
+    const r=stage.getBoundingClientRect();
+    if(e.key==='0'){ resetZoom(); announce('Zoom azzerato'); }
+    else zoomAt(r.left+r.width/2, r.top+r.height/2, e.key==='-'?1/1.3:1.3);
+    return;
+  }
+  const dirs={ArrowRight:[1,0],ArrowLeft:[-1,0],ArrowDown:[0,1],ArrowUp:[0,-1]};
+  const dir=dirs[e.key]; if(!dir) return;
+  e.preventDefault();
+  const cx=cur.x+cur.w/2, cy=cur.y+cur.h/2;
+  let best=null,bestScore=Infinity;
+  for(const h of list){
+    if(h.id===cur.id) continue;
+    const dx=(h.x+h.w/2)-cx, dy=(h.y+h.h/2)-cy;
+    const primary=dx*dir[0]+dy*dir[1];
+    if(primary<=2) continue;
+    const perp=Math.abs(dx*dir[1]-dy*dir[0]);
+    const score=primary+perp*2.2;
+    if(score<bestScore){ bestScore=score; best=h; }
+  }
+  if(best) focusHotspot(best.id);
+});
+document.addEventListener('click', e => {
+  const btn=e.target.closest ? e.target.closest('[data-hotspot]') : null;
+  if(!btn||e.detail>0) return; // tocco/mouse: gia' gestito dallo stage
+  const h=HOTSPOTS.find(x=>x.id===btn.dataset.hotspot&&x.page===page);
+  if(h) openSheet(h.id, hotspotRect(h));
+});
+bindClick('btn-highlight', () => {
+  highlight = !highlight;
+  document.body.classList.toggle('highlight', highlight);
+  const bh=$('btn-highlight');
+  if(bh){ bh.classList.toggle('on', highlight);
+    bh.setAttribute('aria-pressed', String(highlight)); }
+  announce(highlight ? 'Voci cliccabili evidenziate' : 'Evidenziazione voci rimossa');
+}, 'controlli pagina');
+
+/* ============================================================
+   Forma e colore della finestrella = casella da cui parte
+   (richiesta Luca 2026-12-21: «le finestrelle zoomate siano
+   esattamente come quelle da cui partono come forma e colore»).
+   Ogni hotspot è assegnato alla geometria stampata reale della
+   sua casella (o sotto-casella/riga se contenuta in una più
+   grande). La sagoma è ridisegnata in SVG a ogni dimensione:
+   si allunga per i dettagli ma resta riconoscibile (scudo,
+   cerchio, trapezio, targhetta, angoli ornamentali...).
+   Colori campionati dalla scheda: carta #fdfdfd, inchiostro
+   #1c1c1c/#555/#8a8a8a, valori blu #1e3a8a, rosso #9b2226
+   solo rombi/pallini/stella come stampati.
+   ============================================================ */
+function shapeFor(id){
+  if(typeof id !== 'string') return 'riquadro';
+  if(['nome','background','classe','specie','sottoclasse'].includes(id)) return 'testata';
+  if(id==='livello') return 'livello';
+  if(id==='ca') return 'scudo';
+  if(id==='pf') return 'pf';
+  if(id==='dadi-vita') return 'dadi-vita';
+  if(id==='morte') return 'morte';
+  if(id==='bonus-competenza') return 'bonus';
+  if(['iniziativa','velocita','taglia','percezione-passiva'].includes(id)) return 'stat';
+  if(/^caratteristica-\d+$/.test(id)) return 'caratteristica';
+  if(id.startsWith('ts-') || id.startsWith('abilita-')) return 'riga-abilita';
+  if(id==='ispirazione') return 'ispirazione';
+  if(id==='addestramento') return 'addestramento';
+  if(id.startsWith('arma-')) return 'riga-arma';
+  if(id==='privilegi') return 'riquadro-doppio';
+  if(['tratti-specie','talenti','aspetto','storia','lingue','equipaggiamento'].includes(id)) return 'riquadro';
+  if(id==='sintonia') return 'sintonia';
+  if(id==='caratteristica-incantatore') return 'testata';
+  if(['mod-incantatore','cd-incantesimo','attacco-incantesimo'].includes(id)) return 'incantatore-riga';
+  if(id.startsWith('slot-')) return 'slot';
+  if(id.startsWith('incantesimo-')) return 'riga-incantesimo';
+  if(id.startsWith('monete-')) return 'moneta';
+  return 'riquadro';
+}
+/* Silhouette stampata per famiglia, con inset i (per la doppia linea).
+   Coordinate in pixel reali: archi e curve non si deformano. */
+function silhouette(fam, w, h, i){
+  const x0=i, y0=i, x1=w-i, y1=h-i, cx=w/2;
+  switch(fam){
+    case 'scudo': // scudo CA: lati curvi, punta in basso al centro
+      return `M ${x0+7} ${y0+3} Q ${cx} ${y0+12} ${x1-7} ${y0+3} ` +
+        `L ${x1-2} ${h*0.36} Q ${x1-5} ${h*0.74} ${cx} ${y1} ` +
+        `Q ${x0+5} ${h*0.74} ${x0+2} ${h*0.36} Z`;
+    case 'livello': { // cerchio livello allungato: semicerchi sopra/sotto
+      const r=Math.max(10,(w/2)-i);
+      return `M ${x0} ${y0+r} A ${r} ${r} 0 0 1 ${x1} ${y0+r} ` +
+        `L ${x1} ${y1-r} A ${r} ${r} 0 0 1 ${x0} ${y1-r} Z`;
+    }
+    case 'moneta': // targhetta monete: dentino sopra, punta sotto
+      return `M ${x0+3} ${y0+15} L ${cx-10} ${y0+15} L ${cx} ${y0+4} L ${cx+10} ${y0+15} ` +
+        `L ${x1-3} ${y0+15} L ${x1-3} ${y1-36} L ${cx} ${y1} L ${x0+3} ${y1-36} Z`;
+    case 'stat': case 'bonus': // caselle decorative con fianchi concavi
+      return `M ${x0+18} ${y0+2} L ${x1-18} ${y0+2} Q ${x1-2} ${y0+2} ${x1-2} ${y0+18} ` +
+        `Q ${x1-16} ${h/2} ${x1-2} ${y1-18} Q ${x1-2} ${y1-2} ${x1-18} ${y1-2} ` +
+        `L ${x0+18} ${y1-2} Q ${x0+2} ${y1-2} ${x0+2} ${y1-18} ` +
+        `Q ${x0+16} ${h/2} ${x0+2} ${y0+18} Q ${x0+2} ${y0+2} ${x0+18} ${y0+2} Z`;
+    case 'ispirazione': // fondo curvo a scodella come stampato
+      return `M ${x0+18} ${y0+2} L ${x1-18} ${y0+2} Q ${x1-2} ${y0+2} ${x1-2} ${y0+18} ` +
+        `L ${x1-2} ${y1-30} Q ${cx} ${y1+6} ${x0+2} ${y1-30} ` +
+        `L ${x0+2} ${y0+18} Q ${x0+2} ${y0+2} ${x0+18} ${y0+2} Z`;
+    case 'incantatore-riga': // cella con fianco sinistro inclinato
+      return `M ${x0+16} ${y0+2} L ${x1-8} ${y0+2} L ${x1-2} ${y0+8} L ${x1-2} ${y1-8} ` +
+        `L ${x1-8} ${y1-2} L ${x0+16} ${y1-2} L ${x0+2} ${y1-16} L ${x0+2} ${y0+16} Z`;
+    case 'riga-abilita': case 'slot': case 'riga-arma': case 'riga-incantesimo':
+      // riga di tabella: angoli appena smussati, doppie linee orizzontali
+      return `M ${x0+8} ${y0+2} L ${x1-8} ${y0+2} L ${x1-2} ${y0+8} L ${x1-2} ${y1-8} ` +
+        `L ${x1-8} ${y1-2} L ${x0+8} ${y1-2} L ${x0+2} ${y1-8} L ${x0+2} ${y0+8} Z`;
+    default: { // riquadri/testata/pf/dadi/morte/caratteristica: angoli ornamentali ad arco
+      const r=Math.max(6,18-i*1.4);
+      return `M ${x0+r} ${y0+2} L ${x1-r} ${y0+2} A ${r} ${r} 0 0 1 ${x1-2} ${y0+r} ` +
+        `L ${x1-2} ${y1-r} A ${r} ${r} 0 0 1 ${x1-r} ${y1-2} ` +
+        `L ${x0+r} ${y1-2} A ${r} ${r} 0 0 1 ${x0+2} ${y1-r} ` +
+        `L ${x0+2} ${y0+r} A ${r} ${r} 0 0 1 ${x0+r} ${y0+2} Z`;
+    }
+  }
+}
+const ORNAMENT_FAMILIES = ['riquadro','riquadro-doppio','testata','pf','dadi-vita','morte',
+  'caratteristica','addestramento','sintonia'];
+function frameSVGInner(fam, w, h){
+  if(w<8 || h<8) return '';
+  const outer=silhouette(fam,w,h,1.5), inner=silhouette(fam,w,h,6.5);
+  let ornaments='';
+  if(ORNAMENT_FAMILIES.includes(fam)){
+    // cerchietti ornamentali negli angoli, come stampati sui riquadri
+    const pts=[[13,13],[w-13,13],[13,h-13],[w-13,h-13]];
+    ornaments=pts.map(([x,y])=>
+      `<circle cx="${x}" cy="${y}" r="3.2" fill="#fdfdfd" stroke="#6f6f6f" stroke-width="1.3" vector-effect="non-scaling-stroke"/>`).join('');
+  }
+  if(fam==='bonus'){
+    // rombo ornamentale in basso al centro, come nella casella stampata
+    ornaments+=`<path d="M ${w/2} ${h-16} l 6 6 l -6 6 l -6 -6 Z" fill="#fdfdfd" stroke="#6f6f6f" stroke-width="1.3" vector-effect="non-scaling-stroke"/>`;
+  }
+  return `<path d="${outer}" fill="#fdfdfd" stroke="#4d4d4d" stroke-width="2.4" vector-effect="non-scaling-stroke"/>` +
+    `<path d="${inner}" fill="none" stroke="#9a9a9a" stroke-width="1.1" vector-effect="non-scaling-stroke"/>` + ornaments;
+}
+function drawFrame(svg, fam, w, h){
+  if(!svg) return;
+  svg.setAttribute('viewBox', `0 0 ${Math.max(w,1)} ${Math.max(h,1)}`);
+  svg.innerHTML = frameSVGInner(fam, w, h);
+}
+/* Sagoma pannello statica: ridisegnata solo a dimensione stabile o
+   cambio famiglia (cache per famiglia+dimensione), mai durante il
+   morph e mai a ogni renderSheet se la misura non cambia. */
+let panelFrameKey='';
+let morphActive=false;
+function drawPanelFrame(force=false){
+  const box=$('bottom-sheet');
+  if(box.hidden) return;
+  const r=box.getBoundingClientRect();
+  const fam=box.dataset.family||'riquadro';
+  const key=fam+'|'+Math.round(r.width)+'x'+Math.round(r.height);
+  if(!force && key===panelFrameKey) return;
+  panelFrameKey=key;
+  drawFrame($('sheet-frame'), fam, r.width, r.height);
+  // il contenuto scorre dentro la sagoma: clip sulla stessa forma
+  $('sheet-scroll').style.clipPath =
+    `path('${silhouette(fam, r.width, r.height, 3)}')`;
+}
+let frameResizeT=null;
+window.addEventListener('resize', ()=>{
+  clearTimeout(frameResizeT);
+  frameResizeT=setTimeout(()=>{ if(!morphActive) drawPanelFrame(); }, 60);
+});
+if(window.ResizeObserver){
+  let roRaf=null;
+  new ResizeObserver(()=>{
+    if(morphActive || roRaf) return; // durante il morph: niente ridisegni
+    roRaf=requestAnimationFrame(()=>{ roRaf=null; if(!morphActive) drawPanelFrame(); });
+  }).observe($('bottom-sheet'));
+}
+
+/* Replica della casella stampata: etichetta in inchiostro e valore
+   blu nella stessa posizione relativa dell'originale, in testa
+   alla finestrella; i contenuti approfonditi stanno sotto. */
+function replicaFor(id){
+  const c=C(), fam=shapeFor(id);
+  const L=t=>`<h2 class="rep-label">${esc(t)}</h2>`;
+  const SL=t=>`<div class="rep-sublabel">${esc(t)}</div>`;
+  const V=(t,cls='big')=>`<div class="rep-value ${cls}">${esc(t)}</div>`;
+  const dia=(on,n)=>`<span class="rep-diamonds">${Array.from({length:n},(_,i)=>
+    `<span class="${i<on?'':'off'}">◆</span>`).join('')}</span>`;
+  const excerpt=(t,n=170)=>{ t=String(t||'').trim();
+    return t.length>n ? t.slice(0,n-1).trimEnd()+'…' : t; };
+  let inner='';
+  if(fam==='testata'){
+    const map={nome:['Nome del personaggio',c.name],background:['Background',c.background],
+      classe:['Classe',c.clazz],specie:['Specie',c.species],sottoclasse:['Sottoclasse',c.subclass],
+      'caratteristica-incantatore':['Caratteristica da incantatore',ABILITIES[c.spellAbility]]};
+    const [label,value]=map[id]||[id,''];
+    inner=V(value||'—','mid')+'<div class="rep-line"></div>'+L(label);
+    return `<div class="replica testata">${inner}</div>`;
+  }
+  if(id==='livello'){
+    inner=V(c.level+'°')+SL('Livello')+'<div class="rep-line"></div>'
+      +V(c.xp,'mid')+SL('PE');
+  } else if(id==='ca'){
+    inner=L('Classe')+L('Armatura')+V(c.armorClass)
+      +`<div class="rep-sublabel">Scudo ${c.shield?'<span style="color:#9b2226">◆</span>':'◇'}</div>`;
+  } else if(id==='pf'){
+    inner=L('Punti Ferita')+`<div class="rep-cells">
+      <div class="rep-cell">${V(c.hpCurrent)}${SL('Correnti')}</div>
+      <div class="rep-cell">${V(c.hpTemp>0?'+'+c.hpTemp:'—','small')}${SL('Temporanei')}
+        <div class="rep-line"></div>${V(c.hpMax,'small')}${SL('Massimi')}</div></div>`;
+  } else if(id==='dadi-vita'){
+    inner=L('Dadi Vita')+V(c.hitDiceSpent,'mid')+SL('Spesi')+'<div class="rep-line"></div>'
+      +V(`${c.hitDiceMax} (d${c.hitDie})`,'mid')+SL('Massimi');
+  } else if(id==='morte'){
+    inner=L('Tiri Salvezza')+`<div class="rep-rows">
+      <div class="rep-rowline">${dia(c.deathSuccess,3)}${SL('Successi')}</div>
+      <div class="rep-rowline">${dia(c.deathFail,3)}${SL('Fallimenti')}</div></div>`;
+  } else if(id==='bonus-competenza'){
+    inner=L('Bonus di competenza')+V(signed(c.profBonus));
+  } else if(fam==='stat'){
+    const map={iniziativa:['Iniziativa',signed(D.initiative(c))],
+      velocita:['Velocità',c.speed],taglia:['Taglia',c.size],
+      'percezione-passiva':['Percezione passiva',D.passive(c)]};
+    const [label,value]=map[id];
+    inner=L(label)+V(value, String(value).length>6?'mid':'big');
+  } else if(fam==='caratteristica'){
+    const idx=+id.split('-')[1];
+    inner=L(ABILITIES[idx])+`<div class="rep-ability">
+      <div class="rep-trap-wrap"><div class="rep-circle">${esc(signed(D.mod(c,idx)))}</div>${SL('Modificatore')}</div>
+      <div class="rep-trap-wrap"><div class="rep-trap"><span>${esc(c.scores[idx])}</span></div>${SL('Punteggio')}</div>
+      </div>`;
+  } else if(fam==='riga-abilita'){
+    let name,bonus,prof,exp=false,bold=false;
+    if(id.startsWith('ts-')){
+      const idx=+id.split('-')[1];
+      name='Tiro salvezza'; bonus=D.save(c,idx); prof=c.saveProf.includes(idx); bold=true;
+      inner=''; // etichetta completa per screen reader sotto
+      const full='Tiro salvezza su '+ABILITIES[idx];
+      return `<div class="replica riga-abilita"><div class="rep-rowline">
+        <span class="rep-dot ${prof?'on':''}"></span>
+        <span class="rep-bonus">${esc(signed(bonus))}</span>
+        <h2 class="rep-name bold" aria-label="${esc(full)}">${esc(name)}</h2></div>
+        ${SL(ABILITIES[idx])}</div>`;
+    }
+    name=id.slice('abilita-'.length); bonus=D.skill(c,name);
+    prof=c.skillProf.includes(name)||c.skillExpertise.includes(name);
+    exp=c.skillExpertise.includes(name);
+    const ability=ABILITIES[SKILLS.find(s=>s[0]===name)[1]];
+    return `<div class="replica riga-abilita"><div class="rep-rowline">
+      <span class="rep-dot ${exp?'on exp':prof?'on':''}"></span>
+      <span class="rep-bonus">${esc(signed(bonus))}</span>
+      <h2 class="rep-name">${esc(name)}</h2></div>${SL(ability)}</div>`;
+  } else if(id==='ispirazione'){
+    inner=L('Ispirazione')+L('Eroica')
+      +`<div class="rep-star ${c.inspiration?'':'off'}">★</div>`;
+  } else if(id==='addestramento'){
+    const low=String(c.training||'').toLowerCase();
+    const armor=[['Leggere','legger'],['Medie','medi'],['Pesanti','pesant'],['Scudi','scud']]
+      .map(([t,k])=>`<span><span class="rep-dia ${low.includes(k)?'':'off'}">◆</span> ${t}</span>`).join('');
+    inner=L('Addestramento e competenza')+L("nell'equipaggiamento")
+      +`<div class="rep-armor">${armor}</div>`
+      +(excerpt(c.training,150)?`<div class="rep-hand" style="text-align:center;white-space:pre-wrap">${esc(excerpt(c.training,150))}</div>`:'');
+    return `<div class="replica addestramento">${inner}</div>`;
+  } else if(fam==='riga-arma'){
+    const w=c.weapons[+id.split('-')[1]];
+    inner=L('Armi & trucchetti da combattimento')
+      +`<div class="rep-table" style="grid-template-columns:1.5fr .8fr 1.2fr 1.5fr">
+        <div class="th">Nome</div><div class="th">Bonus att. / CD</div>
+        <div class="th">Danno &amp; Tipo</div><div class="th">Note</div>
+        <div class="td">${esc(w.name||'—')}</div><div class="td">${esc(w.bonus||'—')}</div>
+        <div class="td">${esc(w.damage||'—')}</div><div class="td">${esc(w.notes||'—')}</div></div>`;
+  } else if(fam==='riquadro-doppio'){
+    const t=excerpt(c.classFeatures,340);
+    const half=Math.ceil(t.length/2);
+    const cut=t.lastIndexOf('\n',half)>40?t.lastIndexOf('\n',half):half;
+    inner=L('Privilegi di classe')+'<div class="rep-line"></div>'
+      +`<div class="rep-cols"><div class="rep-excerpt">${esc(t.slice(0,cut).trim())}</div>
+        <div class="rep-excerpt">${esc(t.slice(cut).trim())}</div></div>`;
+    return `<div class="replica riquadro">${inner}</div>`;
+  } else if(fam==='riquadro'){
+    const map={'tratti-specie':['Tratti della specie',c.speciesTraits],
+      talenti:['Talenti',c.feats],aspetto:['Aspetto',c.appearance],
+      storia:['Storia e tratti caratteriali',c.story],lingue:['Lingue',c.languages],
+      equipaggiamento:['Equipaggiamento',c.equipment]};
+    const [label,value]=map[id]||[id,''];
+    inner=L(label)+'<div class="rep-line"></div>'
+      +(excerpt(value)?`<div class="rep-excerpt">${esc(excerpt(value))}</div>`:'')
+      +(id==='storia'&&c.alignment?`<div class="rep-line"></div>${SL('Allineamento')}
+        <div class="rep-excerpt">${esc(c.alignment)}</div>`:'');
+    return `<div class="replica riquadro">${inner}</div>`;
+  } else if(id==='sintonia'){
+    const lines=String(c.attunement||'').split('\n');
+    inner=L('Sintonia con oggetti magici')+Array.from({length:3},(_,i)=>
+      `<div class="rep-rowline"><span class="rep-dia ${lines[i]?'':'off'}">✦</span>
+       <span class="rep-hand">${esc(lines[i]||'')}</span></div>`).join('');
+    return `<div class="replica sintonia">${inner}</div>`;
+  } else if(fam==='incantatore-riga'){
+    const map={'mod-incantatore':['Modificatore da incantatore',signed(D.spellMod(c))],
+      'cd-incantesimo':["CD tiro salvezza dell'incantesimo",D.spellDc(c)],
+      'attacco-incantesimo':['Bonus di attacco con incantesimo',signed(D.spellAttack(c))]};
+    const [label,value]=map[id];
+    return `<div class="replica incantatore-riga">
+      <div class="rep-value-cell"><span class="rep-value">${esc(value)}</span></div>
+      <h2 class="rep-label">${esc(label)}</h2></div>`;
+  } else if(fam==='slot'){
+    const lv=+id.split('-')[1], printed=[4,3,3,3,3,2,2,1,1][lv-1];
+    inner=L('Slot incantesimo')+`<div class="rep-rowline">
+      <span class="rep-livello">Livello ${lv}</span>
+      <span class="rep-totali">${SL('Totali')}<span class="rep-value">${esc(c.slotsTotal[lv-1]||'—')}</span></span>
+      <span class="rep-spesi">${SL('Spesi')}${dia(Math.min(c.slotsSpent[lv-1],printed),printed)}</span></div>`;
+    return `<div class="replica slot">${inner}</div>`;
+  } else if(fam==='riga-incantesimo'){
+    const row=c.spellRows[+id.split('-')[1]], spell=SPELLS_BY_ID[row.spellId];
+    const crm=spell?`<span class="crm"><span class="${spell.concentration?'on':''}">◆</span>C
+      <span class="${spell.ritual?'on':''}">◆</span>R
+      <span class="${(spell.components||'').includes('M')?'on':''}">◆</span>M</span>`:'—';
+    inner=L('Trucchetti & incantesimi preparati')
+      +`<div class="rep-table" style="grid-template-columns:.55fr 1.7fr .85fr .85fr 1.15fr 1.2fr">
+        <div class="th">Livello</div><div class="th">Nome</div><div class="th">Tempo di lancio</div>
+        <div class="th">Gittata</div><div class="th">Concentrazione, Rituale &amp; Materiale</div><div class="th">Note</div>
+        <div class="td">${esc(row.name?(row.level===0?'T':row.level):'—')}</div>
+        <div class="td">${esc(row.name||'—')}</div>
+        <div class="td">${esc(spell?spell.castingTime:'—')}</div>
+        <div class="td">${esc(spell?spell.range:'—')}</div>
+        <div class="td">${crm}</div>
+        <div class="td">${esc(row.notes||'—')}</div></div>`;
+  } else if(fam==='moneta'){
+    const names=['MR','MA','ME','MO','MP'], i=+id.split('-')[1];
+    inner=SL('Monete')+L(names[i])+V(c.coins[i]||0);
+  }
+  return `<div class="replica ${fam}">${inner}</div>`;
+}
+
+/* Pannello contestuale: la casella premuta si stacca dal foglio (FLIP),
+   si solleva con ombra crescente, zooma verso il centro e si espande
+   nel pannello dettagliato; in chiusura torna esattamente al suo posto. */
+let sheetState = {};
+let lastSourceRect = null, sheetAnim = null, overlayHistoryPushed = false, morphClosing = false;
+let sheetGen = 0, suppressPop = false;
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+function hotspotRect(h){
+  flushTransform();
+  const r = sheet.getBoundingClientRect();
+  return { left:r.left + h.x/1000*r.width, top:r.top + h.y/1000*r.height,
+           width:h.w/1000*r.width, height:h.h/1000*r.height };
+}
+function sourceRectFor(id){
+  const h = HOTSPOTS.find(x => x.id === id && x.page === page);
+  return h ? hotspotRect(h) : null;
+}
+/* Ghost = ritaglio reale della scheda (immagine stampata + valori blu
+   clonati) che si solleva con ombra neutra crescente e si trasforma
+   senza salti nella finestrella: stessa sagoma SVG, stessa carta,
+   stessa replica in testa. Il ritaglio sfuma mentre la sagoma
+   ridisegnata (che si allunga senza schiacciare) prende il posto;
+   alla fine ghost e pannello coincidono e si scambiano in dissolvenza.
+   Chiusura inversa precisa fino alla casella originaria. */
+/* PERF-MORPH-START — morph compositor-only (2026-12-21).
+   Ghost pre-renderizzato a dimensione FINALE naturale: sagoma SVG,
+   clip-path, ombra e replica calcolati una volta sola. L'animazione
+   (WAAPI, keyframe campionati) scrive SOLO transform/opacity:
+   niente left/top/width/height, niente clip-path/filter/
+   backgroundSize ridisegnati per frame, niente querySelector o
+   getBoundingClientRect nel percorso animato.
+   Il ritaglio reale è un layer separato a dimensione sorgente,
+   sfondo fissato una volta, che cresce in scala UNIFORME (testo
+   stampato mai schiacciato) e sfuma nella replica; la replica
+   compensa l'anisotropia del ghost con un contro-scale Y, così
+   anche il suo testo resta naturale mentre la sagoma si allunga. */
+const MORPH_OPEN_MS = 420;   // apertura 400-460ms totale con crossfade
+const MORPH_CLOSE_MS = 360;  // chiusura ~340-380ms, senza attesa iniziale
+let morphAnims = [], morphTimers = [], morphGhostEl = null;
+let detailsReady = true, detailsBuild = null;
+const clamp01 = v => Math.max(0, Math.min(1, v));
+const frameFrozen = () => new URLSearchParams(location.search).has('frame');
+const smooth = (e,a,b) => { const t=clamp01((e-a)/(b-a)); return t*t*(3-2*t); };
+const lerpN = (a,b,t) => a+(b-a)*t;
+/* cubic-bezier(.22,1,.36,1): partenza pronta, arrivo fisico morbido */
+function morphEase(t){
+  t=clamp01(t);
+  let lo=0, hi=1, u=t;
+  for(let i=0;i<6;i++){
+    u=(lo+hi)/2;
+    const x=3*(1-u)*(1-u)*u*0.22 + 3*(1-u)*u*u*0.36 + u*u*u;
+    if(x<t) lo=u; else hi=u;
+  }
+  return 3*(1-u)*u*u + u*u*u;
+}
+function cancelMorph(){
+  morphTimers.forEach(clearTimeout); morphTimers=[];
+  morphAnims.forEach(a=>{ try{a.cancel();}catch(e){} }); morphAnims=[];
+  morphActive=false;
+  if(morphGhostEl){ morphGhostEl._crop.remove(); morphGhostEl.remove(); morphGhostEl=null; }
+  document.querySelectorAll('.flip-ghost,.flip-crop').forEach(g=>g.remove());
+  const box=$('bottom-sheet');
+  box.getAnimations().forEach(a=>a.cancel());
+  box.style.willChange='';
+}
+function ghostLabelsHtml(h, from){
+  if(!h) return '';
+  // Valori blu della casella da coordinate normalizzate (labelsFor):
+  // nessun getBoundingClientRect sulle etichette del foglio.
+  const pxPerUnit=from.width/Math.max(h.w,1);
+  return labelsFor(C(), h.page)
+    .filter(l=>l.cx>=h.x-4 && l.cx<=h.x+h.w+4 && l.cy>=h.y-4 && l.cy<=h.y+h.h+4)
+    .map(l=>`<div class="label ${l.cls}" style="left:${(l.cx-l.w/2-h.x)/h.w*100}%;`+
+      `top:${(l.cy-l.h/2-h.y)/h.h*100}%;width:${l.w/h.w*100}%;height:${l.h/h.h*100}%;`+
+      `font-size:${l.size*pxPerUnit}px"><span class="label-text">${esc(l.text)}</span></div>`)
+    .join('');
+}
+function sizeGhost(g, panel){
+  // Unica scrittura di layout del ghost: dimensione finale naturale,
+  // sagoma/clip/ombra/replica statiche. Richiamata solo a creazione
+  // e all'eventuale retarget quando i dettagli cambiano l'altezza.
+  const fam=g._fam;
+  Object.assign(g.style,{left:panel.left+'px',top:panel.top+'px',
+    width:panel.width+'px',height:panel.height+'px'});
+  drawFrame(g._frame, fam, panel.width, panel.height);
+  g._shadowSvg.innerHTML=
+    `<path d="${silhouette(fam,panel.width,panel.height,1)}" fill="rgba(30,30,30,.30)"/>`;
+  g._clip.style.clipPath=`path('${silhouette(fam,panel.width,panel.height,1)}')`;
+  const cs=getComputedStyle($('sheet-scroll'));
+  const padL=parseFloat(cs.paddingLeft)||28, padR=parseFloat(cs.paddingRight)||28,
+        padT=parseFloat(cs.paddingTop)||24;
+  Object.assign(g._replica.style,{left:padL+'px',top:padT+'px',
+    width:Math.max(panel.width-padL-padR,40)+'px'});
+  g._panel={...panel};
+}
+function makeGhost(id, from, panel){
+  document.querySelectorAll('.flip-ghost,.flip-crop').forEach(g=>g.remove());
+  const fam=shapeFor(id);
+  const h=HOTSPOTS.find(x=>x.id===id);
+  const imgSrc=pageImageSrc(h?h.page:page);
+  const g=document.createElement('div');
+  g.className='flip-ghost'; g.dataset.family=fam; g._fam=fam;
+  g.setAttribute('aria-hidden','true');
+  g.innerHTML=
+    `<div class="ghost-shadow"><svg class="ghost-shadow-svg" aria-hidden="true"></svg></div>
+     <svg class="ghost-frame" aria-hidden="true"></svg>
+     <div class="ghost-clip"><div class="ghost-replica">${replicaFor(id)}</div></div>`;
+  g._shadow=g.querySelector('.ghost-shadow');
+  g._shadowSvg=g.querySelector('.ghost-shadow-svg');
+  g._frame=g.querySelector('.ghost-frame');
+  g._clip=g.querySelector('.ghost-clip');
+  g._replica=g.querySelector('.ghost-replica');
+  g.style.willChange='transform, opacity';
+  document.body.appendChild(g);
+  sizeGhost(g, panel);
+  // Ritaglio reale: dimensione sorgente, sfondo fissato una volta.
+  const crop=document.createElement('div');
+  crop.className='flip-crop'; crop.dataset.family=fam;
+  crop.setAttribute('aria-hidden','true');
+  const pxX=from.width/Math.max(h?h.w:100,1), pxY=from.height/Math.max(h?h.h:100,1);
+  Object.assign(crop.style,{left:from.left+'px',top:from.top+'px',
+    width:Math.max(from.width,10)+'px',height:Math.max(from.height,10)+'px',
+    backgroundImage:`url("${imgSrc}")`,
+    backgroundSize:`${1000*pxX}px ${1000*pxY}px`,
+    backgroundPosition:`${-(h?h.x:0)*pxX}px ${-(h?h.y:0)*pxY}px`,
+    clipPath:`path('${silhouette(fam,Math.max(from.width,10),Math.max(from.height,10),1)}')`});
+  crop.style.willChange='transform, opacity';
+  crop.innerHTML=`<div class="ghost-labels">${ghostLabelsHtml(h, from)}</div>`;
+  document.body.appendChild(crop);
+  g._crop=crop; g._from={...from};
+  morphGhostEl=g;
+  return g;
+}
+/* Keyframe campionati: ogni layer anima solo transform/opacity.
+   from = rettangolo casella, to = rettangolo pannello finale. */
+function morphGhost(g, from, to, opening, duration, gen, done, eStart=0, rectStart=null){
+  morphActive=true;
+  const panel=opening?to:from, source=opening?from:to;
+  const crop=g._crop;
+  const cropScaleFinal=Math.min(3.2, panel.width/Math.max(source.width,10));
+  const targetCx=panel.left+panel.width/2;
+  const targetCy=panel.top+Math.min(110, panel.height*0.22);
+  const cropDx=targetCx-(source.left+source.width/2);
+  const cropDy=targetCy-(source.top+source.height/2);
+  const N=24, ghostK=[], cropK=[], repK=[], frameK=[], shadowK=[];
+  for(let i=0;i<=N;i++){
+    const offset=i/N;
+    let e;
+    if(opening) e=eStart+(1-eStart)*morphEase(offset);
+    else e=morphEase(clamp01((offset-0.16)/0.84)); // 60ms: dettagli/pannello sfumano, poi parte
+    const u=rectStart?morphEase(offset):null;
+    const r=rectStart
+      ? {left:lerpN(rectStart.left,panel.left,u), top:lerpN(rectStart.top,panel.top,u),
+         width:lerpN(rectStart.width,panel.width,u), height:lerpN(rectStart.height,panel.height,u)}
+      : {left:lerpN(source.left,panel.left,opening?e:1-e),
+         top:lerpN(source.top,panel.top,opening?e:1-e),
+         width:lerpN(source.width,panel.width,opening?e:1-e),
+         height:lerpN(source.height,panel.height,opening?e:1-e)};
+    const sx=r.width/panel.width, sy=r.height/panel.height;
+    ghostK.push({offset, transform:
+      `translate3d(${r.left-panel.left}px, ${r.top-panel.top}px, 0) scale(${sx}, ${sy})`});
+    const cropT=opening ? 1-smooth(e,0.35,0.68) : smooth(e,0.45,0.88);
+    const cs=opening ? lerpN(1,cropScaleFinal,e) : lerpN(cropScaleFinal,1,e);
+    const cd=opening?e:1-e;
+    cropK.push({offset, opacity:String(cropT), transform:
+      `translate3d(${cropDx*cd}px, ${cropDy*cd}px, 0) scale(${cs})`});
+    const counterY=Math.min(2.2, Math.max(1, sx/Math.max(sy,0.001)));
+    repK.push({offset, transform:`scale(1, ${counterY})`, opacity:String(
+      opening ? smooth(e,0.28,0.62) : 1-smooth(e,0.10,0.45))});
+    frameK.push({offset, opacity:String(opening
+      ? 0.12+0.88*smooth(e,0.05,0.55) : 1-0.88*smooth(e,0.40,0.90))});
+    shadowK.push({offset, opacity:String(opening
+      ? smooth(e,0.08,0.65) : 1-smooth(e,0.30,0.85))});
+  }
+  const opts={duration, easing:'linear', fill:'forwards'};
+  morphAnims=[
+    g.animate(ghostK,opts), crop.animate(cropK,opts),
+    g._replica.animate(repK,opts), g._frame.animate(frameK,opts),
+    g._shadow.animate(shadowK,opts)
+  ];
+  const frameParam=new URLSearchParams(location.search).get('frame');
+  if(frameParam){ // fotogramma fermo per screenshot/verifica
+    const at=duration*(frameParam==='mid'?0.5:frameParam==='late'?0.8:0.25);
+    morphAnims.forEach(a=>{ a.currentTime=at; a.pause(); });
+    return;
+  }
+  if(done) morphTimers.push(setTimeout(()=>{ if(gen===sheetGen) done(); }, duration));
+}
+function retargetGhost(g, from, newPanel, gen, startedAt, done){
+  // I dettagli (costruiti dopo il primo frame) hanno cambiato
+  // l'altezza finale: si ridimensiona il ghost una volta e si
+  // ri-anima dal rettangolo visivo corrente, senza salto.
+  const elapsed=performance.now()-startedAt;
+  const remaining=Math.max(120, MORPH_OPEN_MS-elapsed);
+  const e=morphEase(clamp01(elapsed/MORPH_OPEN_MS));
+  const old=g._panel;
+  const current={left:lerpN(from.left,old.left,e), top:lerpN(from.top,old.top,e),
+    width:lerpN(from.width,old.width,e), height:lerpN(from.height,old.height,e)};
+  morphAnims.forEach(a=>{ try{a.cancel();}catch(err){} }); morphAnims=[];
+  sizeGhost(g, newPanel);
+  morphGhost(g, from, newPanel, true, remaining, gen, done, e, current);
+}
+let lastFocus=null, dialogLastFocus=null;
+function setBackgroundInert(on){
+  ['bar','stage'].forEach(id=>{ const el=$(id); if(el) el.inert=!!on; });
+}
+function pushOverlayHistory(){
+  if(overlayHistoryPushed) return;
+  try{ history.pushState({schedaOverlay:true}, ''); overlayHistoryPushed=true; }catch(e){}
+}
+function releaseOverlayHistory(fromPopstate){
+  if(overlayHistoryPushed && !fromPopstate){
+    overlayHistoryPushed=false; suppressPop=true;
+    try{ history.back(); }catch(e){ suppressPop=false; }
+  } else overlayHistoryPushed=false;
+}
+function snapMorphToFinal(){
+  // Resize/rotazione a meta' morph: niente bersagli vecchi.
+  const box=$('bottom-sheet'), backdrop=$('sheet-backdrop');
+  cancelMorph();
+  if(currentSheet){
+    box.hidden=false; backdrop.hidden=false; backdrop.classList.add('on');
+    box.style.opacity='1'; box.style.pointerEvents=''; box.style.willChange='';
+    setHidden('sheet-close-bottom', false);
+    drawPanelFrame(true);
+  } else if(morphClosing){
+    morphClosing=false;
+    box.hidden=true; backdrop.hidden=true; backdrop.classList.remove('on');
+    box.style.opacity=''; box.style.pointerEvents=''; box.style.willChange='';
+    box.classList.remove('closing');
+    setBackgroundInert(false);
+  }
+}
+function openSheet(id, sourceRect){
+  // Id sconosciuto (es. ?voce=xyz, tocco rapido dopo cambio pagina):
+  // ignorato, mai un crash a metà morph.
+  if(typeof id !== 'string' || (HOTSPOTS.length && !HOTSPOTS.some(h=>h.id===id))) return;
+  const ae=document.activeElement;
+  const aeInOverlay=ae&&(($('bottom-sheet').contains&&$('bottom-sheet').contains(ae))
+    ||($('dialog').contains&&$('dialog').contains(ae)));
+  if(!currentSheet && !aeInOverlay && ae && ae!==document.body) lastFocus=ae;
+  setHidden('sheet-close-bottom', false);
+  setBackgroundInert(true);
+  try{ localStorage.setItem('scheda-hint-seen','1'); }catch(e){}
+  const alreadyOpen = !!currentSheet;
+  morphClosing=false;
+  const gen = ++sheetGen;
+  setTimeout(()=>{
+    if(gen!==sheetGen||currentSheet!==id) return;
+    const cur=document.activeElement;
+    const inside=cur&&$('bottom-sheet').contains&&$('bottom-sheet').contains(cur);
+    if(!inside) $('sheet-close').focus({preventScroll:true});
+  }, reducedMotion()?30:460);
+  cancelMorph();
+  const box = $('bottom-sheet'), backdrop = $('sheet-backdrop');
+  box.classList.remove('closing');
+  currentSheet = id; sheetState = {};
+  const from = sourceRect || sourceRectFor(id) || lastSourceRect;
+  lastSourceRect = from;
+  backdrop.hidden=false;
+  markBackdropOpened('sheet-backdrop');
+  requestAnimationFrame(()=>{ if(gen===sheetGen) backdrop.classList.add('on'); });
+  pushOverlayHistory();
+  if(alreadyOpen || !from || reducedMotion()){
+    detailsReady=true; detailsBuild=null;
+    renderSheet(id);
+    box.style.opacity='1'; box.style.pointerEvents='';
+    if(reducedMotion() && !alreadyOpen)
+      box.animate([{opacity:0},{opacity:1}],{duration:120,easing:'ease-out'});
+    drawPanelFrame();
+    return;
+  }
+  // Replica immediata + placeholder: il primo movimento parte entro
+  // un frame, i dettagli pesanti si costruiscono dopo.
+  box.dataset.family=shapeFor(id);
+  $('sheet-content').innerHTML=replicaFor(id)+
+    '<div class="sheet-details sheet-details-pending" aria-hidden="true"></div>';
+  box.hidden=false;
+  box.style.opacity='0'; box.style.pointerEvents='none';
+  const to=box.getBoundingClientRect();
+  const ghost=makeGhost(id, from, {left:to.left,top:to.top,width:to.width,height:to.height});
+  const startedAt=performance.now();
+  let panelRect={left:to.left,top:to.top,width:to.width,height:to.height};
+  const finishOpen=()=>{
+    if(gen!==sheetGen) return;
+    if(detailsBuild) detailsBuild();
+    box.style.pointerEvents=''; box.style.opacity='1'; box.style.willChange='';
+    drawPanelFrame();
+    morphActive=false;
+    if(morphGhostEl){ morphGhostEl._crop.remove(); morphGhostEl.remove(); morphGhostEl=null; }
+    morphAnims=[];
+  };
+  morphGhost(ghost, from, panelRect, true, MORPH_OPEN_MS, gen, null);
+  // Crossfade ghost->pannello dentro la coreografia (totale ~460ms),
+  // contenuti con opacity/translateY.
+  if(!frameFrozen()) morphTimers.push(setTimeout(()=>{
+    if(gen!==sheetGen) return;
+    if(detailsBuild) detailsBuild();
+    box.style.willChange='opacity';
+    box.animate([{opacity:0},{opacity:1}],{duration:130,easing:'ease-out',fill:'forwards'});
+    ghost.animate([{opacity:1},{opacity:0}],{duration:130,easing:'ease-out',fill:'forwards'});
+    ghost._crop.animate([{opacity:getComputedStyle(ghost._crop).opacity},{opacity:0}],
+      {duration:130,easing:'ease-out',fill:'forwards'});
+    const det=box.querySelector('.sheet-details');
+    if(det) det.animate(
+      [{opacity:0,transform:'translateY(12px)'},{opacity:1,transform:'translateY(0)'}],
+      {duration:150,delay:20,easing:'ease-out',fill:'backwards'});
+  }, MORPH_OPEN_MS-90));
+  if(!frameFrozen()) morphTimers.push(setTimeout(finishOpen, MORPH_OPEN_MS+40));
+  // Dettagli dopo il primo frame dipinto: render completo fuori dal
+  // percorso critico, con retarget se l'altezza finale cambia.
+  detailsReady=false;
+  detailsBuild=()=>{
+    if(detailsReady || gen!==sheetGen) return;
+    detailsReady=true; detailsBuild=null;
+    renderSheet(id);
+    box.style.opacity='0'; box.style.pointerEvents='none';
+    const r=box.getBoundingClientRect();
+    const next={left:r.left,top:r.top,width:r.width,height:r.height};
+    if(Math.abs(next.height-panelRect.height)>2 || Math.abs(next.width-panelRect.width)>2){
+      panelRect=next;
+      if(morphGhostEl===ghost && performance.now()-startedAt<MORPH_OPEN_MS-60)
+        retargetGhost(ghost, from, next, gen, startedAt, null);
+      else sizeGhost(ghost, next);
+    }
+  };
+  const step=()=>setTimeout(()=>{ if(gen===sheetGen && detailsBuild) detailsBuild(); },0);
+  requestAnimationFrame(step);
+}
+function closeSheet(fromPopstate=false){
+  if(!currentSheet) return;
+  setHidden('sheet-close-bottom', true);
+  morphClosing=true;
+  const gen = ++sheetGen;
+  cancelMorph();
+  const box = $('bottom-sheet'), backdrop = $('sheet-backdrop');
+  const id = currentSheet;
+  currentSheet = null;
+  detailsReady=true; detailsBuild=null;
+  backdrop.classList.remove('on');
+  releaseOverlayHistory(fromPopstate);
+  const finish=()=>{ if(gen!==sheetGen) return;
+    morphActive=false; morphClosing=false;
+    box.hidden=true; backdrop.hidden=true; box.style.opacity='';
+    box.style.pointerEvents=''; box.style.willChange='';
+    box.classList.remove('closing');
+    if(morphGhostEl){ morphGhostEl._crop.remove(); morphGhostEl.remove(); morphGhostEl=null; }
+    morphAnims=[];
+    setBackgroundInert(false);
+    if(lastFocus&&document.contains&&document.contains(lastFocus)&&lastFocus.focus)
+      lastFocus.focus({preventScroll:true});
+    flushSave(); };
+  const from = sourceRectFor(id) || lastSourceRect;
+  if(reducedMotion() || !from || box.hidden){
+    if(reducedMotion() && !box.hidden){
+      box.animate([{opacity:1},{opacity:0}],{duration:120,easing:'ease-in'}).onfinish=finish;
+      setTimeout(finish,180);
+    } else finish();
+    return;
+  }
+  // Nessuna attesa: dettagli e pannello sfumano mentre il ghost
+  // (già sotto, replica allineata) inizia a tornare nella casella.
+  box.classList.add('closing');
+  const r=box.getBoundingClientRect();
+  const to={left:r.left,top:r.top,width:r.width,height:r.height};
+  const ghost=makeGhost(id, from, to);
+  box.style.pointerEvents='none'; box.style.willChange='opacity';
+  const det=box.querySelector('.sheet-details');
+  if(det) det.animate(
+    [{opacity:1,transform:'translateY(0)'},{opacity:0,transform:'translateY(8px)'}],
+    {duration:90,easing:'ease-in',fill:'forwards'});
+  box.animate([{opacity:1},{opacity:0}],{duration:90,easing:'ease-in',fill:'forwards'});
+  morphGhost(ghost, to, from, false, MORPH_CLOSE_MS, gen, finish);
+  if(!frameFrozen()) morphTimers.push(setTimeout(finish, MORPH_CLOSE_MS+120));
+}
+/* PERF-MORPH-END */
+bindClick('sheet-close', () => closeSheet(), 'finestrella');
+bindClick('sheet-close-bottom', () => closeSheet(), 'finestrella');
+bindBackdropClose('sheet-backdrop', () => closeSheet(), 'finestrella');
+window.addEventListener('popstate', () => {
+  if(penSuppressPop){ penSuppressPop=false; return; }
+  if(penState){ closePen(true); return; }
+  if(suppressPop){ suppressPop=false; return; }
+  if(!$('dialog-backdrop').hidden) closeDialog(true);
+  else if(currentSheet) closeSheet(true);
+});
+document.addEventListener('keydown', e => {
+  if(e.key === 'Escape'){ if(penState) closePen(); else if(!$('dialog-backdrop').hidden) closeDialog(); else closeSheet(); }
+  if(e.key === 'Tab'){
+    const root = penState ? $('pen-dialog')
+      : !$('dialog-backdrop').hidden ? $('dialog')
+      : currentSheet ? $('bottom-sheet') : null;
+    if(!root) return;
+    let focusable=[...root.querySelectorAll('button,input,textarea,select,[tabindex]:not([tabindex="-1"])')];
+    const closeBottom=$('sheet-close-bottom');
+    if(root.id==='bottom-sheet'&&closeBottom&&!closeBottom.hidden)
+      focusable.push(closeBottom);
+    focusable=focusable.filter(el=>!el.disabled&&!el.hidden
+      &&(!el.getClientRects||el.getClientRects().length));
+    if(!focusable.length) return;
+    const first=focusable[0], last=focusable[focusable.length-1];
+    const inside=focusable.includes(document.activeElement);
+    if(!inside){ e.preventDefault(); (e.shiftKey?last:first).focus(); }
+    else if(e.shiftKey && document.activeElement===first){ e.preventDefault(); last.focus(); }
+    else if(!e.shiftKey && document.activeElement===last){ e.preventDefault(); first.focus(); }
+  }
+});
+
+/* La testa della finestrella è la replica della casella stampata
+   (replicaFor): etichetta e valore originari nella stessa posizione
+   relativa. title() porta solo il sottotitolo di dettaglio. */
+const title = (t, sub='') => sub ? `<div class="sub">${esc(sub)}</div>` : '';
+const info = t => `<p>${esc(t)}</p>`;
+const stepper = (label, value, action, arg='') =>
+  `<div class="stepper"><span class="name">${esc(label)}</span>
+   <button data-action="${action}" data-arg="${arg}" data-delta="-1" aria-label="Diminuisci ${esc(label)}">−</button>
+   <span class="val" aria-label="${esc(label)}: ${esc(value)}">${value}</span>
+   <button data-action="${action}" data-arg="${arg}" data-delta="1" aria-label="Aumenta ${esc(label)}">+</button></div>`;
+const textEdit = (label, field, value, multiline=false, suggestions=null) =>
+  `<label class="field" for="edit-${field}">${esc(label)}</label>` +
+  (multiline
+    ? `<textarea id="edit-${field}">${esc(value)}</textarea>`
+    : `<input type="text" id="edit-${field}" value="${esc(value)}"${suggestions?` list="edit-${field}-list"`:''}>`
+      + (suggestions?`<datalist id="edit-${field}-list">${suggestions.map(x=>`<option value="${esc(x)}"></option>`).join('')}</datalist>`:'')) +
+  `<div class="row"><button class="act" data-action="save-text" data-arg="${field}">Salva sulla scheda</button></div>`;
+function rollButtons(label, bonus){
+  const r = sheetState.lastRoll;
+  const pen = D.exhPenalty(C()), eff = bonus - pen;
+  return (pen ? info(`Esaurimento ${C().exhaustion}: ${signed(-pen)} già incluso nei tiri qui sotto.`) : '')
+  + `<div class="row">
+    <button class="act" data-action="roll" data-label="${esc(label)}" data-bonus="${eff}" data-adv="0">Tira d20 ${signed(eff)}</button>
+    <button class="ghost" data-action="roll" data-label="${esc(label)}" data-bonus="${eff}" data-adv="1">Vantaggio</button>
+    <button class="ghost" data-action="roll" data-label="${esc(label)}" data-bonus="${eff}" data-adv="-1">Svantaggio</button>
+  </div>
+  <div class="row">
+    <input type="number" inputmode="numeric" enterkeyhint="done" id="physical" min="1" max="20" placeholder="Dado fisico (1-20)" aria-label="Dado fisico, da 1 a 20" style="flex:1">
+    <button class="ghost" data-action="roll-physical" data-label="${esc(label)}" data-bonus="${eff}">Usa</button>
+  </div>` +
+  (r ? `<div class="result">Risultato: ${r.total}</div><div class="result-detail">${esc(r.detail)}</div>`
+     + (C().inspiration && sheetState.lastRollMeta
+        ? `<div class="row"><button class="ghost" data-action="inspiration-reroll">★ Spendi ispirazione e ritira</button></div>` : '')
+     : '');
+}
+
+/* ============================================================
+   Scrittura a mano dentro la casella (2026-12-21).
+   Ogni campo testo/numero/ricerca ha un pulsante discreto
+   «✎ Scrivi a mano». Si scrive direttamente nella casella
+   ingrandita con penna o dito (palmo ignorato); dopo una breve
+   pausa il testo viene riconosciuto e sistemato come testo
+   digitato nella stessa casella. Motore locale universale
+   (PP-OCRv5 latin + ONNX Runtime Web WASM): uguale su tutti i
+   tablet/browser moderni, offline, tratti mai inviati fuori
+   dal dispositivo, nessuna dipendenza da Samsung/tastiere/API
+   del browser. Il campo originale e i personaggi non vengono
+   toccati finché l'utente non conferma con Aggiungi/Sostituisci.
+   ============================================================ */
+let penState=null, penSuppressPop=false, penOpening=false;
+function penKindFor(field){
+  if(!field) return 'text';
+  if(field.tagName==='TEXTAREA') return 'multiline';
+  const t=String(field.type||'text').toLowerCase();
+  if(t==='number') return 'number';
+  if(t==='search') return 'search';
+  if(field.id==='w-bonus') return 'per-character';
+  return 'text';
+}
+function penLabelFor(field){
+  if(field.id&&document.querySelector){
+    const lab=document.querySelector('label[for="'+field.id+'"]');
+    if(lab&&lab.textContent.trim()) return lab.textContent.trim();
+  }
+  return field.getAttribute&&field.getAttribute('aria-label')
+    || field.placeholder || field.id || 'Campo';
+}
+function enhancePenButtons(root){
+  if(!root||!root.querySelectorAll) return 0;
+  let added=0;
+  [...root.querySelectorAll('input,textarea')].forEach(field=>{
+    const t=String(field.type||(field.tagName==='TEXTAREA'?'textarea':'text')).toLowerCase();
+    if(!['text','number','search','textarea',''].includes(t)) return;
+    if(field.disabled||field.readOnly||field.dataset.penEnhanced
+       ||field.dataset.penSkip||field.id==='import-file') return;
+    field.dataset.penEnhanced='1';
+    const label=penLabelFor(field);
+    const btn=document.createElement('button');
+    btn.type='button'; btn.className='ghost pen-btn';
+    btn.innerHTML='✎<span class="pen-btn-text"> Scrivi a mano</span>';
+    btn.setAttribute('aria-label','Scrivi a mano: '+label);
+    btn.title='Scrivi a mano con S Pen o dito';
+    btn.onclick=()=>openPen(field,btn);
+    if(btn.addEventListener) btn.addEventListener('pointerdown',prewarmPenEngine);
+    const parent=field.parentNode;
+    if(parent&&parent.classList&&parent.classList.contains('row')){
+      parent.insertBefore(btn,field.nextSibling);
+    } else if(parent){
+      const wrap=document.createElement('div');
+      wrap.className='pen-actions'; wrap.appendChild(btn);
+      parent.insertBefore(wrap,field.nextSibling);
+    }
+    added++;
+  });
+  return added;
+}
+/* --- Sessione tratti pura (testabile senza DOM) --- */
+function createPenSession(){
+  return {strokes:[],undoStack:[],mode:'pen',penSeen:false,
+          penActive:false,current:null};
+}
+function penSnapshot(s){
+  s.undoStack.push(s.strokes.slice());
+  if(s.undoStack.length>60) s.undoStack.shift();
+}
+function penAcceptsPointer(s,ev){
+  const type=ev.pointerType||'mouse';
+  if(type==='pen') return true;
+  if(type==='touch'){
+    if(s.penSeen||s.penActive) return false; // palmo/dito dopo la penna
+    if((ev.width||0)>42||(ev.height||0)>42) return false; // contatto palmo
+    return true; // dito ammesso finché nessuna penna è stata vista
+  }
+  return true; // mouse: prove su desktop
+}
+function penPoint(ev,t0){
+  return {x:ev.x,y:ev.y,t:Math.max(0,(ev.timeStamp||0)-(t0||0)),
+    pressure:ev.pressure==null?0.5:ev.pressure,
+    tiltX:ev.tiltX||0,tiltY:ev.tiltY||0};
+}
+function penDistToSegment(p,a,b){
+  const dx=b.x-a.x,dy=b.y-a.y,len2=dx*dx+dy*dy;
+  let t=len2?((p.x-a.x)*dx+(p.y-a.y)*dy)/len2:0;
+  t=Math.max(0,Math.min(1,t));
+  const qx=a.x+t*dx,qy=a.y+t*dy;
+  return Math.hypot(p.x-qx,p.y-qy);
+}
+function penEraseAt(s,ev,radius=28){
+  let best=-1,bestD=radius;
+  s.strokes.forEach((stroke,i)=>{
+    const pts=stroke.points;
+    for(let j=0;j<pts.length;j++){
+      const d=pts.length===1?Math.hypot(ev.x-pts[0].x,ev.y-pts[0].y)
+        :j?penDistToSegment(ev,pts[j-1],pts[j]):Infinity;
+      if(d<bestD){bestD=d;best=i;}
+    }
+  });
+  if(best<0) return false;
+  penSnapshot(s); s.strokes.splice(best,1); return true;
+}
+function penBeginStroke(s,ev){
+  if(ev.pointerType==='pen'){ s.penSeen=true; s.penActive=true; }
+  if(!penAcceptsPointer(s,ev)) return 'ignored';
+  if(s.mode==='erase') return penEraseAt(s,ev)?'erased':'ignored';
+  if(s.current){
+    // La penna ha priorità: un tratto dito/palmo in corso si scarta.
+    if(ev.pointerType==='pen'&&s.current.pointerType==='touch') s.current=null;
+    else return 'ignored';
+  }
+  s.current={pointerId:ev.pointerId,pointerType:ev.pointerType||'mouse',
+             t0:ev.timeStamp||0,points:[penPoint(ev,ev.timeStamp||0)]};
+  return 'started';
+}
+function penAddPoint(s,ev){
+  if(s.mode==='erase'&&penAcceptsPointer(s,ev))
+    return ev.buttons===0?'ignored':(penEraseAt(s,ev)?'erased':'ignored');
+  if(!s.current||s.current.pointerId!==ev.pointerId) return 'ignored';
+  s.current.points.push(penPoint(ev,s.current.t0));
+  return 'added';
+}
+function penEndStroke(s,ev){
+  if(ev.pointerType==='pen') s.penActive=false;
+  if(!s.current||s.current.pointerId!==ev.pointerId) return 'ignored';
+  penSnapshot(s);
+  s.strokes.push({pointerType:s.current.pointerType,points:s.current.points});
+  s.current=null;
+  return 'committed';
+}
+function penUndo(s){
+  if(!s.undoStack.length) return false;
+  s.strokes=s.undoStack.pop(); return true;
+}
+function penClear(s){
+  if(!s.strokes.length) return false;
+  penSnapshot(s); s.strokes=[]; return true;
+}
+/* --- Numeri e fusione testo (mai sovrascrivere senza scelta) --- */
+function parsePenNumber(text,min,max){
+  let v=String(text==null?'':text).trim().replace(/−/g,'-')
+    .replace(/[\s  ]/g,'');
+  if(!v) return {ok:false,error:'Scrivi o trascrivi un numero prima di confermare.'};
+  if(/^[+-]?\d{1,3}(\.\d{3})+(,\d+)?$/.test(v)) v=v.replace(/\./g,'').replace(',','.');
+  else if(/^[+-]?\d+,\d+$/.test(v)) v=v.replace(',','.');
+  if(!/^[+-]?(\d+(\.\d+)?|\.\d+)$/.test(v))
+    return {ok:false,error:'«'+text+'» non è un numero valido: correggi il testo, il campo resta intatto.'};
+  const n=Number(v);
+  if(min!=null&&min!==''&&n<Number(min))
+    return {ok:false,error:'Numero sotto il minimo consentito ('+min+'): campo intatto.'};
+  if(max!=null&&max!==''&&n>Number(max))
+    return {ok:false,error:'Numero sopra il massimo consentito ('+max+'): campo intatto.'};
+  return {ok:true,value:n,text:String(n)};
+}
+function mergePenText(existing,text,mode,multiline){
+  const add=String(text||'').trim();
+  const cur=String(existing||'');
+  if(mode==='replace'||!cur.trim()) return add;
+  const sep=multiline?(cur.endsWith('\n')?'':'\n'):(cur.endsWith(' ')?'':' ');
+  return cur+sep+add;
+}
+function applyPenConfirm(field,text,mode){
+  const kind=penKindFor(field);
+  const clean=String(text||'').trim();
+  if(!clean) return {ok:false,error:'Niente da inserire: scrivi prima nella casella e attendi il riconoscimento.'};
+  let value;
+  if(kind==='number'){
+    const parsed=parsePenNumber(clean,
+      field.getAttribute&&field.getAttribute('min'),
+      field.getAttribute&&field.getAttribute('max'));
+    if(!parsed.ok) return parsed;
+    value=parsed.text; // i numeri si sostituiscono, non si sommano a testo
+  } else {
+    value=mergePenText(field.value,clean,mode,kind==='multiline');
+  }
+  field.value=value;
+  if(field.dispatchEvent&&typeof Event!=='undefined'){
+    field.dispatchEvent(new Event('input',{bubbles:true}));
+    field.dispatchEvent(new Event('change',{bubbles:true}));
+  }
+  return {ok:true,value};
+}
+/* --- Riconoscimento nel browser (italiano, con ripieghi) --- */
+async function detectPenRecognizer(nav){
+  nav=nav||(typeof navigator!=='undefined'?navigator:null);
+  if(!nav||typeof nav.createHandwritingRecognizer!=='function') return null;
+  const query=nav.queryHandwritingRecognizer||nav.queryHandwritingRecognizerSupport;
+  for(const lang of ['it-IT','it']){
+    try{
+      if(typeof query==='function'){
+        const support=await query.call(nav,{languages:[lang]});
+        if(!support) continue;
+      }
+      const recognizer=await nav.createHandwritingRecognizer({languages:[lang]});
+      if(recognizer) return {recognizer,lang};
+    }catch(e){ /* prova la lingua successiva, poi fallback dichiarato */ }
+  }
+  return null;
+}
+function penHints(kind,existing,inputType){
+  const hints={alternatives:4,
+    recognitionType:kind==='number'?'number'
+      :kind==='per-character'?'per-character':'text',
+    inputType:inputType==='pen'?'stylus':(inputType||'stylus')};
+  if(existing) hints.textContext=String(existing).slice(-80);
+  if(kind==='number') hints.graphemeSet='0123456789+-.,'.split('');
+  if(kind==='per-character') hints.graphemeSet='+-0123456789CD '.split('');
+  return hints;
+}
+async function penPredict(strokes,recognizer,kind,existing,StrokeCtor,inputType){
+  if(!recognizer||!strokes.length) return [];
+  const Ctor=StrokeCtor||(typeof HandwritingStroke!=='undefined'?HandwritingStroke:null);
+  if(!Ctor) return null;
+  const attempts=[penHints(kind,existing,inputType),
+    {alternatives:4,recognitionType:kind==='number'?'per-character':'text'},
+    {alternatives:4},{}];
+  let lastError=null;
+  for(const hints of attempts){
+    try{
+      const drawing=recognizer.startDrawing(hints);
+      strokes.forEach(stroke=>{
+        const hs=new Ctor();
+        stroke.points.forEach(p=>hs.addPoint({x:p.x,y:p.y,t:p.t}));
+        drawing.addStroke(hs);
+      });
+      const predictions=await drawing.getPrediction();
+      const seen=new Set(),out=[];
+      (predictions||[]).forEach(p=>{
+        const text=String(p&&p.text||'').trim();
+        if(text&&!seen.has(text)){seen.add(text);out.push(text);}
+      });
+      return out;
+    }catch(e){ lastError=e; }
+  }
+  throw lastError||new Error('riconoscimento non riuscito');
+}
+/* --- Riconoscimento locale universale (2026-12-21) ---
+   Motore dentro la scheda, uguale su ogni tablet/browser moderno:
+   PP-OCRv5 latin (solo riconoscimento riga) su ONNX Runtime Web
+   WASM, senza thread/worker/WebGPU e senza inviare tratti fuori
+   dal dispositivo. Niente dipendenza da Samsung S Pen to text,
+   tastiere o Handwriting Recognition API del browser.
+   Asset pigri: caricati solo al primo tocco su ✎ (mai all'avvio).
+   Nel file unico sono incorporati gzip+base64 (EMBEDDED_OCR) e
+   decodificati all'uso: funziona offline anche da content://.
+   Nella versione cartella/Space sono file separati in ocr/,
+   scaricati una volta e poi in cache del browser.
+   Variante WASM SIMD se il browser la supporta, altrimenti la
+   variante base: stessi risultati, solo più lenta. */
+let ocrEnginePromise=null, ocrEngine=null, ocrLineCache=new Map();
+function ocrSimdSupported(){
+  try{
+    return typeof WebAssembly!=='undefined'&&WebAssembly.validate(
+      new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,
+        10,10,1,8,0,65,0,253,15,253,98,11]));
+  }catch(e){ return false; }
+}
+function ocrB64ToBytes(b64){
+  const bin=atob(b64),out=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) out[i]=bin.charCodeAt(i);
+  return out;
+}
+async function ocrGunzip(bytes){
+  if(typeof DecompressionStream!=='undefined'&&typeof Blob!=='undefined'
+     &&Blob.prototype.stream){
+    try{
+      const stream=new Blob([bytes]).stream()
+        .pipeThrough(new DecompressionStream('gzip'));
+      return new Uint8Array(await new Response(stream).arrayBuffer());
+    }catch(e){ /* ripiega sul decoder JS puro qui sotto */ }
+  }
+  return inflateGzipBytes(bytes);
+}
+async function ocrAssetBytes(key,file){
+  const embedded=typeof window!=='undefined'?window.EMBEDDED_OCR:null;
+  if(embedded&&embedded[key]) return ocrGunzip(ocrB64ToBytes(embedded[key]));
+  const res=await fetch('ocr/'+file,{cache:'force-cache'});
+  if(!res.ok) throw new Error('asset OCR non trovato: '+file);
+  return new Uint8Array(await res.arrayBuffer());
+}
+function ocrSetStatus(text){
+  const el=typeof document!=='undefined'?$('pen-engine'):null;
+  if(el) el.textContent=text;
+}
+function loadOcrEngine(){
+  if(ocrEngine) return Promise.resolve(ocrEngine);
+  if(ocrEnginePromise) return ocrEnginePromise;
+  ocrEnginePromise=(async()=>{
+    const t0=Date.now();
+    ocrSetStatus('Preparo il riconoscimento sul dispositivo… '
+      +'puoi già scrivere nella casella.');
+    const simd=ocrSimdSupported();
+    const embedded=typeof window!=='undefined'?window.EMBEDDED_OCR:null;
+    const [jsBytes,wasmBytes,modelBytes,dictRaw]=await Promise.all([
+      ocrAssetBytes('js','ort.min.js'),
+      ocrAssetBytes(simd?'wasmSimd':'wasm',
+        simd?'ort-wasm-simd.wasm':'ort-wasm.wasm'),
+      ocrAssetBytes('model','latin-rec.onnx'),
+      embedded&&embedded.dict?Promise.resolve(embedded.dict)
+        :fetch('ocr/dict.json',{cache:'force-cache'}).then(r=>{
+            if(!r.ok) throw new Error('dizionario OCR non trovato');
+            return r.json(); })
+    ]);
+    if(!window.ort){
+      const code=new TextDecoder().decode(jsBytes);
+      (0,eval)(code); // UMD: espone window.ort, nessuno script esterno
+    }
+    const ort=window.ort;
+    if(!ort||!ort.InferenceSession)
+      throw new Error('runtime di riconoscimento non avviato');
+    ort.env.wasm.numThreads=1;   // niente SharedArrayBuffer/COI
+    ort.env.wasm.proxy=false;    // niente worker
+    ort.env.wasm.simd=simd;
+    const wasmUrl=URL.createObjectURL(
+      new Blob([wasmBytes],{type:'application/wasm'}));
+    ort.env.wasm.wasmPaths=simd?{'ort-wasm-simd.wasm':wasmUrl}
+                               :{'ort-wasm.wasm':wasmUrl};
+    const session=await ort.InferenceSession.create(modelBytes,{
+      executionProviders:['wasm'],graphOptimizationLevel:'all'});
+    const dict=Array.isArray(dictRaw)?dictRaw:JSON.parse(dictRaw);
+    ocrEngine={ort,session,dict,simd,loadMs:Date.now()-t0,
+               inputName:session.inputNames[0]};
+    // Riscaldamento: la prima inferenza vera non paga il JIT WASM.
+    try{
+      await session.run({[ocrEngine.inputName]:new ort.Tensor(
+        'float32',new Float32Array(3*48*96).fill(1),[1,3,48,96])});
+    }catch(e){ /* il riscaldamento è facoltativo */ }
+    ocrSetStatus('Scrivi direttamente nella casella: il testo viene '
+      +'riconosciuto qui sul dispositivo, senza rete.');
+    return ocrEngine;
+  })().catch(err=>{
+    ocrEnginePromise=null; // un nuovo tocco può riprovare
+    ocrSetStatus('Riconoscimento non partito su questo dispositivo: '
+      +'puoi scrivere il testo nel riquadro in fondo alla casella.');
+    throw err;
+  });
+  return ocrEnginePromise;
+}
+function prewarmPenEngine(){
+  // Solo su intenzione esplicita (pointerdown su ✎ o apertura):
+  // mai all'avvio della scheda, per non rallentarla.
+  loadOcrEngine().catch(()=>{});
+  return ocrEnginePromise;
+}
+/* Decodifica CTC: 0=blank, 1..N caratteri del dizionario,
+   N+1=spazio (convenzione PP-OCR con use_space_char). */
+function ctcDecode(data,T,C,dict){
+  let text='',confSum=0,confN=0,prev=-1;
+  for(let t=0;t<T;t++){
+    let bi=0,bv=-Infinity;
+    const off=t*C;
+    for(let c=0;c<C;c++){ const v=data[off+c]; if(v>bv){bv=v;bi=c;} }
+    if(bi!==prev&&bi!==0){
+      text+=bi===dict.length+1?' ':(dict[bi-1]||'');
+      confSum+=bv; confN++;
+    }
+    prev=bi;
+  }
+  return {text:text.replace(/\s+/g,' ').trim(),
+          confidence:confN?confSum/confN:0};
+}
+function strokeBBox(stroke){
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+  stroke.points.forEach(p=>{
+    if(p.x<minX)minX=p.x; if(p.x>maxX)maxX=p.x;
+    if(p.y<minY)minY=p.y; if(p.y>maxY)maxY=p.y;
+  });
+  return {minX,minY,maxX,maxY,w:Math.max(1,maxX-minX),
+          h:Math.max(1,maxY-minY),cy:(minY+maxY)/2};
+}
+/* Segmentazione in righe dai tratti: raggruppa per sovrapposizione
+   verticale; puntini/apostrofi piccoli si agganciano alla riga
+   più vicina. Righe lunghissime si spezzano ai vuoti tra parole. */
+function segmentPenLines(strokes){
+  const items=strokes.filter(s=>s.points&&s.points.length)
+    .map(s=>({stroke:s,box:strokeBBox(s)}))
+    .sort((a,b)=>a.box.cy-b.box.cy);
+  const lines=[];
+  items.forEach(item=>{
+    let best=null,bestScore=Infinity;
+    lines.forEach(line=>{
+      const overlap=Math.min(item.box.maxY,line.maxY)
+                   -Math.max(item.box.minY,line.minY);
+      const small=item.box.h<0.42*line.h;
+      const ok=overlap>0.32*Math.min(item.box.h,line.h)
+        ||Math.abs(item.box.cy-line.cy)
+          <=0.58*Math.max(item.box.h,line.h)
+        ||(small&&Math.abs(item.box.cy-line.cy)<0.85*line.h);
+      if(ok){
+        const score=Math.abs(item.box.cy-line.cy);
+        if(score<bestScore){bestScore=score;best=line;}
+      }
+    });
+    if(!best){
+      best={items:[],minY:item.box.minY,maxY:item.box.maxY,
+            cy:item.box.cy,h:item.box.h};
+      lines.push(best);
+    }
+    best.items.push(item);
+    best.minY=Math.min(best.minY,item.box.minY);
+    best.maxY=Math.max(best.maxY,item.box.maxY);
+    best.h=Math.max(1,best.maxY-best.minY);
+    best.cy=(best.minY+best.maxY)/2;
+  });
+  lines.sort((a,b)=>a.cy-b.cy);
+  const out=[];
+  lines.forEach(line=>{
+    const sorted=line.items.slice().sort((a,b)=>a.box.minX-b.box.minX);
+    // Spezza ai vuoti grandi se la riga è troppo lunga per il modello.
+    let chunk=[sorted[0]];
+    const flush=()=>{
+      if(!chunk.length) return;
+      const minX=Math.min(...chunk.map(i=>i.box.minX));
+      const maxX=Math.max(...chunk.map(i=>i.box.maxX));
+      const minY=Math.min(...chunk.map(i=>i.box.minY));
+      const maxY=Math.max(...chunk.map(i=>i.box.maxY));
+      out.push({strokes:chunk.map(i=>i.stroke),
+                box:{minX,minY,maxX,maxY,
+                     w:Math.max(1,maxX-minX),h:Math.max(1,maxY-minY)}});
+      chunk=[];
+    };
+    for(let i=1;i<sorted.length;i++){
+      const prevMaxX=Math.max(...chunk.map(x=>x.box.maxX));
+      const chunkW=prevMaxX-Math.min(...chunk.map(x=>x.box.minX));
+      const gap=sorted[i].box.minX-prevMaxX;
+      if(chunkW>26*line.h&&gap>0.55*line.h) flush();
+      chunk.push(sorted[i]);
+    }
+    flush();
+  });
+  return out;
+}
+function penLineHash(line){
+  let h=line.strokes.length*2654435761>>>0;
+  line.strokes.forEach(s=>{
+    h=(h^s.points.length*97)>>>0;
+    const pts=s.points;
+    [pts[0],pts[pts.length>>1],pts[pts.length-1]].forEach(p=>{
+      if(p) h=((h*31)+Math.round(p.x*2)*131+Math.round(p.y*2))>>>0;
+    });
+  });
+  return h.toString(36)+':'+Math.round(line.box.w)+'x'
+    +Math.round(line.box.h);
+}
+/* Rende una riga di tratti come immagine del modello:
+   inchiostro nero su bianco, altezza 48, larghezza proporzionale. */
+function renderLineTensor(line){
+  const box=line.box;
+  const padX=0.20*box.h+8,padY=0.18*box.h+4;
+  const scale=48/(box.h+2*padY);
+  const W=Math.max(96,Math.min(1600,
+    Math.round((box.w+2*padX)*scale)));
+  const canvas=document.createElement('canvas');
+  canvas.width=W; canvas.height=48;
+  const ctx=canvas.getContext&&canvas.getContext('2d');
+  if(!ctx||!ctx.getImageData) throw new Error('canvas 2d non disponibile');
+  ctx.fillStyle='#ffffff'; ctx.fillRect(0,0,W,48);
+  ctx.strokeStyle='#000000'; ctx.fillStyle='#000000';
+  ctx.lineCap='round'; ctx.lineJoin='round';
+  ctx.setTransform(scale,0,0,scale,
+    (padX-box.minX)*scale,(padY-box.minY)*scale);
+  line.strokes.forEach(stroke=>{
+    const pts=stroke.points; if(!pts.length) return;
+    if(pts.length===1){
+      ctx.beginPath();
+      ctx.arc(pts[0].x,pts[0].y,Math.max(1.6,1.5/scale),0,Math.PI*2);
+      ctx.fill(); return;
+    }
+    for(let i=1;i<pts.length;i++){
+      const p=pts[i],pressure=p.pressure==null?0.5:p.pressure;
+      ctx.lineWidth=Math.max(2.2,1.6+3.4*pressure);
+      ctx.beginPath(); ctx.moveTo(pts[i-1].x,pts[i-1].y);
+      ctx.lineTo(p.x,p.y); ctx.stroke();
+    }
+  });
+  ctx.setTransform(1,0,0,1,0,0);
+  const img=ctx.getImageData(0,0,W,48).data;
+  const data=new Float32Array(3*48*W);
+  for(let i=0;i<48*W;i++){
+    const v=(img[i*4]/255-0.5)/0.5; // grigio: canali BGR uguali
+    data[i]=v; data[48*W+i]=v; data[2*48*W+i]=v;
+  }
+  return {data,W};
+}
+async function ocrRecognizeLine(engine,line){
+  const hash=penLineHash(line);
+  if(ocrLineCache.has(hash)) return ocrLineCache.get(hash);
+  const {data,W}=renderLineTensor(line);
+  const out=await engine.session.run({[engine.inputName]:
+    new engine.ort.Tensor('float32',data,[1,3,48,W])});
+  const tensor=out[Object.keys(out)[0]];
+  const result=ctcDecode(tensor.data,tensor.dims[1],tensor.dims[2],
+                         engine.dict);
+  if(ocrLineCache.size>80) ocrLineCache.clear();
+  ocrLineCache.set(hash,result);
+  return result;
+}
+/* Dizionario locale per correggere senza inventare: nomi dei 391
+   incantesimi + termini della scheda. Solo correzioni vicine e
+   univoche; nomi propri sconosciuti restano come riconosciuti. */
+const OCR_TERMS=['Forza','Destrezza','Costituzione','Intelligenza',
+  'Saggezza','Carisma','Punti Ferita','Dadi Vita','Classe Armatura',
+  'Bonus di Competenza','Iniziativa','Velocità','Percezione Passiva',
+  'Ispirazione Eroica','Tiri Salvezza','Abilità','Privilegi','Tratti',
+  'Talenti','Equipaggiamento','Sintonia','Monete','Allineamento',
+  'Lingue','Aspetto','Storia','Background','Classe','Specie',
+  'Sottoclasse','Livello','Incantesimi','Trucchetti','Slot',
+  'Concentrazione','Rituale','Vantaggio','Svantaggio','Competenza',
+  'Maestria','Attacco','Danni','Guarigione','Resistenza','Immunità',
+  'Vulnerabilità','Legale','Neutrale','Caotico','Buono','Malvagio',
+  'Umano','Elfo','Nano','Halfling','Tiefling','Dragonide','Gnomo',
+  'Mezzelfo','Mezzorco','Guerriero','Mago','Chierico','Ladro',
+  'Paladino','Ranger','Barbaro','Bardo','Druido','Monaco','Stregone',
+  'Warlock','Artefice','Spada','Arco','Scudo','Armatura','Pozione',
+  'Pergamena','Bacchetta','Anello','Amuleto','Mantello','Stivali',
+  'Guanti','Elmo','Cintura','Zaino','Torcia','Corda','Razioni'];
+let ocrDictCache=null;
+function ocrDictionary(){
+  if(ocrDictCache) return ocrDictCache;
+  const words=new Map();
+  const add=w=>{
+    const key=String(w||'').toLowerCase();
+    if(key.length>=3&&!words.has(key)) words.set(key,String(w));
+  };
+  OCR_TERMS.forEach(t=>t.split(/\s+/).forEach(add));
+  if(typeof ABILITIES!=='undefined') ABILITIES.forEach(add);
+  if(typeof SKILLS!=='undefined') SKILLS.forEach(x=>add(x[0]));
+  if(typeof CONDITIONS!=='undefined')
+    CONDITIONS.forEach(c=>c[0].split(/\s+/).forEach(add));
+  (typeof SPELLS!=='undefined'?SPELLS:[]).forEach(s=>{
+    if(s&&s.name) s.name.split(/[\s/]+/).forEach(add);
+  });
+  ocrDictCache=words;
+  return words;
+}
+function ocrNormalizeWord(w){
+  return String(w).toLowerCase().normalize('NFD')
+    .replace(/[̀-ͯ]/g,'').replace(/['’]/g,"'");
+}
+function editDistance(a,b,cap){
+  if(Math.abs(a.length-b.length)>cap) return cap+1;
+  let prev=Array.from({length:b.length+1},(_,i)=>i);
+  for(let i=1;i<=a.length;i++){
+    const cur=[i]; let rowMin=i;
+    for(let j=1;j<=b.length;j++){
+      cur[j]=Math.min(prev[j]+1,cur[j-1]+1,
+        prev[j-1]+(a[i-1]===b[j-1]?0:1));
+      if(cur[j]<rowMin) rowMin=cur[j];
+    }
+    if(rowMin>cap) return cap+1;
+    prev=cur;
+  }
+  return prev[b.length];
+}
+function applyCasePattern(source,target){
+  if(source===source.toUpperCase()&&source!==source.toLowerCase())
+    return target.toUpperCase();
+  if(source[0]===source[0].toUpperCase())
+    return target[0].toUpperCase()+target.slice(1);
+  return target.toLowerCase();
+}
+function correctOcrText(text){
+  const dict=ocrDictionary();
+  if(!dict.size) return text;
+  const byNorm=new Map();
+  dict.forEach((word,key)=>{
+    const n=ocrNormalizeWord(word);
+    if(!byNorm.has(n)) byNorm.set(n,word);
+  });
+  return String(text).replace(/[A-Za-zÀ-ÖØ-öø-ÿ]+(?:['’][A-Za-zÀ-ÖØ-öø-ÿ]+)*/g,
+    token=>{
+      const lower=token.toLowerCase();
+      if(dict.has(lower)||token.length<4) return token;
+      const norm=ocrNormalizeWord(token);
+      // Solo accenti/apostrofo diversi: ripristina la forma nota.
+      if(byNorm.has(norm))
+        return applyCasePattern(token,byNorm.get(norm));
+      const cap=token.length>=8?2:1;
+      let best=null,bestD=cap+1,ties=0;
+      dict.forEach(word=>{
+        const wn=ocrNormalizeWord(word);
+        if(wn[0]!==norm[0]) return;
+        const d=editDistance(norm,wn,cap);
+        if(d<bestD){bestD=d;best=word;ties=1;}
+        else if(d===bestD) ties++;
+      });
+      if(best&&bestD<=cap&&ties===1)
+        return applyCasePattern(token,best);
+      return token;
+    });
+}
+function cleanOcrNumber(text){
+  return String(text||'')
+    .replace(/[OoQ]/g,'0').replace(/[lI|!]/g,'1')
+    .replace(/−/g,'-').replace(/\s+/g,'')
+    .replace(/[^0-9+\-.,/]/g,'');
+}
+function ocrSpellAlternative(text){
+  const norm=ocrNormalizeWord(text).replace(/\s+/g,' ').trim();
+  if(norm.length<5||typeof SPELLS==='undefined') return null;
+  let best=null,bestD=3;
+  SPELLS.forEach(s=>{
+    if(!s||!s.name) return;
+    const sn=ocrNormalizeWord(s.name).replace(/\s+/g,' ').trim();
+    if(sn===norm) { best=null; bestD=0; return; }
+    const d=editDistance(norm,sn,2);
+    if(d<bestD){bestD=d;best=s.name;}
+  });
+  return bestD>=1&&bestD<=2?best:null;
+}
+async function penRecognizeStrokes(strokes,kind){
+  const engine=await loadOcrEngine();
+  const lines=segmentPenLines(strokes);
+  if(!lines.length) return {text:'',raw:'',alternatives:[],
+                             confidence:0};
+  const parts=[]; let confSum=0;
+  for(const line of lines){
+    const r=await ocrRecognizeLine(engine,line);
+    if(r.text) parts.push(r.text);
+    confSum+=r.confidence;
+  }
+  const raw=parts.join(kind==='multiline'?'\n':' ').trim();
+  let text=raw;
+  if(kind==='number'||kind==='per-character')
+    text=cleanOcrNumber(raw);
+  else text=correctOcrText(raw);
+  const alternatives=[];
+  if(raw&&raw!==text) alternatives.push(raw);
+  if(kind!=='number'&&kind!=='per-character'){
+    const spell=ocrSpellAlternative(text);
+    if(spell&&spell!==text&&!alternatives.includes(spell))
+      alternatives.push(spell);
+  }
+  return {text,raw,alternatives,
+          confidence:lines.length?confSum/lines.length:0};
+}
+/* --- Overlay carta --- */
+function penSetInert(on){
+  ['bar','stage','bottom-sheet','dialog-backdrop'].forEach(id=>{
+    const el=$(id); if(el) el.inert=!!on;
+  });
+  if(!on){
+    const dialogOpen=!$('dialog-backdrop').hidden;
+    // Ripristina lo stato dell'overlay sottostante, non tutto attivo.
+    $('bar').inert=!!(currentSheet||dialogOpen);
+    $('stage').inert=!!(currentSheet||dialogOpen);
+    $('bottom-sheet').inert=dialogOpen;
+    $('dialog-backdrop').inert=false;
+  }
+}
+function openPen(field,btn){
+  if(penState||penOpening||!field) return;
+  // Apertura immediata nel gesto (niente click fantasma tra
+  // pulsante e overlay): il motore si prepara in sottofondo
+  // mentre l'utente scrive già nella casella.
+  prewarmPenEngine();
+  renderPen(field,btn);
+}
+function renderPen(field,btn){
+  const kind=penKindFor(field),label=penLabelFor(field);
+  const existing=String(field.value||'');
+  const multiline=kind==='multiline';
+  const session=createPenSession();
+  penState={field,btn,kind,label,existing,session,
+    engine:'local',transcriptDirty:false,
+    predictToken:0,predictTimer:null,resizeHandler:null};
+  const kindHint=kind==='number'?'numero':kind==='search'?'ricerca'
+    :multiline?'testo lungo (una riga alla volta)':'testo breve';
+  const confirmButtons=!existing.trim()
+    ? '<button class="act" data-pen-confirm="replace">Inserisci nel campo</button>'
+    : kind==='number'
+    ? '<button class="act" data-pen-confirm="replace">Sostituisci il numero</button>'
+    : '<button class="act" data-pen-confirm="add">Aggiungi al campo</button>'
+      +'<button class="ghost" data-pen-confirm="replace">Sostituisci il campo</button>';
+  const transcriptAttrs=' id="pen-transcript" data-pen-skip="1" lang="it" '
+    +'autocomplete="off" enterkeyhint="done" '
+    +(kind==='number'?'autocapitalize="off" spellcheck="false"'
+      :multiline?'autocapitalize="sentences" spellcheck="true"'
+      :'autocapitalize="words" spellcheck="true"');
+  const transcript=multiline
+    ? '<textarea'+transcriptAttrs+' rows="3" '
+      +'placeholder="Il testo riconosciuto comparirà qui"></textarea>'
+    : '<input type="text"'+transcriptAttrs
+      +' placeholder="Il testo riconosciuto comparirà qui">';
+  $('pen-dialog').innerHTML=
+    '<button id="pen-close" aria-label="Chiudi modalità penna">✕</button>'
+    +'<h2 id="pen-title">✎ Scrivi a mano</h2>'
+    +'<p class="pen-field">Campo: <strong>'+esc(label)+'</strong> · '
+    +kindHint+'</p>'
+    +(existing.trim()?'<p class="pen-existing">Nel campo ora: «'
+      +esc(existing.trim().slice(0,160))+(existing.trim().length>160?'…':'')
+      +'» — nulla viene sovrascritto senza la tua scelta qui sotto.</p>':'')
+    +'<p id="pen-engine" role="status">'
+    +(ocrEngine
+      ? 'Scrivi direttamente nella casella: il testo viene riconosciuto '
+        +'qui sul dispositivo, senza rete.'
+      : 'Preparo il riconoscimento sul dispositivo… '
+        +'puoi già scrivere nella casella.')
+    +'</p>'
+    +'<p class="pen-guide" id="pen-guide">Scrivi direttamente dentro la casella, grande, '
+    +'in stampatello o corsivo, con penna o dito. Dopo una breve pausa il '
+    +'testo viene riconosciuto e sistemato in fondo alla casella: '
+    +'correggilo se serve, poi conferma. La penna ha priorità: dopo il '
+    +'primo tratto, palmo e dito vengono ignorati.</p>'
+    +'<div class="pen-box">'
+    +'<div class="row pen-tools" role="group" '
+    +'aria-label="Strumenti di scrittura">'
+    +'<button class="ghost" id="pen-tool-pen" aria-pressed="true">✎ Penna</button>'
+    +'<button class="ghost" id="pen-tool-erase" aria-pressed="false">Gomma tratto</button>'
+    +'<button class="ghost" id="pen-undo">Annulla tratto</button>'
+    +'<button class="ghost" id="pen-clear">Cancella tutto</button>'
+    +'<button class="ghost" id="pen-recognize">Riconosci ora</button>'
+    +'</div>'
+    +'<canvas id="pen-canvas" tabindex="0" role="img" '
+    +'aria-label="Casella di scrittura a mano" '
+    +'aria-describedby="pen-guide"></canvas>'
+    +'<div class="pen-result">'
+    +'<label class="field pen-result-label" for="pen-transcript">'
+    +'Testo riconosciuto (modificabile)</label>'
+    +transcript
+    +'</div></div>'
+    +'<div id="pen-alternatives" class="row" '
+    +'aria-label="Alternative di riconoscimento"></div>'
+    +'<p id="pen-msg" role="alert"></p>'
+    +'<div class="row pen-confirm">'+confirmButtons
+    +'<button class="ghost" id="pen-cancel">Annulla</button></div>'
+    +'<details class="pen-samsung" id="pen-samsung-details">'
+    +'<summary>Se il riconoscimento non parte</summary>'
+    +'<p>Il riconoscimento gira dentro la scheda, su qualsiasi tablet e '
+    +'browser moderno, anche senza rete: la prima apertura prepara il '
+    +'motore sul dispositivo (qualche secondo), poi è immediato. Se '
+    +'qualcosa va storto puoi sempre scrivere o correggere il testo '
+    +'direttamente nel riquadro «Testo riconosciuto», oppure usare la '
+    +'scrittura del sistema nel campo originale.</p>'
+    +'<div class="row"><button class="ghost" id="pen-samsung-btn">'
+    +'Scrivi invece nel campo originale</button></div></details>';
+  $('pen-backdrop').hidden=false;
+  markBackdropOpened('pen-backdrop');
+  penSetInert(true);
+  try{ history.pushState({schedaPen:true},''); }catch(e){}
+  wirePenCanvas();
+  bindClick('pen-close',()=>closePen(),'Penna');
+  bindClick('pen-cancel',()=>closePen(),'Penna');
+  bindClick('pen-samsung-btn',useSamsungPen,'Penna');
+  bindClick('pen-tool-pen',()=>setPenMode('pen'),'Penna');
+  bindClick('pen-tool-erase',()=>setPenMode('erase'),'Penna');
+  bindClick('pen-undo',()=>{ if(penUndo(session)){drawPen();schedulePenPrediction();}
+    else penMsg('Nessun tratto da annullare.'); },'Penna');
+  bindClick('pen-clear',()=>{ if(penClear(session)){drawPen();
+      const pa=$('pen-alternatives'); if(pa) pa.innerHTML='';
+      penMsg('Inchiostro cancellato: Annulla tratto lo ripristina.');}
+    else penMsg('Non c’è inchiostro da cancellare.'); },'Penna');
+  bindClick('pen-recognize',()=>runPenPrediction(true),'Penna');
+  const penTranscript=$('pen-transcript');
+  if(penTranscript) penTranscript.addEventListener('input',()=>{
+    if(penState) penState.transcriptDirty=true; });
+  const penDialog=$('pen-dialog');
+  [...(penDialog?penDialog.querySelectorAll('[data-pen-confirm]'):[])].forEach(b=>{
+    b.onclick=()=>confirmPen(b.dataset.penConfirm); });
+  const canvas=$('pen-canvas');
+  requestAnimationFrame(()=>{ sizePenCanvas(); drawPen();
+    if(canvas&&canvas.focus) canvas.focus({preventScroll:true}); });
+  penState.resizeHandler=()=>{ sizePenCanvas(); drawPen(); };
+  window.addEventListener('resize',penState.resizeHandler);
+  announce('Modalità scrittura a mano per il campo '+label
+    +': scrivi nella casella, il testo viene riconosciuto sul dispositivo.');
+}
+function penMsg(text){
+  const el=$('pen-msg'); if(el) el.textContent=text||'';
+  if(text) announce(text);
+}
+function setPenMode(mode){
+  if(!penState) return;
+  penState.session.mode=mode;
+  $('pen-tool-pen').setAttribute('aria-pressed',String(mode==='pen'));
+  $('pen-tool-erase').setAttribute('aria-pressed',String(mode==='erase'));
+  announce(mode==='erase'?'Gomma tratto attiva: tocca un tratto per rimuoverlo'
+                         :'Penna attiva');
+}
+function sizePenCanvas(){
+  const canvas=$('pen-canvas'); if(!canvas||!canvas.getBoundingClientRect) return;
+  const rect=canvas.getBoundingClientRect();
+  const dpr=Math.min(3,window.devicePixelRatio||1);
+  // Rotazione/resize: l'inchiostro si adatta in proporzione.
+  if(penState&&canvas._cssW&&canvas._cssH
+     &&(Math.abs(rect.width-canvas._cssW)>2||Math.abs(rect.height-canvas._cssH)>2)){
+    const sx=rect.width/canvas._cssW,sy=rect.height/canvas._cssH;
+    penState.session.strokes.forEach(stroke=>stroke.points.forEach(pt=>{
+      pt.x*=sx; pt.y*=sy; }));
+  }
+  canvas.width=Math.max(1,Math.round(rect.width*dpr));
+  canvas.height=Math.max(1,Math.round(rect.height*dpr));
+  canvas._dpr=dpr; canvas._cssW=rect.width; canvas._cssH=rect.height;
+}
+function drawPen(){
+  const canvas=$('pen-canvas'); if(!canvas||!canvas.getContext||!penState) return;
+  const ctx=canvas.getContext('2d'); if(!ctx) return;
+  const dpr=canvas._dpr||1,w=canvas._cssW||canvas.width/dpr,h=canvas._cssH||canvas.height/dpr;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.fillStyle='#fdfdfd'; ctx.fillRect(0,0,w,h);
+  const lineH=w>=700?64:52;
+  ctx.lineWidth=1;
+  for(let y=lineH;y<h;y+=lineH){
+    ctx.strokeStyle='#c9c9c9'; ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke();
+    ctx.strokeStyle='#e3e3e3'; ctx.beginPath();
+    ctx.moveTo(0,y-lineH*0.62); ctx.lineTo(w,y-lineH*0.62); ctx.stroke();
+  }
+  ctx.strokeStyle='#9b2226'; ctx.globalAlpha=0.45;
+  ctx.beginPath(); ctx.moveTo(28,0); ctx.lineTo(28,h); ctx.stroke();
+  ctx.globalAlpha=1; ctx.strokeStyle='#1e3a8a';
+  ctx.lineCap='round'; ctx.lineJoin='round';
+  const drawStroke=stroke=>{
+    const pts=stroke.points; if(!pts.length) return;
+    if(pts.length===1){
+      ctx.fillStyle='#1e3a8a'; ctx.beginPath();
+      ctx.arc(pts[0].x,pts[0].y,2.2,0,Math.PI*2); ctx.fill(); return;
+    }
+    for(let i=1;i<pts.length;i++){
+      const p=pts[i],pressure=p.pressure==null?0.5:p.pressure;
+      const tilt=Math.min(1,Math.hypot(p.tiltX||0,p.tiltY||0)/60);
+      ctx.lineWidth=1.6+3.4*pressure+0.8*tilt;
+      ctx.beginPath(); ctx.moveTo(pts[i-1].x,pts[i-1].y);
+      ctx.lineTo(p.x,p.y); ctx.stroke();
+    }
+  };
+  penState.session.strokes.forEach(drawStroke);
+  if(penState.session.current) drawStroke(penState.session.current);
+}
+function penEventPoint(canvas,e){
+  const rect=canvas.getBoundingClientRect();
+  return {pointerId:e.pointerId,pointerType:e.pointerType||'mouse',
+    x:e.clientX-rect.left,y:e.clientY-rect.top,timeStamp:e.timeStamp||Date.now(),
+    pressure:e.pressure,tiltX:e.tiltX,tiltY:e.tiltY,
+    width:e.width,height:e.height,buttons:e.buttons};
+}
+function wirePenCanvas(){
+  const canvas=$('pen-canvas'); if(!canvas||!canvas.addEventListener) return;
+  canvas.addEventListener('contextmenu',e=>e.preventDefault());
+  canvas.addEventListener('pointerdown',e=>{
+    if(!penState) return;
+    if(e.pointerType==='pen'&&document.body&&document.body.classList)
+      document.body.classList.add('pen-seen');
+    const result=penBeginStroke(penState.session,penEventPoint(canvas,e));
+    if(result!=='ignored'){
+      e.preventDefault();
+      if(canvas.setPointerCapture&&e.pointerId!=null){
+        try{canvas.setPointerCapture(e.pointerId);}catch(err){}
+      }
+      drawPen();
+      if(result==='erased') schedulePenPrediction();
+    }
+  });
+  canvas.addEventListener('pointermove',e=>{
+    if(!penState) return;
+    const events=e.getCoalescedEvents?e.getCoalescedEvents():[e];
+    let changed=false;
+    (events.length?events:[e]).forEach(ev=>{
+      if(penAddPoint(penState.session,penEventPoint(canvas,ev))!=='ignored')
+        changed=true;
+    });
+    if(changed){ e.preventDefault(); drawPen(); }
+  });
+  const end=e=>{
+    if(!penState) return;
+    if(penEndStroke(penState.session,penEventPoint(canvas,e))==='committed'){
+      drawPen(); schedulePenPrediction();
+    }
+  };
+  canvas.addEventListener('pointerup',end);
+  canvas.addEventListener('pointercancel',end);
+}
+function schedulePenPrediction(){
+  if(!penState) return;
+  clearTimeout(penState.predictTimer);
+  penState.predictTimer=setTimeout(()=>runPenPrediction(false),550);
+}
+async function runPenPrediction(force){
+  if(!penState) return;
+  if(!penState.session.strokes.length){
+    if(force) penMsg('Scrivi prima qualcosa nella casella.');
+    return;
+  }
+  const token=++penState.predictToken;
+  const strokeCount=penState.session.strokes.length;
+  penMsg(ocrEngine?'Riconosco…':'Preparo il riconoscimento…');
+  try{
+    const result=await penRecognizeStrokes(
+      penState.session.strokes.slice(),penState.kind);
+    if(!penState||token!==penState.predictToken) return;
+    // Ha continuato a scrivere durante il riconoscimento:
+    // il risultato è già vecchio, si riparte con i nuovi tratti.
+    if(penState.session.strokes.length!==strokeCount){
+      schedulePenPrediction(); return;
+    }
+    const box=$('pen-alternatives'); box.innerHTML='';
+    result.alternatives.slice(0,4).forEach(text=>{
+      const b=document.createElement('button');
+      b.type='button'; b.className='ghost pen-alt'; b.textContent=text;
+      b.setAttribute('aria-label','Usa alternativa: '+text);
+      b.onclick=()=>{ $('pen-transcript').value=text;
+        penState.transcriptDirty=false;
+        penMsg('Alternativa scelta: controllala e conferma.'); };
+      box.appendChild(b);
+    });
+    if(result.text&&(force||!penState.transcriptDirty)){
+      $('pen-transcript').value=result.text;
+      penState.transcriptDirty=false;
+      penMsg('Riconosciuto: «'+result.text
+        +'». Correggi se serve, poi conferma.');
+    } else if(result.text){
+      penMsg('Nuovo riconoscimento pronto: il testo che hai corretto '
+        +'non è stato toccato.');
+    } else {
+      penMsg('Nessun testo riconosciuto: scrivi più grande e staccato, '
+        +'oppure trascrivi nel riquadro.');
+    }
+  }catch(e){
+    if(penState&&token===penState.predictToken)
+      penMsg('Riconoscimento non riuscito su questo dispositivo: '
+        +'scrivi o correggi il testo nel riquadro «Testo riconosciuto» '
+        +'(la scheda e i personaggi sono intatti).');
+  }
+}
+function confirmPen(mode){
+  if(!penState) return;
+  const field=penState.field,label=penState.label;
+  if(document.contains&&!document.contains(field)){
+    penMsg('Il campo originale non è più presente: chiudi e riapri la voce, personaggi intatti.');
+    return;
+  }
+  const result=applyPenConfirm(field,$('pen-transcript').value,mode);
+  if(!result.ok){ penMsg(result.error); return; }
+  closePen(false,{focusField:true});
+  announce('Testo inserito nel campo '+label
+    +'. Se la finestrella ha un pulsante Salva, toccalo per scrivere sulla scheda.');
+}
+function useSamsungPen(){
+  if(!penState) return;
+  const field=penState.field,label=penState.label;
+  closePen(false,{focusField:true});
+  showToast('Campo '+label+' attivo: scrivi dentro il campo con la scrittura del sistema, se il tuo tablet la offre.');
+}
+function closePen(fromPopstate=false,opts={}){
+  if(!penState) return;
+  const state=penState; penState=null;
+  clearTimeout(state.predictTimer);
+  if(state.resizeHandler) window.removeEventListener('resize',state.resizeHandler);
+  $('pen-backdrop').hidden=true;
+  $('pen-dialog').innerHTML='';
+  penSetInert(false);
+  if(!fromPopstate){
+    penSuppressPop=true;
+    try{ history.back(); }catch(e){ penSuppressPop=false; }
+  }
+  const target=opts.focusField?state.field:state.btn;
+  if(target&&target.focus&&(!document.contains||document.contains(target))){
+    target.focus({preventScroll:true});
+    if(opts.focusField&&target.setSelectionRange){
+      try{ const n=String(target.value||'').length;
+        target.setSelectionRange(n,n); }catch(e){}
+    }
+  }
+}
+if(document.addEventListener) document.addEventListener('pointerdown',e=>{
+  if(e.pointerType==='pen'&&document.body&&document.body.classList)
+    document.body.classList.add('pen-seen');
+},true);
+
+function renderSheet(id, keepScroll=false){
+  const c = C();
+  const box = $('bottom-sheet'), content = $('sheet-content');
+  const aeBefore=document.activeElement;
+  const focusSig=(aeBefore&&content.contains&&content.contains(aeBefore))
+    ? focusSignature(aeBefore) : null;
+  const scroller = $('sheet-scroll');
+  const scroll = keepScroll ? scroller.scrollTop : 0;
+  box.dataset.family = shapeFor(id);
+  let html = '';
+  const EXPLAIN = {
+    name:'Il nome con cui il personaggio è conosciuto al tavolo e nel mondo di gioco.',
+    background:'Il background dà competenze, uno strumento, una lingua e un talento di origine (regole 2024).',
+    clazz:'La classe determina Dadi Vita, competenze, privilegi e progressione fino al 20° livello.',
+    species:'La specie determina taglia, velocità e tratti speciali del personaggio.',
+    subclass:'La sottoclasse si sceglie al 3° livello e specializza i privilegi di classe.',
+    speed:'Distanza che puoi percorrere con il movimento in un turno. Scatto la raddoppia per quel turno.',
+    size:'La taglia influisce su spazio occupato, afferrare e armi pesanti.'
+  };
+  const SUGGEST={speed:['7,5 m','9 m','10,5 m','12 m'],
+    size:['Minuscola','Piccola','Media','Grande','Enorme','Mastodontica'],
+    alignment:['Legale buono','Neutrale buono','Caotico buono','Legale neutrale',
+      'Neutrale','Caotico neutrale','Legale malvagio','Neutrale malvagio','Caotico malvagio']};
+  const simpleText = (t, field, multiline=false) =>
+    title(t, c[field]||'—') + (EXPLAIN[field]?info(EXPLAIN[field]):'')
+    + undoButton() + textEdit(t, field, c[field], multiline, SUGGEST[field]);
+
+  if(id === 'nome'){
+    const dup=c.name&&state.characters.some((x,i)=>i!==state.active
+      &&String(x.name||'').trim().toLowerCase()===c.name.trim().toLowerCase());
+    html = simpleText('Nome del personaggio','name')
+      + (dup?info('Un altro personaggio ha lo stesso nome: in elenco li distingui da classe e livello. Va bene cosi\' se e\' voluto.'):'')
+      + (!c.name?info('Nome vuoto: in elenco comparira\' come «Senza nome».'):'');
+  }
+  else if(id === 'background') html = simpleText('Background','background');
+  else if(id === 'classe') html = simpleText('Classe','clazz')
+    + info('La classe e\' un testo libero: Dadi Vita, slot e privilegi si impostano nelle loro voci, la scheda non inventa tabelle di classe.');
+  else if(id === 'specie') html = simpleText('Specie','species');
+  else if(id === 'sottoclasse') html = simpleText('Sottoclasse','subclass')
+    + (c.level<3&&c.subclass?info('Nota gentile: la sottoclasse si sceglie al 3° livello; puoi lasciarla scritta come promemoria.')
+       :c.level>=3&&!c.subclass?info('Dal 3° livello la sottoclasse e\' attiva: scrivila qui quando la scegli.'):'');
+  else if(id === 'velocita') html = simpleText('Velocità','speed')
+    + info('Testo libero (es. 9 m): esaurimento e condizioni la modificano al tavolo, il valore scritto resta la base.');
+  else if(id === 'taglia') html = simpleText('Taglia','size');
+  else if(id === 'livello'){
+    const ready=levelForXp(c.xp), next=c.level<20?XP_THRESHOLDS[c.level]:null;
+    const pv=sheetState.levelPreviewTarget
+      ? levelPreview(c,sheetState.levelPreviewTarget) : null;
+    html = title('Livello e PE', `${c.clazz||'Classe da definire'} di livello ${c.level}`)
+      + stepper('Livello (correzione a mano)', c.level, 'step', 'level')
+      + info('Lo stepper corregge il livello subito; per salire con calma usa l\'anteprima qui sotto: mostra prima cosa cambia e non tocca i valori forzati a mano.')
+      + `<label class="field" for="xp-input">Punti esperienza totali</label>
+         <div class="row"><input type="number" inputmode="numeric" enterkeyhint="done" id="xp-input" value="${c.xp}" min="0" style="flex:1">
+         <button class="act" data-action="xp-save">Salva PE</button></div>
+         <label class="field" for="xp-add-input">PE guadagnati da aggiungere</label>
+         <div class="row"><input type="number" inputmode="numeric" enterkeyhint="done" id="xp-add-input" value="" min="0" placeholder="Es. 450" style="flex:1">
+         <button class="ghost" data-action="xp-add">Aggiungi PE</button></div>`
+      + (sheetState.xpMsg?info(sheetState.xpMsg):'')
+      + info(next==null?'Livello massimo (20°): soglia finale 355.000 PE.'
+          :`Prossimo livello (${c.level+1}°) a ${next.toLocaleString('it-IT')} PE`
+           +(c.xp>=next?': soglia raggiunta, puoi salire di livello.'
+             :`: mancano ${(next-c.xp).toLocaleString('it-IT')} PE.`)
+           +(ready<c.level?' I PE sono sotto la soglia del livello attuale: normale con avanzamento a pietre miliari, il livello non scende da solo.':''))
+      + info(`Bonus di competenza attuale: ${signed(c.profBonus)}`
+          +(c.profBonus===profForLevel(c.level)?' (dal livello).'
+            :` (forzato a mano: dal livello sarebbe ${signed(profForLevel(c.level))}, la salita non lo tocca).`))
+      + undoButton()
+      + (c.level<20&&!pv
+          ? `<div class="row"><button class="act" data-action="level-preview" data-arg="${Math.max(c.level+1,ready)}">Sali al livello ${Math.max(c.level+1,ready)}: anteprima</button></div>`:'')
+      + (pv?`<h3>Anteprima: livello ${pv.from} → ${pv.to}</h3>`
+          + info(`Bonus di competenza: ${signed(pv.profFrom)} → ${signed(pv.profTracked?pv.profTo:pv.profFrom)}`
+              +(pv.profTracked?'.':' (valore manuale conservato).'))
+          + info(`Dadi Vita massimi: ${pv.diceFrom} → ${pv.diceTracked?pv.diceTo:pv.diceFrom}`
+              +(pv.diceTracked?' (uno per livello).':' (valore manuale conservato: correggilo in Dadi Vita se serve).'))
+          + `<div class="row"><span class="grow">PF massimi suggeriti: +${pv.hpGain} (${pv.hpPerLevel} a livello: valore fisso d${c.hitDie} + Costituzione ${signed(D.mod(c,2))})</span>
+             <button class="ghost" data-action="level-apply-hp" aria-pressed="${sheetState.levelApplyHp!==false}">${sheetState.levelApplyHp!==false?'Applico ◆':'Non applico ◇'}</button></div>`
+          + info('Il suggerimento usa il valore fisso invece del tiro: se preferisci tirare il Dado Vita, disattivalo e aggiorna i PF massimi a mano. Anche i PF correnti salgono della stessa quantita\' se lo applichi.')
+          + (pv.subclassDue?info('Al 3° livello si sceglie la sottoclasse: scrivila nella sua voce.'):'')
+          + (pv.asiDue?info('Questo passaggio include un livello da aumento di caratteristica o talento (se la classe lo prevede): aggiorna punteggi o talenti.'):'')
+          + info(`Da aggiornare a mano secondo classe e sottoclasse: privilegi, slot incantesimo (ora totali ${c.slotsTotal.join('/')}), incantesimi preparati, maestrie. La scheda non ha le tabelle di classe e non le inventa.`)
+          + `<div class="row"><button class="act" data-action="level-confirm">Conferma salita al ${pv.to}°</button>
+             <button class="ghost" data-action="level-preview-cancel">Annulla anteprima</button></div>`:'');
+  }
+  else if(id === 'ca'){
+    html = title('Classe Armatura', `CA ${c.armorClass}${c.shield?' · scudo impugnato':''}`)
+      + info('Un attacco colpisce se il totale è pari o superiore alla CA.')
+      + info(`Riferimento senza armatura: 10 + Destrezza ${signed(D.mod(c,1))} = ${10+D.mod(c,1)}. Il valore sulla scheda e\' quello che conta (armatura, magie, oggetti): modificalo qui, resta tuo.`)
+      + (c.shield?info('Scudo impugnato: il +2 dello scudo e\' gia\' incluso nella CA scritta; togliendo lo scudo qui sotto la CA scende di 2.'):'')
+      + undoButton()
+      + stepper('Classe Armatura', c.armorClass, 'step', 'armorClass')
+      + `<div class="row"><span class="grow">Scudo impugnato</span>
+         <button class="ghost" data-action="toggle-shield" aria-pressed="${c.shield}" aria-label="Scudo impugnato">${c.shield?'Sì ◆':'No ◇'}</button></div>`;
+  }
+  else if(id === 'pf'){
+    const conds = (c.conditions||[]).join(', ');
+    html = title('Punti Ferita', `${c.hpCurrent} / ${c.hpMax}` + (c.hpTemp?` · +${c.hpTemp} temporanei`:'')
+        + (conds?` · ${conds}`:'') + (c.exhaustion?` · esaurimento ${c.exhaustion}`:''))
+      + `<label class="field" for="hp-amount">Quantità</label>
+         <input type="number" inputmode="numeric" enterkeyhint="done" id="hp-amount" value="${sheetState.hpAmount ?? 1}" min="0">
+         <div class="quick-amounts" role="group" aria-label="Quantità rapide">${[1,5,10,20].map(n=>`<button class="ghost" data-action="hp-amount" data-arg="${n}" aria-pressed="${(sheetState.hpAmount??1)===n}" aria-label="Quantità ${n} PF">${n}</button>`).join('')}</div>
+         <div class="row">
+           <button class="act" data-action="hp" data-arg="damage">Danni</button>
+           <button class="act green" data-action="hp" data-arg="heal">Cura</button>
+           <button class="ghost" data-action="hp" data-arg="temp">PF temporanei</button>
+         </div>`
+      + (sheetState.hpMsg ? info(sheetState.hpMsg) : '')
+      + undoButton()
+      + (sheetState.concCheck ? `<h3>Concentrazione a rischio</h3>`
+          + info(`Hai subito danni mentre concentravi su ${sheetState.concCheck.spell}: tiro salvezza su Costituzione CD ${sheetState.concCheck.dc} (metà dei danni, minimo 10) per mantenerla.`)
+          + `<div class="row">
+               <button class="act" data-action="conc-roll" data-adv="0">Tira TS Costituzione ${signed(D.save(c,2)-D.exhPenalty(c))}</button>
+               <button class="ghost" data-action="conc-roll" data-adv="1">Vantaggio</button>
+               <button class="ghost" data-action="conc-roll" data-adv="-1">Svantaggio</button>
+             </div>
+             <div class="row">
+               <input type="number" inputmode="numeric" enterkeyhint="done" id="conc-physical" min="1" max="20" placeholder="Dado fisico (1-20)" aria-label="Dado fisico per la concentrazione, da 1 a 20" style="flex:1">
+               <button class="ghost" data-action="conc-physical">Usa</button>
+             </div>` : '')
+      + (c.concentration ? `<div class="row"><strong class="grow" style="color:#9b2226">Concentrazione: ${esc(c.concentration)}</strong>
+           <button class="link" data-action="concentration-stop">Interrompi</button></div>` : '')
+      + (c.hpCurrent>c.hpMax?info(`Attenzione gentile: PF correnti (${c.hpCurrent}) sopra i massimi (${c.hpMax}). I dati restano come li hai scritti: correggi con gli stepper se e\' un errore.`):'')
+      + stepper('PF correnti', c.hpCurrent, 'step', 'hpCurrent')
+      + stepper('PF massimi', c.hpMax, 'step', 'hpMax')
+      + stepper('PF temporanei', c.hpTemp, 'step', 'hpTemp')
+      + info('I PF temporanei assorbono i danni per primi e non si sommano: resta il valore più alto. A 0 PF la concentrazione termina.')
+      + `<div class="row">
+           <button class="ghost" data-action="open" data-arg="dadi-vita">Riposo breve (Dadi Vita)</button>
+           <button class="ghost" data-action="long-rest">Riposo lungo completo</button>
+         </div>`
+      + (c.hpCurrent===0 ? info('Sei a 0 PF: tocca i tiri salvezza contro morte in alto a destra della scheda. Altri danni a 0 PF contano come un fallimento.') : '')
+      + conditionsHtml(c);
+  }
+  else if(id === 'dadi-vita'){
+    html = title('Dadi Vita', `Spesi ${c.hitDiceSpent} di ${c.hitDiceMax} · dado d${c.hitDie}`)
+      + info(`Durante un riposo breve puoi spendere Dadi Vita per recuperare PF: tira il dado e aggiungi il modificatore di Costituzione (${signed(D.mod(c,2))}).`)
+      + `<div class="row"><button class="act" data-action="hit-die" ${c.hitDiceSpent>=c.hitDiceMax?'disabled':''}>Spendi un Dado Vita e curati</button></div>`
+      + (sheetState.lastRoll ? info(`Recuperati ${sheetState.lastRoll.total} PF (${sheetState.lastRoll.detail}).`) : '')
+      + stepper('Dadi spesi', c.hitDiceSpent, 'step', 'hitDiceSpent')
+      + stepper('Dadi massimi', c.hitDiceMax, 'step', 'hitDiceMax')
+      + (c.hitDiceSpent>c.hitDiceMax?info(`Attenzione gentile: Dadi spesi (${c.hitDiceSpent}) oltre i massimi (${c.hitDiceMax}). Dati conservati: correggi con gli stepper se e\' un errore.`):'')
+      + (c.hitDiceMax!==c.level?info(`Dadi massimi forzati a mano (${c.hitDiceMax} invece di ${c.level} dal livello): la salita di livello li conserva, utile in multiclasse.`):'')
+      + `<h3>Tipo di Dado Vita</h3><div class="row">${[6,8,10,12].map(d=>
+          `<button class="${c.hitDie===d?'act':'ghost'}" data-action="hit-die-type" data-arg="${d}" aria-pressed="${c.hitDie===d}" aria-label="Dado Vita d${d}">d${d}</button>`).join('')}</div>`
+      + info(`Valore fisso alla salita di livello: ${fixedHitDieValue(c)} PF (meta\' d${c.hitDie} +1, piu\' Costituzione ${signed(D.mod(c,2))}). Cambiare dado non ricalcola i PF gia\' scritti.`)
+      + undoButton()
+      + info('Riposo breve: almeno 1 ora di attività leggera. Spendi i Dadi Vita uno alla volta qui sopra; alcuni privilegi si ricaricano.')
+      + `<div class="row"><button class="ghost" data-action="long-rest">Riposo lungo completo (PF, slot, metà Dadi Vita)</button></div>`;
+  }
+  else if(id === 'morte'){
+    html = title('Tiri salvezza contro morte', `Successi ${c.deathSuccess}/3 · Fallimenti ${c.deathFail}/3`)
+      + info('A 0 PF, all\'inizio del turno tira un d20 (solo penalità da esaurimento, se presente): 10+ è un successo, sotto è un fallimento. 20 naturale: torni a 1 PF. 1 naturale: due fallimenti.')
+      + `<div class="row"><button class="act" data-action="death-roll">Tira il tiro contro morte</button></div>`
+      + (c.deathSuccess>=3 ? info('Stabilizzato: non tiri più, resti a 0 PF finché non recuperi PF.') : '')
+      + (c.deathFail>=3 ? info('Tre fallimenti: il personaggio muore, salvo interventi del master o magie di resurrezione.') : '')
+      + (sheetState.lastRoll ? info(`Uscito ${sheetState.lastRoll.total}.`) : '')
+      + (sheetState.deathMsg ? info(sheetState.deathMsg) : '')
+      + stepper('Successi', c.deathSuccess, 'step', 'deathSuccess')
+      + stepper('Fallimenti', c.deathFail, 'step', 'deathFail')
+      + undoButton()
+      + `<button class="link" data-action="death-reset">Azzera</button>`;
+  }
+  else if(id === 'bonus-competenza'){
+    html = title('Bonus di competenza', signed(c.profBonus))
+      + info('Si aggiunge a prove, tiri salvezza, attacchi e CD in cui sei competente. Cresce con il livello: +2 ai livelli 1-4, +3 ai 5-8, +4 ai 9-12, +5 ai 13-16, +6 ai 17-20.')
+      + info(c.profBonus===profForLevel(c.level)
+          ?`Valore dal livello ${c.level}: si aggiorna da solo alla salita di livello.`
+          :`Valore forzato a mano: dal livello ${c.level} sarebbe ${signed(profForLevel(c.level))}. La salita di livello lo conserva.`)
+      + undoButton()
+      + stepper('Bonus', c.profBonus, 'step', 'profBonus')
+      + (c.profBonus!==profForLevel(c.level)
+          ?`<div class="row"><button class="ghost" data-action="prof-auto">Ripristina dal livello (${signed(profForLevel(c.level))})</button></div>`:'');
+  }
+  else if(id === 'iniziativa'){
+    html = title('Iniziativa', signed(D.initiative(c)))
+      + info(`Modificatore di Destrezza ${signed(D.mod(c,1))}${c.initiativeOverride!=null?' · valore forzato a mano':''}.`)
+      + rollButtons('Iniziativa', D.initiative(c))
+      + ((c.conditions||[]).length ? info('Condizioni attive: '+c.conditions.join(', ')+'.') : '')
+      + (c.concentration ? `<div class="row"><strong class="grow" style="color:#9b2226">Concentrazione: ${esc(c.concentration)}</strong><button class="link" data-action="concentration-stop">Interrompi</button></div>` : '')
+      + (c.hpCurrent===0 ? `<div class="row"><button class="act" data-action="open" data-arg="morte">A 0 PF: tiro contro morte</button></div>` : '')
+      + (c.inspiration ? info('Ispirazione eroica disponibile ★: dopo un d20 puoi ritirarlo dal pannello del tiro.') : '')
+      + undoButton()
+      + stepper('Valore forzato', c.initiativeOverride ?? D.mod(c,1), 'step', 'initiativeOverride')
+      + `<button class="link" data-action="initiative-auto">Torna al calcolo automatico</button>`;
+  }
+  else if(id === 'percezione-passiva'){
+    html = title('Percezione passiva', String(D.passive(c)))
+      + info(`10 + bonus di Percezione (${signed(D.skill(c,'Percezione'))} = Saggezza ${signed(D.mod(c,4))}`
+          +(c.skillExpertise.includes('Percezione')?` + competenza doppia ${signed(c.profBonus*2)}`
+            :c.skillProf.includes('Percezione')?` + competenza ${signed(c.profBonus)}`:' · senza competenza')
+          +`). Si aggiorna da sola con Saggezza, competenza, maestria e bonus di competenza. Il master la usa per notare minacce e dettagli senza tirare.`)
+      + rollButtons('Percezione', D.skill(c,'Percezione'));
+  }
+  else if(/^caratteristica-\d+$/.test(id)){
+    const idx = +id.split('-')[1];
+    html = title(ABILITIES[idx], `Punteggio ${c.scores[idx]} · modificatore ${signed(D.mod(c,idx))}`)
+      + undoButton()
+      + stepper('Punteggio', c.scores[idx], 'step-score', idx)
+      + info(`Prova di ${ABILITIES[idx]}: d20 ${signed(D.mod(c,idx))}. Cambiando il punteggio si aggiornano da soli modificatore, tiro salvezza, abilita\' collegate`
+          +(idx===1?', iniziativa (se automatica) e riferimento CA senza armatura'
+            :idx===2?', valore fisso dei PF alla salita di livello':'')
+          +(c.spellAbility===idx?', CD e attacco incantesimi':'')+'.')
+      + rollButtons('Prova di '+ABILITIES[idx], D.mod(c,idx))
+      + `<div><button class="link" data-action="open" data-arg="ts-${idx}">Tiro salvezza ${signed(D.save(c,idx))} →</button></div>`
+      + SKILLS.filter(s=>s[1]===idx).map(([skill]) =>
+          `<div><button class="link" data-action="open" data-arg="abilita-${esc(skill)}">${esc(skill)} ${signed(D.skill(c,skill))} →</button></div>`).join('');
+  }
+  else if(id.startsWith('ts-')){
+    const idx = +id.split('-')[1];
+    html = title('Tiro salvezza su '+ABILITIES[idx], signed(D.save(c,idx)))
+      + info(`Modificatore ${signed(D.mod(c,idx))}` + (c.saveProf.includes(idx)?` + competenza ${signed(c.profBonus)}.`:' · non competente.'))
+      + rollButtons('TS '+ABILITIES[idx], D.save(c,idx))
+      + undoButton()
+      + `<button class="ghost" data-action="toggle-save-prof" data-arg="${idx}" aria-pressed="${c.saveProf.includes(idx)}">${c.saveProf.includes(idx)?'Competente ● (tocca per togliere)':'Non competente ○ (tocca per aggiungere)'}</button>`;
+  }
+  else if(id.startsWith('abilita-')){
+    const skill = id.slice('abilita-'.length);
+    const ability = SKILLS.find(s=>s[0]===skill)[1];
+    html = title(skill, `${ABILITIES[ability]} · ${signed(D.skill(c,skill))}`)
+      + info(`Modificatore ${signed(D.mod(c,ability))}` + (c.skillExpertise.includes(skill)
+          ? ` + competenza doppia ${signed(c.profBonus*2)}.`
+          : c.skillProf.includes(skill) ? ` + competenza ${signed(c.profBonus)}.` : ' · non competente.'))
+      + rollButtons(skill, D.skill(c,skill))
+      + undoButton()
+      + (skill==='Percezione'?info(`Percezione passiva attuale: ${D.passive(c)} (10 + bonus qui sopra).`):'')
+      + `<div class="row">
+           <button class="ghost" data-action="toggle-skill-prof" data-arg="${esc(skill)}" aria-pressed="${c.skillProf.includes(skill)}">${c.skillProf.includes(skill)?'Competente ●':'Competenza ○'}</button>
+           <button class="ghost" data-action="toggle-skill-exp" data-arg="${esc(skill)}" aria-pressed="${c.skillExpertise.includes(skill)}">${c.skillExpertise.includes(skill)?'Maestria ●':'Maestria ○'}</button>
+         </div>`;
+  }
+  else if(id === 'ispirazione'){
+    html = title('Ispirazione eroica', c.inspiration?'Disponibile ★':'Non disponibile ☆')
+      + info('Puoi spenderla per ritirare un d20 (prova, attacco o tiro salvezza) e usare il nuovo risultato.')
+      + undoButton() + `<button class="act" data-action="toggle-inspiration" aria-pressed="${c.inspiration}">${c.inspiration?'Spendi l\'ispirazione':'Guadagna l\'ispirazione'}</button>`
+      + (c.inspiration ? info('Usala dopo un tiro d20 che non ti convince: ritiri e tieni il nuovo risultato, poi segna qui che l\'hai spesa.') : '');
+  }
+  else if(id === 'addestramento') html = title('Addestramento e competenza nell\'equipaggiamento')
+    + info('I rombi sulla scheda si accendono da soli se nel testo compaiono armature leggere, medie, pesanti o scudi. Le righe con «strumenti» vanno nella sezione Strumenti, le altre in Armi.')
+    + undoButton() + textEdit('Armature, armi e strumenti','training',c.training,true);
+  else if(id.startsWith('arma-')) html = weaponSheet(+id.split('-')[1]);
+  else if(id === 'privilegi') html = title('Privilegi di classe') + info('Privilegi ottenuti con i livelli di classe. Sulla scheda il testo si dispone nelle due colonne stampate.') + undoButton() + textEdit('Privilegi','classFeatures',c.classFeatures,true);
+  else if(id === 'tratti-specie') html = title('Tratti della specie') + info('Tratti speciali della specie: sensi, resistenze, incantesimi innati e simili.') + undoButton() + textEdit('Tratti','speciesTraits',c.speciesTraits,true);
+  else if(id === 'talenti') html = title('Talenti') + info('Talento di origine dal background e talenti generali scelti con gli aumenti di caratteristica.') + undoButton() + textEdit('Talenti','feats',c.feats,true);
+  else if(id === 'caratteristica-incantatore'){
+    const firstRow=c.spellRows.findIndex(r=>r.name);
+    const freeRow=c.spellRows.findIndex(r=>!r.name);
+    html = title('Caratteristica da incantatore', ABILITIES[c.spellAbility])
+      + info('Modificatore '+signed(D.spellMod(c))+' · CD tiro salvezza '+D.spellDc(c)
+          +' · bonus di attacco '+signed(D.spellAttack(c))+'. '+preparedSummary(c).text+'.'
+          +' Slot liberi per livello: '+c.slotsTotal.map((t,i)=>(t-c.slotsSpent[i])+'/'+t).join(' · ')+'.'
+          +(c.concentration?' Concentrazione attiva: '+c.concentration+'.':''))
+      + `<div class="row spell-links">
+          ${firstRow>=0?`<button class="ghost" data-action="open" data-arg="incantesimo-${firstRow}">Incantesimi preparati</button>`:''}
+          ${freeRow>=0?`<button class="ghost" data-action="open" data-arg="incantesimo-${freeRow}">Aggiungi incantesimo</button>`:''}
+          <button class="ghost" data-action="open" data-arg="slot-1">Slot</button>
+          <button class="ghost" data-action="open" data-arg="pf">PF ${c.hpCurrent}/${c.hpMax}</button>
+        </div>`
+      + undoButton()
+      + ABILITIES.map((name,i) =>
+          `<div class="row"><span class="grow">${name}</span>${i===c.spellAbility?'<span style="color:#9b2226">●</span>':''}
+           <button class="link" data-action="spell-ability" data-arg="${i}" aria-pressed="${i===c.spellAbility}" aria-label="Usa ${name} come caratteristica da incantatore">${i===c.spellAbility?'In uso ●':'Usa'}</button></div>`).join('');
+  }
+  else if(id === 'mod-incantatore'){
+    html = title('Modificatore da incantatore', signed(D.spellMod(c)))
+      + info(`Modificatore di ${ABILITIES[c.spellAbility]}. Determina CD e bonus di attacco degli incantesimi.`);
+  }
+  else if(id === 'cd-incantesimo'){
+    html = title('CD tiro salvezza dell\'incantesimo', String(D.spellDc(c)))
+      + info(`8 + bonus di competenza ${signed(c.profBonus)} + modificatore ${signed(D.spellMod(c))}.`);
+  }
+  else if(id === 'attacco-incantesimo'){
+    html = title('Bonus di attacco con incantesimo', signed(D.spellAttack(c)))
+      + info(`Bonus di competenza ${signed(c.profBonus)} + modificatore ${signed(D.spellMod(c))}.`)
+      + rollButtons('Attacco con incantesimo', D.spellAttack(c));
+  }
+  else if(id.startsWith('slot-')){
+    const lv = +id.split('-')[1];
+    html = title(`Slot incantesimo di livello ${lv}`, `Totali ${c.slotsTotal[lv-1]} · spesi ${c.slotsSpent[lv-1]}`)
+      + stepper('Slot totali', c.slotsTotal[lv-1], 'step-slot-total', lv)
+      + stepper('Slot spesi', c.slotsSpent[lv-1], 'step-slot-spent', lv)
+      + (c.slotsTotal[lv-1]===0 ? info('Nessuno slot di questo livello: imposta il totale qui sopra secondo la tua classe e il tuo livello.') : '')
+      + `<div class="row">
+           <button class="act" data-action="use-slot" data-arg="${lv}" ${c.slotsSpent[lv-1]>=c.slotsTotal[lv-1]?'disabled':''}>Usa uno slot</button>
+           <button class="ghost" data-action="recover-slots">Recupera tutti gli slot</button>
+         </div>`
+      + undoButton()
+      + (()=>{ const rows=c.spellRows.map((r,i)=>({r,i})).filter(x=>x.r.name&&x.r.level===lv);
+          return '<h3>Preparati di livello '+lv+' ('+rows.length+')</h3>'
+            +(rows.length?rows.map(x=>`<div class="row"><span class="grow">${esc(x.r.name)}</span>`
+              +`<button class="link" data-action="open" data-arg="incantesimo-${x.i}">Apri riga ${x.i+1}</button></div>`).join('')
+              :info('Nessun incantesimo preparato di questo livello sulle 30 righe.')); })()
+      + `<div class="row spell-links">
+          <button class="ghost" data-action="open" data-arg="dadi-vita">Riposo breve (Dadi Vita)</button>
+          <button class="ghost" data-action="long-rest">Riposo lungo (recupera slot)</button>
+        </div>`
+      + info('Gli slot si recuperano con un riposo lungo; alcune classi li recuperano anche con un riposo breve (es. Warlock): in quel caso usa «Recupera tutti gli slot» qui sopra. Un solo slot per turno per lanciare incantesimi con slot. I trucchetti non consumano slot.');
+  }
+  else if(id.startsWith('incantesimo-')) html = spellRowSheet(+id.split('-')[1]);
+  else if(id === 'aspetto') html = title('Aspetto') + info('Come appare il personaggio: tratti, abiti, segni distintivi.') + undoButton() + textEdit('Aspetto','appearance',c.appearance,true);
+  else if(id === 'storia') html = title('Storia e tratti caratteriali')
+    + info('Passato, legami e tratti caratteriali; l\'allineamento riassume la bussola morale del personaggio.')
+    + undoButton() + textEdit('Storia e tratti','story',c.story,true) + textEdit('Allineamento','alignment',c.alignment,false,SUGGEST.alignment);
+  else if(id === 'lingue') html = title('Lingue') + info('Lingue conosciute da specie, background e classe.') + undoButton() + textEdit('Lingue','languages',c.languages,true);
+  else if(id === 'equipaggiamento') html = title('Equipaggiamento') + info(c.equipment?'Oggetti trasportati. Oggetti magici in sintonia: massimo tre, nella sezione Sintonia.':'Zaino vuoto sulla scheda: scrivi qui armi di riserva, attrezzi, razioni, torce e bottino, una riga per oggetto.') + undoButton() + textEdit('Equipaggiamento','equipment',c.equipment,true);
+  else if(id === 'sintonia') html = title('Sintonia con oggetti magici')
+    + info('Massimo tre oggetti magici in sintonia contemporaneamente, uno per riga.'
+        + (String(c.attunement||'').split('\n').filter(Boolean).length>3 ? ' Attenzione: sulla scheda ci sono più di tre righe, solo le prime tre compaiono.' : ''))
+    + undoButton() + textEdit('Oggetti in sintonia','attunement',c.attunement,true);
+  else if(id.startsWith('monete-')){
+    const names=['MR · monete di rame','MA · monete d\'argento','ME · monete di electrum','MO · monete d\'oro','MP · monete di platino'];
+    const i=+id.split('-')[1];
+    const totalMr = c.coins[0] + c.coins[1]*10 + c.coins[2]*50 + c.coins[3]*100 + c.coins[4]*1000;
+    html = title('Monete', names[i])
+      + stepper(names[i].split(' ·')[0], c.coins[i], 'step-coin', i)
+      + `<div class="row">
+           <button class="ghost" data-action="step-coin" data-arg="${i}" data-delta="-10">−10</button>
+           <button class="ghost" data-action="step-coin" data-arg="${i}" data-delta="10">+10</button>
+           <button class="ghost" data-action="step-coin" data-arg="${i}" data-delta="100">+100</button>
+         </div>`
+      + info(`Totale in tasca: ${c.coins.map((n,j)=>n+' '+['MR','MA','ME','MO','MP'][j]).join(' · ')} = ${(totalMr/100).toLocaleString('it-IT',{maximumFractionDigits:2})} MO.`)
+      + `<label class="field" for="coin-input">Imposta quantita\' esatta (${names[i].split(' ·')[0]})</label>
+         <div class="row"><input type="number" inputmode="numeric" enterkeyhint="done" id="coin-input" value="${c.coins[i]}" min="0" style="flex:1">
+         <button class="act" data-action="coin-save" data-arg="${i}">Imposta</button></div>`
+      + (sheetState.coinMsg?info(sheetState.coinMsg):'')
+      + undoButton()
+      + info('Conversioni: 1 MP = 10 MO · 1 MO = 2 ME = 10 MA = 100 MR · 1 ME = 5 MA.');
+  }
+  else html = title(id) + info('Voce della scheda.');
+
+  content.innerHTML = replicaFor(id) + '<div class="sheet-details">' + html + '</div>';
+  const heading=content.querySelector ? content.querySelector('.replica h2') : null;
+  if(heading){ heading.id='sheet-title';
+    box.setAttribute('aria-labelledby','sheet-title'); box.removeAttribute('aria-label'); }
+  else { const h=HOTSPOTS.find(x=>x.id===id);
+    box.removeAttribute('aria-labelledby');
+    box.setAttribute('aria-label', h?h.label:'Dettaglio voce della scheda'); }
+  enhancePenButtons(content);
+  box.hidden = false;
+  $('sheet-backdrop').hidden = false;
+  scroller.scrollTop = scroll;
+  drawPanelFrame();
+  if(focusSig) restoreFocusSignature(focusSig, content);
+}
+
+function weaponSheet(index){
+  const c = C(), w = c.weapons[index];
+  const bonusMatch = String(w.bonus).match(/[+-]?\d+/);
+  const bonus = bonusMatch ? parseInt(bonusMatch[0]) : null;
+  let html = title(w.name || 'Armi e trucchetti da combattimento', `Riga ${index+1} della scheda`);
+  if(w.name && /^\s*CD\s*\d/i.test(w.bonus)){
+    html += info(`Effetto con tiro salvezza: il bersaglio tira contro CD ${bonus}. Non è un tiro per colpire.`);
+  } else if(w.name && bonus != null){
+    html += info(`Attacco: d20 ${signed(bonus)} contro CA del bersaglio.`)
+      + rollButtons('Attacco '+w.name, bonus);
+  }
+  const atk = sheetState.lastAttack && sheetState.lastAttack.index===index ? sheetState.lastAttack : null;
+  if(atk && atk.raw===20) html += info('★ Colpo critico (20 naturale): colpisce sempre e i dadi del danno si raddoppiano, il modificatore no.');
+  if(atk && atk.raw===1) html += info('Fallimento critico (1 naturale): manca sempre, qualunque sia il totale.');
+  if(!w.name) html += info('Riga vuota: scrivi nome, bonus di attacco (es. +5) o CD, danno (es. 1d8+3 perforanti) e note (gittata, maestria). Poi potrai tirare attacco e danni da qui.');
+  if(w.damage){
+    html += /\d+\s*d\s*\d+/i.test(w.damage)
+      ? `<div class="row"><button class="act" data-action="weapon-damage" data-arg="${index}" data-crit="${atk&&atk.raw===20?1:0}">Tira danni${atk&&atk.raw===20?' critici':''} (${esc(w.damage)})</button></div>`
+      : info('Danno senza dadi: ' + w.damage);
+    if(sheetState.lastDamage)
+      html += info(`Danni: ${sheetState.lastDamage.total} (${sheetState.lastDamage.detail}).`);
+  }
+  html += `<label class="field" for="w-name">Nome</label><input type="text" id="w-name" value="${esc(w.name)}">
+    <div class="row">
+      <div style="flex:1"><label class="field" for="w-bonus">Bonus att. / CD</label><input type="text" id="w-bonus" value="${esc(w.bonus)}"></div>
+      <div style="flex:1.4"><label class="field" for="w-damage">Danno e tipo</label><input type="text" id="w-damage" value="${esc(w.damage)}"></div>
+    </div>
+    <label class="field" for="w-notes">Note</label><input type="text" id="w-notes" value="${esc(w.notes)}">
+    <div class="row"><button class="act" data-action="weapon-save" data-arg="${index}">Salva sulla scheda</button></div>`
+    + undoButton();
+  return html;
+}
+
+/* ============================================================
+   Ciclo 5 — incantesimi e ricerca. Solo dati del compendio
+   presente (391 incantesimi): classi/scuole/tempi derivano dai
+   campi esistenti, il potenziamento si calcola solo quando il
+   testo "a livelli superiori" lo dichiara in forma regolare
+   (dadi o valore fisso per slot); negli altri casi si mostra
+   l'effetto dichiarato senza inventare numeri.
+   ============================================================ */
+const SPELL_SCHOOLS = ['Abiurazione','Ammaliamento','Divinazione','Evocazione',
+  'Illusione','Invocazione','Necromanzia','Trasmutazione'];
+const SPELL_CLASSES = ['Bardo','Chierico','Druido','Mago','Paladino','Ranger',
+  'Stregone','Warlock'];
+function spellTimeCat(sp){
+  const t = String(sp.castingTime||'').toLowerCase();
+  if(t.includes('reazione')) return 'reazione';
+  if(t.includes('azione bonus')) return 'bonus';
+  if(t.startsWith('azione')) return 'azione';
+  return 'lungo';
+}
+let SPELL_INDEX=null;
+function spellIndex(){
+  if(!SPELL_INDEX) SPELL_INDEX=SPELLS.map(sp=>({sp,
+    q:norm(sp.name+' '+sp.school+' '+(sp.classes||[]).join(' ')),
+    nameQ:norm(sp.name), timeCat:spellTimeCat(sp)}));
+  return SPELL_INDEX;
+}
+function preparedSpellIds(c){
+  return new Set(c.spellRows.map(r=>r.spellId).filter(Boolean));
+}
+function spellCastableNow(c,sp){
+  if(sp.level===0 || sp.ritual) return true;
+  for(let lv=sp.level;lv<=9;lv++)
+    if(c.slotsTotal[lv-1]>c.slotsSpent[lv-1]) return true;
+  return false;
+}
+/* Ricerca: parole in qualsiasi ordine, senza accenti; filtri per
+   livello/scuola/classe/tempo/concentrazione/rituale/preparati/
+   lanciabili ora; ordinamento nome o livello. */
+function spellSearch(c){
+  const tokens=norm(sheetState.query||'').trim().split(/\s+/).filter(Boolean);
+  const lf=sheetState.levelFilter??-1;
+  const prepared=preparedSpellIds(c);
+  const out=spellIndex().filter(x=>{
+    const sp=x.sp;
+    if(lf!==-1 && sp.level!==lf) return false;
+    if(sheetState.schoolFilter && sp.school!==sheetState.schoolFilter) return false;
+    if(sheetState.classFilter && !(sp.classes||[]).includes(sheetState.classFilter)) return false;
+    if(sheetState.timeFilter && x.timeCat!==sheetState.timeFilter) return false;
+    if(sheetState.onlyConc && !sp.concentration) return false;
+    if(sheetState.onlyRitual && !sp.ritual) return false;
+    if(sheetState.onlyPrepared && !prepared.has(sp.id)) return false;
+    if(sheetState.onlyCastable && !spellCastableNow(c,sp)) return false;
+    return tokens.every(t=>x.q.includes(t));
+  }).map(x=>x.sp);
+  const byName=(a,b)=>a.name.localeCompare(b.name,'it');
+  if(sheetState.spellSort==='level') out.sort((a,b)=>a.level-b.level||byName(a,b));
+  else if(sheetState.spellSort==='level-desc') out.sort((a,b)=>b.level-a.level||byName(a,b));
+  else out.sort(byName);
+  return out;
+}
+function highlightRules(text){
+  return esc(text).replace(
+    /(\b\d+d\d+(?:\s*[+-]\s*\d+)?\b|\bCD\s*\d+\b|\b\d+(?:[.,]\d+)?\s*(?:metri|metro)\b|tiro salvezza su \w+|vantaggio|svantaggio)/gi,
+    '<mark class="rule-hit">$1</mark>');
+}
+/* Lettura lunga: paragrafi veri dal testo, ricerca nel testo con
+   evidenziazione che non altera la descrizione. */
+function spellTextHtml(text){
+  const q=norm(sheetState.textQuery||'').trim();
+  const paras=String(text||'').split(/\n{2,}|\n/).map(p=>p.trim()).filter(Boolean);
+  return paras.map(p=>{
+    if(!q) return `<p class="spell-text">${highlightRules(p)}</p>`;
+    const np=norm(p); let out='', i=0, at;
+    while((at=np.indexOf(q,i))>=0){
+      out+=highlightRules(p.slice(i,at))
+        +'<mark class="text-hit">'+esc(p.slice(at,at+q.length))+'</mark>';
+      i=at+q.length;
+    }
+    return `<p class="spell-text">${out+highlightRules(p.slice(i))}</p>`;
+  }).join('');
+}
+function updateSpellText(){
+  const el=document.getElementById('spell-desc');
+  if(!el || !sheetState.currentSpellText) return;
+  el.innerHTML=spellTextHtml(sheetState.currentSpellText);
+  const q=norm(sheetState.textQuery||'').trim();
+  const count=q?norm(sheetState.currentSpellText).split(q).length-1:0;
+  const lab=document.getElementById('spell-text-count');
+  if(lab) lab.textContent=q?(count?count+' occorrenz'+(count===1?'a':'e'):'nessuna occorrenza'):'';
+}
+function materialInfo(sp){
+  const m=String(sp.components||'').match(/\(([\s\S]*)\)\s*$/);
+  if(!m) return null;
+  const cost=(m[1].match(/del valore di ([\d.]+) mo/)||[])[1]||'';
+  return {text:m[1], cost, consumed:/consuma/.test(m[1])};
+}
+/* Area: il campo a volte è un frammento troncato dall'estrazione;
+   si mostra solo se è una forma completa, il testo integrale
+   resta comunque nella descrizione. */
+function cleanArea(sp){
+  const a=String(sp.area||'').trim();
+  if(!a || a.length>70) return '';
+  if(!/^(sfera|cubo|cilindro|cono|linea|emanazione|quadrato)/.test(a)) return '';
+  if(!/(metri|metro)$/.test(a)) return '';
+  return a;
+}
+const parseDiceExpr = e => {
+  const m=String(e).match(/^(\d+)d(\d+)([+-]\d+)?$/);
+  return m?{n:+m[1],sides:+m[2],flat:m[3]?+m[3]:0}:null;
+};
+const diceExprStr = d => d.n+'d'+d.sides+(d.flat?signed(d.flat):'');
+/* Dadi effettivi per il lancio: trucchetto potenziato dal livello
+   del personaggio (solo i dadi che il testo dichiara crescenti),
+   potenziamento con slot superiore (solo pattern regolari del
+   testo), modificatore da incantatore nella cura quando la
+   descrizione lo prevede accanto ai dadi di guarigione. */
+function spellDiceFor(c,sp,slotLv){
+  const damage=(sp.damageDice||[]).map(parseDiceExpr).filter(Boolean);
+  const healing=(sp.healingDice||[]).map(parseDiceExpr).filter(Boolean);
+  const notes=[]; const hl=String(sp.higherLevels||'');
+  if(sp.level===0){
+    const mult=c.level>=17?4:c.level>=11?3:c.level>=5?2:1;
+    if(mult>1){
+      const grow=new Set();
+      const m=hl.match(/aumentano di (?:un dado|\d+d(\d+))/);
+      if(m && m[1]) grow.add(+m[1]);
+      if(/aumentano di un dado/.test(hl))
+        [...hl.matchAll(/\((\d+)d(\d+) o (\d+)d(\d+)\)/g)]
+          .forEach(x=>{grow.add(+x[2]);grow.add(+x[4]);});
+      damage.forEach(d=>{ if(grow.has(d.sides)) d.n*=mult; });
+      if(grow.size) notes.push('Trucchetto potenziato al livello '+c.level+': dadi ×'+mult+' come dichiarato nel testo.');
+    }
+  } else if(slotLv && slotLv>sp.level){
+    const diff=slotLv-sp.level;
+    const seg=(hl.match(/(danni|guarigione)[^.]*?aumenta(?:no)? di ([^.]*?) per ogni slot/i)||[])[2]||'';
+    const head=(hl.match(/(danni e la guarigione|danni|guarigione)[^.]*?aumenta(?:no)? di/i)||[])[1]||'';
+    const tokens=[...seg.matchAll(/(\d+)d(\d+)/g)];
+    const alternatives=/\bo\b|taglia/.test(seg);
+    if(tokens.length && !alternatives){
+      const targets=head.includes('guarigione')&&head.includes('danni')
+        ?[damage,healing]:head.includes('guarigione')?[healing]:[damage];
+      tokens.forEach(t=>{
+        let applied=false;
+        targets.forEach(list=>{
+          const d=list.find(x=>x.sides===+t[2] && !x._up);
+          if(d){ d.n+=+t[1]*diff; d._up=true; applied=true; }
+        });
+        if(!applied) notes.push('Potenziamento dichiarato: +'+t[1]+'d'+t[2]+' per slot sopra il '+sp.level+'° (dado non presente tra i tiri rapidi: aggiungilo a mano).');
+      });
+    }
+    const flat=(hl.match(/aumentano di (\d+) per ogni slot/)
+      ||hl.match(/aumenta di (\d+) per ogni slot/)
+      ||hl.match(/(\d+) punti ferita(?: temporanei)? aggiuntivi per ogni slot/)||[])[1];
+    if(flat){
+      const extra=+flat*diff;
+      if(healing.length){ healing[0].flat+=extra; }
+      else notes.push('Potenziamento dichiarato: +'+extra+' ('+flat+' per slot sopra il '+sp.level+'°), da sommare a mano.');
+    }
+  }
+  let healMod=0;
+  if(healing.length && /\d+d\d+ più il modificatore di caratteristica da incantatore/.test(sp.description)){
+    healMod=D.spellMod(c); healing[0].flat+=healMod;
+  }
+  damage.concat(healing).forEach(d=>delete d._up);
+  return {damage:damage.map(diceExprStr), healing:healing.map(diceExprStr),
+          notes, healMod};
+}
+function preparedSummary(c){
+  const rows=c.spellRows.filter(r=>r.name);
+  const cantrips=rows.filter(r=>r.level===0).length;
+  const byLevel={};
+  rows.forEach(r=>{ if(r.level>0) byLevel[r.level]=(byLevel[r.level]||0)+1; });
+  const parts=Object.keys(byLevel).sort((a,b)=>a-b)
+    .map(lv=>byLevel[lv]+' di '+lv+'°');
+  return {total:rows.length, empty:30-rows.length, cantrips,
+    text:rows.length+' righe occupate su 30 · '+cantrips+' trucchett'+(cantrips===1?'o':'i')
+      +(parts.length?' · '+parts.join(', '):'')
+      +' · '+(30-rows.length)+' righe libere'};
+}
+function spellResultsHtml(index){
+  if(!SPELLS.length) return '<p role="status">Caricamento degli incantesimi…</p>';
+  const c=C(), all=spellSearch(c);
+  const shown=sheetState.spellShown||40;
+  const results=all.slice(0,shown);
+  if(!results.length)
+    return '<p role="status">Nessun incantesimo con questi criteri.</p>'
+      +'<div class="row"><button class="ghost" data-action="spell-filters-reset">Azzera ricerca e filtri</button></div>';
+  const prepared=preparedSpellIds(c);
+  const row=c.spellRows[index];
+  return `<div class="search-count" role="status">${all.length} risultat${all.length===1?'o':'i'}`
+    +(all.length>results.length?' · primi '+results.length:'')+'</div>'
+    + results.map(sp=>{
+      const badges=[sp.concentration?'C':'',sp.ritual?'R':'',
+        (sp.components||'').includes('M')?'M':''].filter(Boolean).join(' · ');
+      return `<div class="spell-result"><div class="grow"><strong>${esc(sp.name)}</strong>`
+        +(prepared.has(sp.id)?' <span class="on-sheet">◆ sulla scheda</span>':'')
+        +`<div class="meta">${sp.level===0?'Trucchetto':'Livello '+sp.level} · ${esc(sp.school)}`
+        +` · ${esc(sp.castingTime.split(',')[0])} · ${esc(sp.range)}`
+        +(badges?' · '+badges:'')
+        +(sp.classes&&sp.classes.length?'<br>'+esc(sp.classes.join(', ')):'')
+        +`</div></div>`
+        +`<button class="act" data-action="spell-add" data-arg="${index}" data-spell="${esc(sp.id)}" aria-label="${row&&row.name?'Sostituisci con':'Aggiungi'} ${esc(sp.name)}">${row&&row.name?'Sostituisci':'Aggiungi'}</button></div>`;
+    }).join('')
+    +(all.length>results.length
+      ?`<div class="row"><button class="ghost" data-action="spell-more">Mostra altri (restano ${all.length-results.length})</button></div>`:'');
+}
+function updateSpellResults(index){
+  const el=document.getElementById('spell-results');
+  if(!el) return;
+  const ae=document.activeElement;
+  const sig=(ae&&el.contains&&el.contains(ae))?focusSignature(ae):null;
+  el.innerHTML=spellResultsHtml(index);
+  if(sig) restoreFocusSignature(sig, el);
+  clearTimeout(updateSpellResults.t);
+  updateSpellResults.t=setTimeout(()=>{
+    const count=el.querySelector?el.querySelector('.search-count'):null;
+    announce(count?count.textContent:'Nessun incantesimo trovato');
+  },600);
+}
+function spellFilterControls(index){
+  const sel=(id,label,value,options,onchange)=>
+    `<div class="spell-filter"><label class="field" for="${id}">${label}</label>`
+    +`<select id="${id}" class="cast-slot" onchange="${onchange}">`
+    +options.map(([v,t])=>`<option value="${esc(v)}"${String(value)===String(v)?' selected':''}>${esc(t)}</option>`).join('')
+    +'</select></div>';
+  const upd=`sheetState.spellShown=40;updateSpellResults(${index})`;
+  const toggle=(key,label)=>
+    `<button class="${sheetState[key]?'act':'ghost'}" data-action="spell-filter-toggle" data-arg="${key}" aria-pressed="${!!sheetState[key]}">${label}${sheetState[key]?' ◆':''}</button>`;
+  return '<div class="spell-filters">'
+    + sel('spell-school','Scuola',sheetState.schoolFilter||'',
+        [['','Tutte le scuole'],...SPELL_SCHOOLS.map(s=>[s,s])],
+        `sheetState.schoolFilter=this.value;${upd}`)
+    + sel('spell-class','Classe',sheetState.classFilter||'',
+        [['','Tutte le classi'],...SPELL_CLASSES.map(s=>[s,s])],
+        `sheetState.classFilter=this.value;${upd}`)
+    + sel('spell-time','Tempo di lancio',sheetState.timeFilter||'',
+        [['','Qualsiasi tempo'],['azione','Azione'],['bonus','Azione bonus'],
+         ['reazione','Reazione'],['lungo','1 minuto o più']],
+        `sheetState.timeFilter=this.value;${upd}`)
+    + sel('spell-sort','Ordine',sheetState.spellSort||'name',
+        [['name','Nome A-Z'],['level','Livello crescente'],['level-desc','Livello decrescente']],
+        `sheetState.spellSort=this.value;${upd}`)
+    + '</div><div class="row spell-toggles" role="group" aria-label="Filtri rapidi">'
+    + toggle('onlyConc','Concentrazione') + toggle('onlyRitual','Rituale')
+    + toggle('onlyPrepared','Sulla scheda') + toggle('onlyCastable','Lanciabili ora')
+    + '</div>';
+}
+function spellRowSheet(index){
+  if(!SPELLS.length){ loadSpells(); const row=C().spellRows[index]; if(row && row.spellId) return title(row.name||'Incantesimo')+info('Caricamento della descrizione completa…'); }
+  const c = C(), row = c.spellRows[index], spell = SPELLS_BY_ID[row.spellId];
+  if(sheetState.searching || !row.name){
+    return title(row.name?'Sostituisci incantesimo':'Aggiungi incantesimo',
+        `${SPELLS.length} incantesimi dal Manuale del Giocatore 2024 · riga ${index+1} di 30`)
+      + info(preparedSummary(c).text+'. La ricerca ignora gli accenti e accetta parole in qualsiasi ordine (nome, scuola, classe).')
+      + `<input type="search" inputmode="search" enterkeyhint="search" autocomplete="off" aria-label="Cerca incantesimo" id="spell-search" placeholder="Cerca per nome, scuola o classe" value="${esc(sheetState.query||'')}"
+           oninput="sheetState.query=this.value;sheetState.spellShown=40; clearTimeout(sheetState._searchT); sheetState._searchT=setTimeout(()=>updateSpellResults(${index}),90);">
+         <div class="row" id="spell-levels" role="group" aria-label="Filtro livello">${[-1,0,1,2,3,4,5,6,7,8,9].map(lv=>
+           `<button class="${(sheetState.levelFilter??-1)===lv?'act':'ghost'}" data-action="spell-level" data-arg="${lv}" aria-pressed="${(sheetState.levelFilter??-1)===lv}" aria-label="Filtro livello: ${lv===-1?'tutti':lv===0?'trucchetti':lv}">${lv===-1?'Tutti':lv===0?'Trucchetti':lv}</button>`).join('')}</div>`
+      + spellFilterControls(index)
+      + (sheetState.castMsg?info(sheetState.castMsg):'')
+      + undoButton()
+      + `<div id="spell-results">${spellResultsHtml(index)}</div>`
+      + (row.name ? `<button class="link" data-action="spell-back">Torna all'incantesimo</button>` : '');
+  }
+  let html = title(row.name, spell
+    ? `${spell.level===0?'Trucchetto':'Incantesimo di livello '+spell.level} · ${spell.school} · p. ${spell.page} · riga ${index+1} di 30`
+    : 'Voce libera · riga '+ (index+1) + ' di 30');
+  if(spell){
+    const mat=materialInfo(spell);
+    const meta=[['Tempo di lancio',spell.castingTime],['Gittata',spell.range],
+      ['Componenti',String(spell.components||'').split('(')[0].trim()],
+      ['Durata',spell.duration],
+      ['Concentrazione',spell.concentration?'Sì ◆':'No'],
+      ['Rituale',spell.ritual?'Sì ◆':'No']];
+    if(mat) meta.push(['Materiale',mat.text+(mat.consumed?' · consumato ◆':'')]);
+    if(spell.savingThrow) meta.push(['Tiro salvezza',`${spell.savingThrow} · CD ${D.spellDc(c)}`]);
+    const area=cleanArea(spell);
+    if(area) meta.push(['Area',area]);
+    if(spell.classes && spell.classes.length)
+      meta.push(['Classi',spell.classes.join(', ')]);
+    html += '<div class="spell-meta">' + meta.map(([k,v])=>
+      `<div><span>${esc(k)}</span><strong>${esc(v)}</strong></div>`).join('') + '</div>';
+    /* Avvisi prima del lancio, non dopo. */
+    if(spell.concentration && c.concentration && c.concentration!==spell.name)
+      html += info('Attenzione: lanciando questo incantesimo la concentrazione su '+c.concentration+' termina (una sola concentrazione alla volta).');
+    if(c.hpCurrent===0)
+      html += info('Sei a 0 PF: di norma non puoi lanciare incantesimi finché non recuperi PF.');
+    const blocking=(c.conditions||[]).filter(x=>
+      ['Inabile','Privo di sensi','Paralizzato','Pietrificato','Stordito'].includes(x));
+    if(blocking.length)
+      html += info('Condizione attiva: '+blocking.join(', ')+'. Di norma impedisce di lanciare incantesimi: verifica al tavolo prima di consumare lo slot.');
+    if(mat && (mat.cost || mat.consumed))
+      html += info('Componente materiale'+(mat.cost?' del valore di '+mat.cost+' mo o più':'')
+        +(mat.consumed?', che l\'incantesimo consuma':'')+': controlla di averla.');
+    let slotLv=null;
+    if(spell.level>0){
+      const opts=[];
+      for(let lv=spell.level;lv<=9;lv++)
+        if(c.slotsTotal[lv-1]>c.slotsSpent[lv-1]) opts.push(lv);
+      slotLv=opts.includes(sheetState.castSlotLv)?sheetState.castSlotLv:(opts[0]??null);
+      html += `<label class="field" for="cast-slot">Slot da usare (totali ${c.slotsTotal.join('/')} · spesi ${c.slotsSpent.join('/')})</label>
+        <div class="row"><select id="cast-slot" class="cast-slot" style="flex:1;padding:9px;font:inherit"
+          onchange="sheetState.castSlotLv=parseInt(this.value)||null;renderSheet(currentSheet,true)">
+          ${opts.length?opts.map(lv=>`<option value="${lv}"${lv===slotLv?' selected':''}>Slot di livello ${lv} · liberi ${c.slotsTotal[lv-1]-c.slotsSpent[lv-1]}${lv>spell.level?' (potenziato)':''}</option>`).join('')
+                       :'<option value="">Nessuno slot disponibile</option>'}
+        </select></div>`;
+      if(slotLv && slotLv>spell.level && spell.higherLevels)
+        html += info('Effetto potenziato dichiarato: '+spell.higherLevels
+          .replace(/^Utilizzo di uno slot incantesimo di livello superiore\.\s*/,''));
+      if(slotLv && slotLv>spell.level && !spell.higherLevels)
+        html += info('Questo incantesimo non dichiara effetti aggiuntivi con slot superiori: lo slot più alto viene comunque consumato.');
+    }
+    html += `<div class="row">
+        <button class="act" data-action="spell-cast" data-arg="${index}">${spell.level===0?'Lancia (trucchetto)':'Lancia con slot'}</button>
+        ${spell.ritual?`<button class="ghost" data-action="spell-cast-ritual" data-arg="${index}">Rituale (senza slot, +10 min)</button>`:''}
+        <button class="ghost" data-action="spell-search-open">Sostituisci</button>
+      </div>`
+      + (sheetState.castMsg?info(sheetState.castMsg):'');
+    if(c.concentration === spell.name){
+      html += `<div class="row"><strong class="grow" style="color:#9b2226">Concentrazione attiva su questo incantesimo</strong>
+        <button class="link" data-action="concentration-stop">Interrompi</button></div>`;
+    }
+    const isAttack=/attacco (?:a distanza |da mischia )?con incantesimo/i.test(spell.description);
+    if(isAttack)
+      html += info(`Attacco con incantesimo: d20 ${signed(D.spellAttack(c))} contro CA. 20 naturale: critico, dadi del danno raddoppiati.`)
+        + rollButtons('Attacco '+spell.name, D.spellAttack(c));
+    const crit=isAttack && sheetState.lastRoll
+      && sheetState.lastRoll.label==='Attacco '+spell.name && sheetState.lastRoll.raw===20;
+    const dice=spellDiceFor(c,spell,slotLv);
+    dice.notes.forEach(n=>{ html+=info(n); });
+    [...new Set(dice.damage)].forEach(expr => {
+      html += `<div class="row"><button class="ghost" data-action="spell-dice" data-arg="${esc(expr)}" data-name="${esc(spell.name)}" data-crit="${crit?1:0}">Tira danni ${esc(expr)}${crit?' critici (dadi ×2)':''}${slotLv&&slotLv>spell.level?' (slot '+slotLv+'°)':''}</button></div>`;
+    });
+    const isTemp=/punti ferita temporanei/i.test(spell.description)
+      && !/recupera[^.]*punti ferita(?! temporanei)/i.test(spell.description);
+    [...new Set(dice.healing)].forEach(expr => {
+      html += `<div class="row"><button class="ghost" data-action="spell-dice" data-arg="${esc(expr)}" data-name="${esc(spell.name)}" data-heal="${isTemp?'temp':'heal'}">Tira ${isTemp?'PF temporanei':'cura'} ${esc(expr)}${dice.healMod?' (modificatore incluso)':''}${slotLv&&slotLv>spell.level?' (slot '+slotLv+'°)':''}</button></div>`;
+    });
+    if(sheetState.lastDamage && sheetState.lastDamageSpell===spell.id){
+      html += info(`Risultato: ${sheetState.lastDamage.total} (${sheetState.lastDamage.detail}).`);
+      if(sheetState.lastHealKind)
+        html += `<div class="row"><button class="act green" data-action="apply-heal" data-arg="${sheetState.lastHealKind}">Applica ${sheetState.lastHealKind==='temp'?'come PF temporanei':'la cura'} a me (${sheetState.lastDamage.total})</button></div>`;
+      else if(sheetState.lastDamageKind==='damage')
+        html += `<div class="row"><button class="ghost" data-action="apply-damage">Applica i danni a me (${sheetState.lastDamage.total})</button></div>`;
+    }
+    html += undoButton();
+    const descText=stripHigherLevels(spell);
+    sheetState.currentSpellText=descText;
+    html += '<h3>Descrizione</h3>';
+    if(descText.length>900)
+      html += `<div class="row spell-text-search"><input type="search" inputmode="search" autocomplete="off"
+          id="spell-text-search" aria-label="Cerca nella descrizione" placeholder="Cerca nella descrizione…"
+          value="${esc(sheetState.textQuery||'')}" style="flex:1"
+          oninput="sheetState.textQuery=this.value;clearTimeout(sheetState._textT);sheetState._textT=setTimeout(updateSpellText,120)">
+        <span id="spell-text-count" class="small" role="status"></span></div>`;
+    html += `<div id="spell-desc">${spellTextHtml(descText)}</div>`;
+    if(spell.higherLevels)
+      html += `<h3>${spell.level===0?'Trucchetto potenziato':'A livelli superiori'}</h3>`
+        + spellTextHtml(spell.higherLevels);
+    html += `<div class="row spell-links" role="group" aria-label="Voci collegate">
+        <button class="ghost" data-action="open" data-arg="caratteristica-incantatore">Incantatore (CD ${D.spellDc(c)} · att. ${signed(D.spellAttack(c))})</button>
+        ${spell.level>0?`<button class="ghost" data-action="open" data-arg="slot-${spell.level}">Slot di ${spell.level}°</button>`:''}
+        <button class="ghost" data-action="open" data-arg="pf">PF ${c.hpCurrent}/${c.hpMax}</button>
+        ${/arma/.test(spell.castingTime)||/attacco con un'arma|attacco con arma/.test(spell.description)
+          ?'<button class="ghost" data-action="open" data-arg="arma-0">Armi</button>':''}
+      </div>`;
+  } else {
+    html += info('Voce libera: nome e livello scritti a mano, senza descrizione dal compendio.')
+      + `<label class="field" for="row-name">Nome</label><input type="text" id="row-name" value="${esc(row.name)}">
+      <div class="row"><button class="act" data-action="row-name-save" data-arg="${index}">Salva nome</button>
+      <button class="ghost" data-action="spell-search-open">Cerca nel compendio</button></div>`
+      + stepper('Livello', row.level, 'step-row-level', index)
+      + undoButton();
+  }
+  html += `<label class="field" for="row-notes">Note sulla scheda</label>
+    <input type="text" id="row-notes" value="${esc(row.notes)}">
+    <div class="row"><button class="act" data-action="row-notes-save" data-arg="${index}">Salva note</button>
+    <button class="ghost" data-action="row-duplicate" data-arg="${index}">Duplica in riga libera</button></div>
+    <div class="row"><button class="ghost" data-action="row-sort">Ordina le 30 righe per livello</button></div>
+    <button class="link" data-action="row-clear" data-arg="${index}">Svuota questa riga</button>`;
+  return html;
+}
+
+/* Azioni finestrelle */
+const STEP_LIMITS = {
+  level:[1,20], xp:[0,999999], armorClass:[1,40], hpCurrent:[0,999], hpMax:[1,999],
+  hpTemp:[0,999], hitDiceSpent:[0,20], hitDiceMax:[0,20], deathSuccess:[0,3],
+  deathFail:[0,3], profBonus:[0,10], initiativeOverride:[-10,20], exhaustion:[0,6]
+};
+document.addEventListener('click', e => {
+  const btn = e.target.closest('[data-action]');
+  if(!btn) return;
+  const action = btn.dataset.action, arg = btn.dataset.arg, delta = parseInt(btn.dataset.delta||'0');
+  const c = C();
+  switch(action){
+    case 'open': openSheet(arg); break;
+    case 'undo':
+      if(undoState && undoState.active===state.active){
+        state.characters[state.active] = sanitizeCharacter(JSON.parse(undoState.data));
+        charVersion++;
+        undoState = null; sheetState.concCheck = null;
+        sheetState.castMsg=''; sheetState.lastDamage=null;
+        sheetState.lastHealKind=null; sheetState.lastDamageKind=null;
+        sheetState.hpMsg = 'Modifica annullata.'; announce(sheetState.hpMsg);
+        save(); renderLabels(); renderSheet(currentSheet, true);
+      }
+      break;
+    case 'toggle-condition': {
+      const willActivate=!(c.conditions||[]).includes(arg);
+      pushUndoOnce('condizioni modificate');
+      update(ch => {
+      ch.conditions = ch.conditions || [];
+      const pos = ch.conditions.indexOf(arg);
+      if(pos>=0) ch.conditions.splice(pos,1); else ch.conditions.push(arg);
+      if((arg==='Inabile'||arg==='Privo di sensi'||arg==='Paralizzato'||arg==='Pietrificato'||arg==='Stordito')
+         && ch.conditions.includes(arg)) ch.concentration = '';
+      });
+      announce(willActivate?`Condizione attiva: ${arg}`:`Condizione rimossa: ${arg}`);
+      break;
+    }
+    case 'conc-roll':
+    case 'conc-physical': {
+      const chk = sheetState.concCheck; if(!chk) break;
+      let r;
+      if(action==='conc-physical'){
+        const v = parseInt($('conc-physical').value);
+        if(!(v>=1 && v<=20)){
+          announce('Dado fisico non valido: scrivi un numero tra 1 e 20.'); break; }
+        r = rollD20('Concentrazione su '+chk.spell, D.save(c,2)-D.exhPenalty(c), 0, v);
+      } else r = rollD20('Concentrazione su '+chk.spell, D.save(c,2)-D.exhPenalty(c), +btn.dataset.adv);
+      logRoll(r); sheetState.lastRoll = r;
+      const kept = r.total >= chk.dc;
+      sheetState.hpMsg = kept
+        ? `Concentrazione mantenuta su ${chk.spell}: ${r.total} contro CD ${chk.dc}.`
+        : `Concentrazione persa su ${chk.spell}: ${r.total} contro CD ${chk.dc}.`;
+      sheetState.concCheck = null;
+      announce(sheetState.hpMsg);
+      if(!kept) update(ch => { if(ch.concentration===chk.spell) ch.concentration=''; });
+      else renderSheet(currentSheet, true);
+      break;
+    }
+    case 'inspiration-reroll': {
+      const meta = sheetState.lastRollMeta; if(!meta || !c.inspiration) break;
+      pushUndo('ispirazione spesa');
+      const r = rollD20(meta.label, meta.bonus, meta.adv);
+      logRoll(r); sheetState.lastRoll = r;
+      if(currentSheet && currentSheet.startsWith('arma-'))
+        sheetState.lastAttack = {index:+currentSheet.split('-')[1], raw:r.raw};
+      update(ch => { ch.inspiration = false; });
+      break;
+    }
+    case 'apply-heal': {
+      const amt = sheetState.lastDamage ? sheetState.lastDamage.total : 0;
+      if(!(amt>0)){ announce('Risultato non positivo: nessuna cura da applicare.'); break; }
+      pushUndo(arg==='temp' ? 'PF temporanei applicati' : 'cura applicata');
+      sheetState.lastHealKind = null;
+      update(ch => {
+        if(arg==='temp') ch.hpTemp = Math.max(ch.hpTemp, amt);
+        else { const wasZero = ch.hpCurrent===0;
+          ch.hpCurrent = Math.min(ch.hpMax, ch.hpCurrent + amt);
+          if(wasZero && ch.hpCurrent>0){ ch.deathSuccess=0; ch.deathFail=0; } }
+      });
+      break;
+    }
+    case 'save-text': {
+      const el = $('edit-'+arg);
+      const cap = ['training','classFeatures','speciesTraits','feats','appearance','story','languages','equipment','attunement'].includes(arg)
+        ? TEXT_CAP_LONG : TEXT_CAP_SHORT;
+      const val = String(el.value||'').trim();
+      if(val !== c[arg]) pushUndo('modifica testo');
+      update(ch => { ch[arg] = val.slice(0, cap); });
+      if(val.length > cap) showToast('Testo troppo lungo: salvati i primi '+cap+' caratteri.');
+      else if(arg==='name'&&!val) showToast('Nome vuoto: in elenco comparira\' come «Senza nome». Annulla disponibile qui sopra.');
+      break;
+    }
+    case 'step': {
+      const [min,max] = STEP_LIMITS[arg] || [-999,999999];
+      const labels={level:'livello corretto a mano',armorClass:'CA modificata',
+        hpMax:'PF massimi modificati',hpCurrent:'PF correnti modificati',
+        hitDiceMax:'Dadi Vita massimi modificati',hitDiceSpent:'Dadi Vita spesi modificati',
+        profBonus:'bonus di competenza forzato',initiativeOverride:'iniziativa forzata',
+        hpTemp:'PF temporanei modificati',deathSuccess:'successi contro morte modificati',
+        deathFail:'fallimenti contro morte modificati',exhaustion:'esaurimento modificato'};
+      if(labels[arg]) pushUndoOnce(labels[arg]);
+      update(ch => {
+        if(arg==='level'){
+          // Correzione a mano: competenza/Dadi seguono il livello
+          // solo se lo seguivano gia'; override manuali intatti.
+          applyLevelChange(ch, Math.max(min,Math.min(max,ch.level+delta)), false);
+          return;
+        }
+        const cur = arg==='initiativeOverride' ? (ch.initiativeOverride ?? D.mod(ch,1)) : ch[arg];
+        let next = Math.max(min, Math.min(max, cur + delta));
+        // Sopra il massimo (dato importato/forzato): un tocco fa un
+        // passo, non crolla al massimo in un colpo solo.
+        if(arg==='hpCurrent' && cur<=ch.hpMax) next = Math.min(next, ch.hpMax);
+        if(arg==='hitDiceSpent' && cur<=ch.hitDiceMax) next = Math.min(next, ch.hitDiceMax);
+        ch[arg] = next;
+        if(arg==='hpMax') ch.hpCurrent = Math.min(ch.hpCurrent, ch.hpMax);
+        if(arg==='hitDiceMax') ch.hitDiceSpent = Math.min(ch.hitDiceSpent, ch.hitDiceMax);
+      });
+      break;
+    }
+    case 'level-preview':
+      sheetState.levelPreviewTarget=+arg; sheetState.levelApplyHp=true;
+      renderSheet(currentSheet,true); break;
+    case 'level-preview-cancel':
+      sheetState.levelPreviewTarget=null; renderSheet(currentSheet,true);
+      announce('Anteprima di salita annullata, nessuna modifica'); break;
+    case 'level-apply-hp':
+      sheetState.levelApplyHp=sheetState.levelApplyHp===false;
+      renderSheet(currentSheet,true); break;
+    case 'level-confirm': {
+      const target=sheetState.levelPreviewTarget;
+      if(!target||target<=c.level) break;
+      pushUndo('salita al livello '+target);
+      let pv=null;
+      update(ch => { pv=applyLevelChange(ch,target,sheetState.levelApplyHp!==false); });
+      sheetState.levelPreviewTarget=null;
+      sheetState.xpMsg=`Salito al livello ${pv.to}.`
+        +(pv.hpGain&&sheetState.levelApplyHp!==false?` PF massimi e correnti +${pv.hpGain}.`:' PF non toccati.')
+        +' Ricorda privilegi, slot e incantesimi secondo la classe. Annulla disponibile qui sopra.';
+      announce(sheetState.xpMsg);
+      renderSheet(currentSheet,true);
+      break;
+    }
+    case 'prof-auto':
+      pushUndo('bonus di competenza ripristinato');
+      update(ch => { ch.profBonus=profForLevel(ch.level); }); break;
+    case 'hit-die-type':
+      if([6,8,10,12].includes(+arg)&&c.hitDie!==+arg){
+        pushUndoOnce('tipo di Dado Vita cambiato');
+        update(ch => { ch.hitDie=+arg; });
+      }
+      break;
+    case 'coin-save': {
+      const rawCoin=$('coin-input').value;
+      const v=Number(rawCoin);
+      if(String(rawCoin).trim()===''||!Number.isFinite(v)||v<0){
+        sheetState.coinMsg='Quantita\' non valida: scrivi un numero da 0 in su, monete intatte.';
+        announce(sheetState.coinMsg); renderSheet(currentSheet,true); break;
+      }
+      pushUndoOnce('monete modificate');
+      sheetState.coinMsg=null;
+      update(ch => { ch.coins[+arg]=Math.min(999999999,Math.round(v)); });
+      break;
+    }
+    case 'step-score': pushUndoOnce('punteggio caratteristica modificato'); update(ch => { ch.scores[+arg] = Math.max(1, Math.min(30, ch.scores[+arg]+delta)); }); break;
+    case 'step-slot-total': pushUndoOnce('slot modificati'); update(ch => { const cap=[4,3,3,3,3,2,2,1,1][+arg-1]; ch.slotsTotal[+arg-1] = Math.max(0, Math.min(cap, ch.slotsTotal[+arg-1]+delta)); ch.slotsSpent[+arg-1]=Math.min(ch.slotsSpent[+arg-1], ch.slotsTotal[+arg-1]); }); break;
+    case 'step-slot-spent': pushUndoOnce('slot modificati'); update(ch => { ch.slotsSpent[+arg-1] = Math.max(0, Math.min(ch.slotsTotal[+arg-1], ch.slotsSpent[+arg-1]+delta)); }); break;
+    case 'step-coin': pushUndoOnce('monete modificate'); update(ch => { ch.coins[+arg] = Math.max(0, Math.min(999999999, ch.coins[+arg]+delta)); }); break;
+    case 'step-row-level': pushUndoOnce('livello riga modificato'); update(ch => { ch.spellRows[+arg].level = Math.max(0, Math.min(9, ch.spellRows[+arg].level+delta)); }); break;
+    case 'toggle-shield': pushUndoOnce('scudo cambiato'); update(ch => { ch.shield = !ch.shield; ch.armorClass = Math.max(1, Math.min(40, ch.armorClass + (ch.shield?2:-2))); }); break;
+    case 'toggle-inspiration': pushUndo(c.inspiration?'ispirazione spesa':'ispirazione guadagnata'); update(ch => { ch.inspiration = !ch.inspiration; }); break;
+    case 'toggle-save-prof': pushUndoOnce('competenza tiro salvezza cambiata'); update(ch => {
+      const i=+arg, pos=ch.saveProf.indexOf(i);
+      if(pos>=0) ch.saveProf.splice(pos,1); else ch.saveProf.push(i);
+    }); break;
+    case 'toggle-skill-prof': {
+      const hadExp=c.skillExpertise.includes(arg);
+      pushUndoOnce('competenza abilita\' cambiata');
+      update(ch => {
+        const pos=ch.skillProf.indexOf(arg);
+        if(pos>=0) ch.skillProf.splice(pos,1); else ch.skillProf.push(arg);
+        const epos=ch.skillExpertise.indexOf(arg); if(epos>=0) ch.skillExpertise.splice(epos,1);
+      });
+      if(hadExp&&!C().skillProf.includes(arg))
+        sheetState.announceOnce='Competenza rimossa da '+arg+': rimossa anche la maestria, che la richiede. Annulla disponibile.';
+      break;
+    }
+    case 'toggle-skill-exp': pushUndoOnce('maestria abilita\' cambiata'); update(ch => {
+      const pos=ch.skillExpertise.indexOf(arg);
+      if(pos>=0) ch.skillExpertise.splice(pos,1);
+      else { ch.skillExpertise.push(arg); if(!ch.skillProf.includes(arg)) ch.skillProf.push(arg); }
+    }); break;
+    case 'xp-save':
+    case 'xp-add': {
+      const raw=$((action==='xp-save'?'xp-input':'xp-add-input')).value;
+      const v=Number(raw);
+      if(String(raw).trim()===''||!Number.isFinite(v)||v<0){
+        sheetState.xpMsg='PE non validi: scrivi un numero da 0 in su. PE attuali intatti ('+c.xp.toLocaleString('it-IT')+').';
+        announce(sheetState.xpMsg); renderSheet(currentSheet,true); break;
+      }
+      pushUndoOnce('PE modificati');
+      const total=action==='xp-save'?Math.round(v):c.xp+Math.round(v);
+      update(ch => { ch.xp=Math.max(0,Math.min(999999,total)); });
+      const ready=levelForXp(C().xp);
+      sheetState.xpMsg='PE aggiornati: '+C().xp.toLocaleString('it-IT')+'.'
+        +(ready>C().level?' Soglia del livello '+ready+' raggiunta: usa l\'anteprima di salita qui sotto.':'');
+      announce(sheetState.xpMsg);
+      renderSheet(currentSheet,true);
+      break;
+    }
+    case 'spell-level': sheetState.levelFilter=+arg; sheetState.spellShown=40; renderSheet(currentSheet,true); break;
+    case 'spell-filter-toggle':
+      sheetState[arg]=!sheetState[arg]; sheetState.spellShown=40;
+      renderSheet(currentSheet,true); break;
+    case 'spell-filters-reset':
+      sheetState.query=''; sheetState.levelFilter=-1; sheetState.schoolFilter='';
+      sheetState.classFilter=''; sheetState.timeFilter='';
+      sheetState.onlyConc=sheetState.onlyRitual=sheetState.onlyPrepared=sheetState.onlyCastable=false;
+      sheetState.spellShown=40; renderSheet(currentSheet,true);
+      announce('Ricerca e filtri azzerati'); break;
+    case 'spell-more':
+      sheetState.spellShown=(sheetState.spellShown||40)+40;
+      renderSheet(currentSheet,true); break;
+    case 'initiative-auto':
+      if(c.initiativeOverride!=null) pushUndo('iniziativa automatica');
+      update(ch => { ch.initiativeOverride = null; }); break;
+    case 'spell-ability': pushUndoOnce('caratteristica da incantatore cambiata'); update(ch => { ch.spellAbility = +arg; }); break;
+    case 'roll': {
+      const r = rollD20(btn.dataset.label, +btn.dataset.bonus, +btn.dataset.adv);
+      logRoll(r); sheetState.lastRoll = r;
+      sheetState.lastRollMeta = {label:btn.dataset.label, bonus:+btn.dataset.bonus, adv:+btn.dataset.adv};
+      if(currentSheet && currentSheet.startsWith('arma-'))
+        sheetState.lastAttack = {index:+currentSheet.split('-')[1], raw:r.raw};
+      renderSheet(currentSheet, true);
+      break;
+    }
+    case 'roll-physical': {
+      const v = parseInt($('physical').value);
+      if(!(v >= 1 && v <= 20))
+        announce('Dado fisico non valido: scrivi un numero tra 1 e 20.');
+      else {
+        const r = rollD20(btn.dataset.label, +btn.dataset.bonus, 0, v);
+        logRoll(r); sheetState.lastRoll = r;
+        sheetState.lastRollMeta = {label:btn.dataset.label, bonus:+btn.dataset.bonus, adv:0};
+        if(currentSheet && currentSheet.startsWith('arma-'))
+          sheetState.lastAttack = {index:+currentSheet.split('-')[1], raw:r.raw};
+        renderSheet(currentSheet, true);
+      }
+      break;
+    }
+    case 'hp-amount': sheetState.hpAmount=+arg; { const el=$('hp-amount'); if(el){el.value=arg; el.focus({preventScroll:true}); el.select();} } break;
+    case 'hp': {
+      const amt = Math.max(0, Math.min(99999, parseInt($('hp-amount').value) || 0));
+      sheetState.hpAmount = amt;
+      if(amt===0){ sheetState.hpMsg='Quantità 0: scrivi quanti PF, poi tocca Danni, Cura o PF temporanei.'; announce(sheetState.hpMsg); renderSheet(currentSheet,true); break; }
+      pushUndo(arg==='damage' ? amt+' danni' : arg==='heal' ? 'cura di '+amt : amt+' PF temporanei');
+      const concSpell = c.concentration, wasZero = c.hpCurrent===0;
+      let msg = '';
+      update(ch => {
+        if(arg==='damage'){
+          let rest = amt;
+          const fromTemp = Math.min(ch.hpTemp, rest);
+          ch.hpTemp -= fromTemp; rest -= fromTemp;
+          const before = ch.hpCurrent;
+          ch.hpCurrent = Math.max(0, ch.hpCurrent - rest);
+          const excess = rest - before;
+          if(wasZero){ ch.deathFail = Math.min(3, ch.deathFail+1);
+            msg = 'Danni a 0 PF: conta come un fallimento ai tiri contro morte (due se era un critico: correggi con lo stepper).'; }
+          else if(ch.hpCurrent===0 && excess >= ch.hpMax){ ch.deathFail = 3;
+            msg = 'Danno massiccio: i danni in eccesso eguagliano i PF massimi, morte istantanea salvo interventi del master.'; }
+          else if(ch.hpCurrent===0) msg = 'Sei a 0 PF: privo di sensi, tiri contro morte all\'inizio del turno.';
+          if(ch.hpCurrent===0 && ch.concentration){ ch.concentration='';
+            msg += ' Concentrazione terminata.'; }
+        } else if(arg==='heal'){
+          const healed = Math.min(ch.hpMax, ch.hpCurrent + amt) - ch.hpCurrent;
+          ch.hpCurrent += healed;
+          if(wasZero && ch.hpCurrent>0){ ch.deathSuccess=0; ch.deathFail=0; }
+          msg = healed===0 ? 'Già al massimo dei PF: nessuna cura applicata.'
+            : `Recuperati ${healed} PF${healed<amt?' (tetto: PF massimi)':''}.`;
+        } else {
+          const eff = Math.min(amt, 999);
+          if(eff <= ch.hpTemp) msg = `Hai già ${ch.hpTemp} PF temporanei: non si sommano, resta il valore più alto.`;
+          else { ch.hpTemp = eff; msg = `PF temporanei: ${eff}.`
+            + (amt>999?' (tetto della scheda: 999)':''); }
+        }
+      });
+      sheetState.hpMsg = msg;
+      if(msg) announce(msg);
+      sheetState.concCheck = (arg==='damage' && concSpell && C().hpCurrent>0 && C().concentration===concSpell)
+        ? {dc:Math.max(10, Math.floor(amt/2)), spell:concSpell} : null;
+      renderSheet(currentSheet, true);
+      break;
+    }
+    case 'long-rest':
+      pushUndo('riposo lungo');
+      sheetState.concCheck = null;
+      sheetState.hpMsg = 'Riposo lungo: PF al massimo, slot recuperati, metà Dadi Vita recuperati, esaurimento −1. Privilegi con ricarica a riposo lungo: segnali a mano.';
+      announce(sheetState.hpMsg);
+      update(ch => {
+        ch.hpCurrent = ch.hpMax; ch.hpTemp = 0; ch.deathSuccess = 0; ch.deathFail = 0;
+        ch.slotsSpent = Array(9).fill(0); ch.concentration = '';
+        ch.exhaustion = Math.max(0, (ch.exhaustion||0)-1);
+        ch.hitDiceSpent = Math.max(0, ch.hitDiceSpent - Math.max(1, Math.floor(ch.hitDiceMax/2)));
+      });
+      renderSheet(currentSheet, true);
+      break;
+    case 'hit-die': {
+      if(c.hitDiceSpent < c.hitDiceMax){
+        pushUndo('Dado Vita speso');
+        const r = rollExpression(`1d${c.hitDie}${signed(D.mod(c,2))}`, 'Dado Vita');
+        logRoll(r); sheetState.lastRoll = r;
+        update(ch => { ch.hitDiceSpent++; ch.hpCurrent = Math.min(ch.hpMax, ch.hpCurrent + Math.max(0,r.total)); if(ch.hpCurrent>0){ch.deathSuccess=0;ch.deathFail=0;} });
+      }
+      break;
+    }
+    case 'death-roll': {
+      const guard = c.hpCurrent>0
+        ? 'I tiri contro morte si fanno solo a 0 PF: ora sei a '+c.hpCurrent+' PF. Gli stepper restano per le correzioni a mano.'
+        : c.deathSuccess>=3
+        ? 'Stabilizzato (3 successi): niente altri tiri finché non recuperi PF o subisci danni.'
+        : c.deathFail>=3
+        ? 'Tre fallimenti: il personaggio è morto, salvo interventi del master o magie di resurrezione. Niente altri tiri.'
+        : '';
+      if(guard){ sheetState.deathMsg=guard; announce(guard);
+        renderSheet(currentSheet,true); break; }
+      sheetState.deathMsg=null;
+      pushUndo('tiro contro morte');
+      const r = rollD20('Tiro contro morte', -D.exhPenalty(c));
+      logRoll(r); sheetState.lastRoll = r;
+      update(ch => {
+        if(r.raw === 20){ ch.hpCurrent = 1; ch.deathSuccess = 0; ch.deathFail = 0; }
+        else if(r.raw === 1){ ch.deathFail = Math.min(3, ch.deathFail + 2); }
+        else if(r.total >= 10){ ch.deathSuccess = Math.min(3, ch.deathSuccess + 1); }
+        else { ch.deathFail = Math.min(3, ch.deathFail + 1); }
+      });
+      break;
+    }
+    case 'death-reset':
+      if(c.deathSuccess||c.deathFail) pushUndo('tiri contro morte azzerati');
+      sheetState.deathMsg=null;
+      update(ch => { ch.deathSuccess = 0; ch.deathFail = 0; }); break;
+    case 'use-slot': pushUndo('slot di livello '+arg+' usato'); update(ch => {
+      const lv=+arg;
+      if(ch.slotsSpent[lv-1] < ch.slotsTotal[lv-1]) ch.slotsSpent[lv-1]++;
+    }); break;
+    case 'recover-slots': pushUndo('slot recuperati'); update(ch => { ch.slotsSpent = Array(9).fill(0); }); break;
+    case 'weapon-damage': {
+      const w = c.weapons[+arg];
+      const r = rollExpression(w.damage, 'Danni '+w.name, btn.dataset.crit==='1');
+      if(r){ logRoll(r); sheetState.lastDamage = r; renderSheet(currentSheet, true); }
+      break;
+    }
+    case 'weapon-save': pushUndo('arma modificata'); update(ch => {
+      const cut=v=>String(v||'').slice(0,TEXT_CAP_SHORT);
+      ch.weapons[+arg] = { name:cut($('w-name').value), bonus:cut($('w-bonus').value),
+                           damage:cut($('w-damage').value), notes:cut($('w-notes').value) };
+    }); break;
+    case 'spell-search-open': sheetState.searching = true; sheetState.query=''; sheetState.spellShown=40; renderSheet(currentSheet); break;
+    case 'spell-back': sheetState.searching = false; renderSheet(currentSheet); break;
+    case 'spell-add': {
+      const spell = SPELLS_BY_ID[btn.dataset.spell];
+      if(!spell) break; // compendio non ancora caricato / id stantio
+      sheetState.searching = false;
+      const replacing=!!c.spellRows[+arg].name;
+      const dupRow=c.spellRows.findIndex((r,i)=>i!==+arg && r.spellId===spell.id);
+      pushUndo((replacing?'sostituzione con ':'aggiunta di ')+spell.name);
+      sheetState.castMsg=dupRow>=0
+        ? spell.name+' era già sulla scheda (riga '+(dupRow+1)+'): ora è presente due volte. Annulla disponibile qui sotto.'
+        : '';
+      sheetState.lastDamage=null; sheetState.lastHealKind=null; sheetState.lastDamageSpell='';
+      update(ch => { ch.spellRows[+arg] = {level:spell.level, name:spell.name,
+        spellId:spell.id, notes:ch.spellRows[+arg].notes||''}; });
+      break;
+    }
+    case 'row-duplicate': {
+      const src=c.spellRows[+arg];
+      const free=c.spellRows.findIndex(r=>!r.name);
+      if(!src.name) break;
+      if(free<0){ sheetState.castMsg='Nessuna riga libera: tutte le 30 righe sono occupate.';
+        announce(sheetState.castMsg); renderSheet(currentSheet,true); break; }
+      pushUndo('duplica di '+src.name);
+      sheetState.castMsg=src.name+' duplicato nella riga '+(free+1)+'.';
+      update(ch => { ch.spellRows[free]={...ch.spellRows[+arg]}; });
+      announce(sheetState.castMsg);
+      break;
+    }
+    case 'row-sort': {
+      pushUndo('righe incantesimi ordinate');
+      sheetState.castMsg='Righe ordinate per livello (trucchetti prima, righe libere in fondo). Annulla disponibile.';
+      update(ch => {
+        ch.spellRows=ch.spellRows.map((r,i)=>({r,i}))
+          .sort((a,b)=>((a.r.name?0:1)-(b.r.name?0:1))||a.r.level-b.r.level||a.i-b.i)
+          .map(x=>x.r);
+      });
+      announce(sheetState.castMsg);
+      break;
+    }
+    case 'spell-cast':
+    case 'spell-cast-ritual': {
+      const row = c.spellRows[+arg], spell = SPELLS_BY_ID[row.spellId];
+      if(!spell) break;
+      if(action==='spell-cast' && spell.level>0){
+        const sel=$('cast-slot');
+        const lv=sel?parseInt(sel.value):NaN;
+        if(!lv || c.slotsSpent[lv-1]>=c.slotsTotal[lv-1]){
+          sheetState.castMsg='Nessuno slot disponibile per lanciare '+spell.name+': riposa o usa un rituale, se previsto.';
+          announce(sheetState.castMsg);
+          renderSheet(currentSheet,true); break;
+        }
+        sheetState.castMsg=`Lanciato ${spell.name} con uno slot di livello ${lv}. Un solo slot per turno per lanciare incantesimi con slot.`
+          + (spell.concentration && c.concentration && c.concentration!==spell.name
+             ? ` La concentrazione su ${c.concentration} termina.` : '')
+          + (spell.concentration && c.concentration===spell.name
+             ? ' Concentrazione rinnovata su questo incantesimo.' : '')
+          + (spell.concentration && !c.concentration
+             ? ' Ora concentri su '+spell.name+'.' : '');
+        pushUndo('lancio di '+spell.name);
+        update(ch => { ch.slotsSpent[lv-1]++;
+          if(spell.concentration) ch.concentration = spell.name; });
+      } else {
+        sheetState.castMsg = action==='spell-cast-ritual'
+          ? `Lanciato ${spell.name} come rituale: nessuno slot consumato, tempo di lancio +10 minuti.`
+          : `Lanciato ${spell.name}.`;
+        if(spell.concentration && c.concentration && c.concentration!==spell.name)
+          sheetState.castMsg += ` La concentrazione su ${c.concentration} termina.`;
+        else if(spell.concentration && c.concentration===spell.name)
+          sheetState.castMsg += ' Concentrazione rinnovata su questo incantesimo.';
+        else if(spell.concentration)
+          sheetState.castMsg += ' Ora concentri su '+spell.name+'.';
+        pushUndo('lancio di '+spell.name);
+        update(ch => { if(spell.concentration) ch.concentration = spell.name; });
+      }
+      break;
+    }
+    case 'concentration-stop':
+      if(c.concentration) pushUndo('concentrazione interrotta');
+      update(ch => { ch.concentration = ''; }); break;
+    case 'spell-dice': {
+      const r = rollExpression(arg, `${btn.dataset.name} ${arg}`, btn.dataset.crit==='1');
+      if(r){ logRoll(r); sheetState.lastDamage = r;
+        sheetState.lastHealKind = btn.dataset.heal || null;
+        sheetState.lastDamageKind = btn.dataset.heal ? 'heal' : 'damage';
+        const rowNow=c.spellRows[+String(currentSheet||'').split('-')[1]];
+        sheetState.lastDamageSpell = rowNow ? rowNow.spellId : '';
+        renderSheet(currentSheet, true); }
+      break;
+    }
+    case 'apply-damage': {
+      const amt = sheetState.lastDamage ? sheetState.lastDamage.total : 0;
+      if(!(amt>0)){ announce('Risultato non positivo: nessun danno da applicare.'); break; }
+      pushUndo('danni applicati a me');
+      const concSpell=c.concentration;
+      let msg='';
+      update(ch => {
+        const absorbed=Math.min(ch.hpTemp,amt); ch.hpTemp-=absorbed;
+        const rest=amt-absorbed;
+        ch.hpCurrent=Math.max(0,ch.hpCurrent-rest);
+        if(ch.hpCurrent===0 && ch.concentration) ch.concentration='';
+        msg='Danni applicati: '+amt+(absorbed?' ('+absorbed+' assorbiti dai PF temporanei)':'')
+          +'. PF ora '+ch.hpCurrent+'/'+ch.hpMax+'.';
+      });
+      sheetState.castMsg=msg; sheetState.lastDamageKind=null;
+      sheetState.concCheck=(concSpell && C().hpCurrent>0 && C().concentration===concSpell)
+        ? {dc:Math.max(10,Math.floor(amt/2)), spell:concSpell} : null;
+      if(sheetState.concCheck)
+        sheetState.castMsg+=' Concentrazione a rischio: TS Costituzione CD '
+          +sheetState.concCheck.dc+' (controllo nella voce PF).';
+      announce(sheetState.castMsg);
+      renderSheet(currentSheet,true);
+      break;
+    }
+    case 'row-name-save': pushUndoOnce('nome riga modificato'); update(ch => { ch.spellRows[+arg].name = String($('row-name').value||'').slice(0,TEXT_CAP_SHORT); }); break;
+    case 'row-notes-save': pushUndoOnce('note riga modificate'); update(ch => { ch.spellRows[+arg].notes = String($('row-notes').value||'').slice(0,TEXT_CAP_SHORT); }); break;
+    case 'row-clear':
+      pushUndo('riga svuotata'+(c.spellRows[+arg].name?' ('+c.spellRows[+arg].name+')':''));
+      sheetState.searching = true;
+      sheetState.lastDamage=null; sheetState.lastHealKind=null;
+      update(ch => { ch.spellRows[+arg] = {level:0,name:'',spellId:'',notes:''}; });
+      announce('Riga svuotata. Annulla disponibile nella finestrella.');
+      break;
+  }
+  if(sheetState.announceOnce){ announce(sheetState.announceOnce); sheetState.announceOnce=null; }
+  else if(/^(step|toggle-|use-slot|recover-|spell-add|spell-cast|apply-heal|apply-damage|row-duplicate|row-sort|concentration-stop|death-reset|initiative-auto|spell-ability)/.test(action)){
+    if(sheetState.castMsg&&(action==='spell-cast'||action==='spell-cast-ritual')) announce(sheetState.castMsg);
+    else if(action==='spell-add') announce(sheetState.castMsg||'Incantesimo aggiunto alla scheda');
+    else if(action==='concentration-stop') announce('Concentrazione interrotta');
+    else {
+      const fresh=document.querySelector&&currentSheet
+        ? [...document.querySelectorAll('#sheet-content [data-action]')].find(x=>
+            x.dataset.action===action&&(x.dataset.arg||'')===(arg||'')&&(x.dataset.delta||'')===(btn.dataset.delta||''))
+        : null;
+      const label=(btn.getAttribute&&btn.getAttribute('aria-label'))||(btn.textContent||'').trim();
+      announce(fresh&&fresh.getAttribute('aria-pressed')!=null
+        ? `${label}: ${fresh.getAttribute('aria-pressed')==='true'?'attivo':'non attivo'}`
+        : label);
+    }
+  }
+});
+
+/* Menu personaggi + registro */
+function showDialog(html){
+  const wasOpen=!$('dialog-backdrop').hidden;
+  if(!wasOpen){
+    const ae=document.activeElement;
+    if(ae&&ae!==document.body&&!($('dialog').contains&&$('dialog').contains(ae)))
+      dialogLastFocus=ae;
+    pushOverlayHistory();
+    setBackgroundInert(true);
+    if(currentSheet) $('bottom-sheet').inert=true;
+  }
+  $('dialog').innerHTML = html;
+  enhancePenButtons($('dialog'));
+  const heading=$('dialog').querySelector?$('dialog').querySelector('h2'):null;
+  if(heading) heading.id='dialog-title';
+  $('dialog-backdrop').hidden = false;
+  markBackdropOpened('dialog-backdrop');
+  const first=$('dialog').querySelector
+    ? $('dialog').querySelector('input,button:not([disabled])') : null;
+  (first||$('dialog')).focus({preventScroll:true});
+}
+function closeDialog(fromPopstate=false, opts={}){
+  if($('dialog-backdrop').hidden) return;
+  $('dialog-backdrop').hidden = true;
+  // Niente contenuto residuo in un overlay chiuso: un #dialog
+  // vuoto ma visibile era la barra bianca che bloccava il tablet.
+  $('dialog').innerHTML = '';
+  $('bottom-sheet').inert=false;
+  if(!opts.keepHistory) releaseOverlayHistory(fromPopstate);
+  if(!opts.keepInert&&!currentSheet) setBackgroundInert(false);
+  if(!opts.keepFocus&&dialogLastFocus&&document.contains
+     &&document.contains(dialogLastFocus)&&dialogLastFocus.focus)
+    dialogLastFocus.focus({preventScroll:true});
+}
+bindBackdropClose('dialog-backdrop', () => closeDialog(), 'dialogo');
+
+bindClick('btn-log', () => {
+  showDialog('<h2>Registro dei tiri</h2>' +
+    (state.rollLog.length
+      ? state.rollLog.map(r =>
+          `<div class="log-row"><div class="grow"><strong>${esc(r.label)}</strong>
+             <div class="small">${esc(r.detail)}</div></div>
+             <span class="total">${r.total}</span></div>`).join('')
+      : '<p role="status">Nessun tiro ancora. Tocca una voce della scheda per tirare.</p>') +
+    (state.rollLog.length ? '<div class="row"><button class="ghost" id="log-clear">Svuota registro</button></div>' : '') +
+    '<div class="row"><button class="act" onclick="closeDialog(false)">Chiudi</button></div>');
+  const lc=$('log-clear'); if(lc) lc.onclick=()=>{ state.rollLog=[]; save(true); announce('Registro dei tiri svuotato'); closeDialog(); };
+}, 'registro tiri');
+
+let pendingImport=null;
+let lastDeleted=null; // ripristino eliminazione: solo questa sessione, dichiarato in menu
+function resetTransient(){
+  // Annulla e stato pannello appartengono al personaggio precedente:
+  // mai applicarli a un altro dopo cambio/duplica/elimina/import.
+  undoState=null; sheetState={}; charVersion++;
+}
+bindClick('btn-menu', () => {
+  pendingImport=null;
+  const nameCount={};
+  state.characters.forEach(ch=>{const k=String(ch.name||'').trim().toLowerCase();
+    nameCount[k]=(nameCount[k]||0)+1;});
+  showDialog('<h2>Personaggi</h2>' +
+    state.characters.map((ch,i) =>
+      `<div class="char-row"><div class="grow"><strong>${esc(ch.name||'Senza nome')}</strong>${nameCount[String(ch.name||'').trim().toLowerCase()]>1?' <span class="meta">('+(i+1)+' di '+state.characters.length+')</span>':''}
+         <div class="meta">${esc([ch.species,ch.clazz].filter(Boolean).join(' ')||'Classe da definire')} ${ch.level}° · PF ${ch.hpCurrent}/${ch.hpMax}${(ch.conditions||[]).length?' · '+esc(ch.conditions.join(', ')):''}</div></div>
+         ${i===state.active?'<span style="color:#9b2226" aria-hidden="true">●</span><span class="visually-hidden">(attivo)</span>':''}
+         <button class="link" data-menu="open" data-arg="${i}" ${i===state.active?'aria-current="true"':''} aria-label="Apri ${esc(ch.name||'Senza nome')}">Apri</button></div>`).join('') +
+    `<div class="row">
+       <button class="ghost" data-menu="create">Crea guidato</button>
+       <button class="ghost" data-menu="duplicate">Duplica</button>
+       <button class="ghost" data-menu="new">Nuovo vuoto</button>
+       <button class="ghost" data-menu="demo">Nuova demo</button>
+     </div>` +
+    (lastDeleted
+      ? `<div class="row"><button class="ghost" data-menu="restore-deleted">Annulla eliminazione di ${esc(lastDeleted.char.name||'Senza nome')}</button></div>` : '') +
+    (state.characters.length > 1
+      ? `<button class="link" data-menu="delete">Elimina personaggio attivo (${esc(C().name||'Senza nome')})</button>` : '') +
+    `<div class="row">
+       <button class="ghost" data-menu="export">Esporta backup</button>
+       <button class="ghost" data-menu="export-one">Esporta solo attivo</button>
+       <label class="ghost" style="display:inline-block;padding:9px 14px;border:1.5px solid #8a7a63;border-radius:10px;cursor:pointer">
+         Importa backup<input type="file" id="import-file" accept=".json,application/json" hidden>
+       </label>
+     </div>
+     <div id="menu-msg" role="alert"></div>
+     <p class="small">Scheda D&amp;D interattiva · web app separata da Compagno 5.5.
+     I personaggi si salvano automaticamente in questo browser.
+     L'importazione sostituisce quelli attuali: esporta prima un backup se vuoi conservarli.</p>
+     <div class="row"><button class="act" onclick="closeDialog(false)">Chiudi</button></div>`);
+  const fileInput = $('import-file');
+  if(fileInput) fileInput.onchange = () => {
+    const file = fileInput.files[0];
+    fileInput.value=''; // stesso file riselezionabile dopo un annulla
+    if(!file) return;
+    const msg=$('menu-msg');
+    const fail = text => { if(msg) msg.innerHTML='<p>'+esc(text)+'</p>'; announce(text); };
+    if(file.size > 10*1024*1024){
+      fail('File troppo grande (oltre 10 MB): non è un backup di questa scheda. Personaggi attuali intatti.');
+      return;
+    }
+    file.text().then(text => {
+      let parsed;
+      try { parsed = JSON.parse(text); }
+      catch(e){ fail('File di backup non valido: non è JSON leggibile. Personaggi attuali intatti.'); return; }
+      const repairs=[];
+      const clean = sanitizeState(parsed, repairs);
+      if(!clean){
+        fail('File di backup non valido: nessun personaggio riconosciuto. Personaggi attuali intatti.');
+        return;
+      }
+      pendingImport=clean;
+      const summary = repairsSummary(repairs);
+      if(msg) msg.innerHTML=`<p>Importare ${clean.characters.length} personaggi? Sostituiranno quelli attuali in questo browser.</p>`
+        + (summary ? `<p>Il file verrà corretto così: ${esc(summary)}.</p>` : '')
+        + `<div class="row"><button class="act" data-menu="import-confirm">Sostituisci e importa</button>
+            <button class="ghost" data-menu="import-cancel">Annulla</button></div>`;
+      announce('Backup letto: '+clean.characters.length+' personaggi pronti da importare'
+        + (summary ? ', con correzioni: '+summary : ''));
+      const confirmBtn=document.querySelector('[data-menu="import-confirm"]');
+      if(confirmBtn) confirmBtn.focus({preventScroll:true});
+    }).catch(()=>fail('Impossibile leggere il file scelto. Personaggi attuali intatti.'));
+  };
+}, 'personaggi');
+function showCreateDialog(){
+  const field=(id,label,value='')=>
+    `<label class="field" for="create-${id}">${label}</label>
+     <input type="text" id="create-${id}" value="${esc(value)}">`;
+  showDialog('<h2>Nuovo personaggio</h2>'
+    + '<p class="small">Compila quello che sai: tutto resta modificabile toccando le voci della scheda. '
+    + 'PF massimi, Dadi Vita, bonus di competenza e CA senza armatura vengono calcolati e dichiarati; '
+    + 'competenze, privilegi, slot ed equipaggiamento li imposti nelle loro voci secondo classe, specie e background.</p>'
+    + field('name','Nome') + field('clazz','Classe') + field('species','Specie')
+    + field('background','Background') + field('subclass','Sottoclasse (dal 3° livello)')
+    + `<div class="row">
+         <div style="flex:1"><label class="field" for="create-level">Livello (1-20)</label>
+           <input type="number" inputmode="numeric" id="create-level" value="1" min="1" max="20"></div>
+         <div style="flex:1"><label class="field" for="create-hitdie">Dado Vita</label>
+           <select id="create-hitdie" class="cast-slot" style="width:100%">
+             <option value="6">d6</option><option value="8" selected>d8</option>
+             <option value="10">d10</option><option value="12">d12</option></select></div>
+       </div>
+       <h3 style="text-align:center">Punteggi di caratteristica</h3>
+       <div class="create-grid">${ABILITIES.map((a,i)=>
+         `<div><label class="field" for="create-score-${i}">${a.slice(0,3)}</label>
+          <input type="number" inputmode="numeric" id="create-score-${i}" value="10" min="1" max="30"
+            aria-label="Punteggio ${a}"></div>`).join('')}</div>
+       <div id="create-msg" role="alert"></div>
+       <p class="small">Nomi uguali ad altri personaggi sono ammessi: in elenco si distinguono da classe e livello. '
+    + 'I PE partono dalla soglia del livello scelto.</p>
+       <div class="row"><button class="act" data-menu="create-confirm">Crea personaggio</button>
+       <button class="ghost" data-menu="create-back">Torna all'elenco</button></div>`);
+}
+document.addEventListener('click', e => {
+  const btn = e.target.closest('[data-menu]');
+  if(!btn) return;
+  const action = btn.dataset.menu;
+  if(action === 'import-confirm'&&pendingImport){
+    state = pendingImport; pendingImport=null; lastDeleted=null; resetTransient();
+    const saved = flushSave(true);
+    renderLabels();
+    announce(saved ? 'Backup importato' : 'Backup importato ma non salvato: spazio del browser pieno. Esporta un backup.');
+    closeDialog();
+  }
+  else if(action === 'import-cancel'){ pendingImport=null;
+    const msg=$('menu-msg'); if(msg) msg.innerHTML='';
+    announce('Importazione annullata'); }
+  else if(action === 'open'){
+    const idx = Math.max(0, Math.min(state.characters.length-1, +btn.dataset.arg || 0));
+    if(idx !== state.active){ state.active = idx; resetTransient(); }
+    save(true); renderLabels();
+    announce(`Personaggio attivo: ${C().name||'Senza nome'}`); closeDialog(); }
+  else if(action === 'create'){ showCreateDialog(); }
+  else if(action === 'create-back'){ const bm=$('btn-menu'); if(bm&&bm.onclick) bm.onclick(); }
+  else if(action === 'create-confirm'){
+    if(state.characters.length >= MAX_CHARACTERS){
+      announce('Massimo '+MAX_CHARACTERS+' personaggi: elimina o esporta un backup prima di aggiungerne altri.'); return; }
+    const val=id=>{const el=$('create-'+id);return el?el.value:'';};
+    const ch=createCharacter({name:val('name'),clazz:val('clazz'),
+      species:val('species'),background:val('background'),subclass:val('subclass'),
+      level:val('level'),hitDie:val('hitdie'),
+      scores:ABILITIES.map((a,i)=>val('score-'+i))});
+    state.characters.push(ch); state.active=state.characters.length-1;
+    resetTransient();
+    save(true); renderLabels();
+    const summary='Personaggio creato: '+(ch.name||'Senza nome')+', livello '+ch.level
+      +', PF '+ch.hpMax+', CA '+ch.armorClass+' senza armatura, competenza '+signed(ch.profBonus)
+      +'. Ora imposta competenze, privilegi ed equipaggiamento dalle voci della scheda.';
+    announce(summary); closeDialog(); showToast(summary);
+  }
+  else if(action === 'restore-deleted'){
+    if(!lastDeleted) return;
+    if(state.characters.length >= MAX_CHARACTERS){
+      announce('Massimo '+MAX_CHARACTERS+' personaggi: impossibile ripristinare ora.'); return; }
+    const idx=Math.min(lastDeleted.index,state.characters.length);
+    state.characters.splice(idx,0,lastDeleted.char);
+    state.active=idx; const restored=lastDeleted.char; lastDeleted=null;
+    resetTransient();
+    save(true); renderLabels();
+    announce('Personaggio ripristinato: '+(restored.name||'Senza nome')); closeDialog();
+  }
+  else if(action === 'duplicate'){
+    if(state.characters.length >= MAX_CHARACTERS){
+      announce('Massimo '+MAX_CHARACTERS+' personaggi: elimina o esporta un backup prima di duplicare.'); return; }
+    const copy = sanitizeCharacter(JSON.parse(JSON.stringify(C())));
+    copy.name = uniqueName(copy.name, state.characters);
+    state.characters.push(copy); state.active = state.characters.length - 1;
+    resetTransient();
+    save(true); renderLabels(); announce('Personaggio duplicato: '+copy.name); closeDialog();
+  }
+  else if(action === 'new' || action === 'demo'){
+    if(state.characters.length >= MAX_CHARACTERS){
+      announce('Massimo '+MAX_CHARACTERS+' personaggi: elimina o esporta un backup prima di aggiungerne altri.'); return; }
+    const ch = action === 'demo' ? demoCharacter() : blankCharacter();
+    if(action === 'new') ch.name = 'Nuovo personaggio';
+    state.characters.push(ch); state.active = state.characters.length - 1;
+    resetTransient();
+    save(true); renderLabels(); announce('Personaggio attivo: '+ch.name); closeDialog();
+  }
+  else if(action === 'delete'){
+    btn.textContent='Confermi eliminazione di '+(C().name||'Senza nome')
+      +' ('+(C().clazz||'classe da definire')+' '+C().level+'°)? Potrai annullarla dal menu in questa sessione.';
+    btn.dataset.menu='delete-confirm';
+    announce('Tocca di nuovo per eliminare '+(C().name||'Senza nome'));
+  }
+  else if(action === 'delete-confirm'){
+    if(state.characters.length <= 1) return;
+    const removed=C().name||'Senza nome';
+    lastDeleted={char:state.characters[state.active],index:state.active};
+    state.characters.splice(state.active, 1);
+    state.active = Math.min(state.active, state.characters.length-1);
+    resetTransient();
+    save(true); renderLabels();
+    announce(`Personaggio eliminato: ${removed}. Annulla disponibile nel menu Personaggi in questa sessione.`);
+    closeDialog();
+  }
+  else if(action === 'export' || action === 'export-one'){
+    try {
+      const single=action==='export-one';
+      const blob = new Blob([JSON.stringify(
+        {app:'scheda-interattiva', version:3,
+         characters:single?[C()]:state.characters,
+         active:single?0:state.active, rollLog:single?[]:state.rollLog}, null, 2)],
+        {type:'application/json'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = single
+        ? 'scheda-'+(norm(C().name||'personaggio').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'personaggio')+'.json'
+        : 'scheda-interattiva-backup.json';
+      document.body.appendChild(a); a.click(); a.remove();
+      announce(single?'Personaggio attivo esportato':'Backup esportato');
+      // Revoca ritardata: subito dopo il click alcuni browser
+      // annullano il download.
+      setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
+    } catch(e){ showToast('Esportazione non riuscita in questo browser.'); }
+  }
+});
+
+/* Avvio: dati incorporati (file unico) o fetch (cartella web) */
+/* Decompressione gzip di riserva in JS puro: DecompressionStream
+   manca su browser vecchi (Samsung Internet <13, Chrome <80) e in
+   alcune anteprime; senza riserva gli incantesimi sparivano.
+   Decoder DEFLATE (RFC 1951) completo: blocchi stored/fissi/
+   dinamici. Usato solo se la via nativa non c'e' o fallisce. */
+function inflateGzipBytes(input){
+  const bytes=input instanceof Uint8Array?input:new Uint8Array(input);
+  if(bytes.length<18||bytes[0]!==0x1f||bytes[1]!==0x8b||bytes[2]!==8)
+    throw new Error('gzip non valido');
+  let p=10; const flg=bytes[3];
+  if(flg&4){ const xlen=bytes[p]|(bytes[p+1]<<8); p+=2+xlen; }
+  if(flg&8){ while(p<bytes.length&&bytes[p++]){} }
+  if(flg&16){ while(p<bytes.length&&bytes[p++]){} }
+  if(flg&2) p+=2;
+  let bitBuf=0, bitCnt=0;
+  const bits=n=>{
+    while(bitCnt<n){ bitBuf|=bytes[p++]<<bitCnt; bitCnt+=8; }
+    const v=bitBuf&((1<<n)-1); bitBuf>>>=n; bitCnt-=n; return v;
+  };
+  const LEN_BASE=[3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258];
+  const LEN_EXT=[0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
+  const DIST_BASE=[1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577];
+  const DIST_EXT=[0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];
+  const CLEN_ORDER=[16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15];
+  function huffman(lengths){
+    const max=Math.max(...lengths,0), counts=new Array(max+1).fill(0);
+    for(const l of lengths) if(l) counts[l]++;
+    const offs=new Array(max+2).fill(0);
+    for(let i=1;i<=max;i++) offs[i+1]=offs[i]+counts[i];
+    const symbols=new Array(lengths.length);
+    lengths.forEach((l,i)=>{ if(l) symbols[offs[l]++]=i; });
+    return {counts,symbols,max};
+  }
+  function decode(h){
+    let code=0, first=0, index=0;
+    for(let len=1;len<=h.max;len++){
+      code|=bits(1);
+      const count=h.counts[len]||0;
+      if(code-first<count) return h.symbols[index+(code-first)];
+      index+=count; first=(first+count)<<1; code<<=1;
+    }
+    throw new Error('codice deflate non valido');
+  }
+  const out=[];
+  let last=0;
+  while(!last){
+    last=bits(1); const type=bits(2);
+    if(type===0){
+      bitBuf=0; bitCnt=0;
+      const len=bytes[p]|(bytes[p+1]<<8); p+=4;
+      for(let i=0;i<len;i++) out.push(bytes[p++]);
+      continue;
+    }
+    let litLen, dist;
+    if(type===1){
+      litLen=huffman(Array.from({length:288},(_,i)=>i<144?8:i<256?9:i<280?7:8));
+      dist=huffman(new Array(32).fill(5));
+    } else if(type===2){
+      const hlit=bits(5)+257, hdist=bits(5)+1, hclen=bits(4)+4;
+      const clen=new Array(19).fill(0);
+      for(let i=0;i<hclen;i++) clen[CLEN_ORDER[i]]=bits(3);
+      const ch=huffman(clen), lengths=[];
+      while(lengths.length<hlit+hdist){
+        const sym=decode(ch);
+        if(sym<16) lengths.push(sym);
+        else if(sym===16){
+          const prev=lengths[lengths.length-1], rep=3+bits(2);
+          for(let i=0;i<rep;i++) lengths.push(prev);
+        } else if(sym===17){
+          const rep=3+bits(3); for(let i=0;i<rep;i++) lengths.push(0);
+        } else {
+          const rep=11+bits(7); for(let i=0;i<rep;i++) lengths.push(0);
+        }
+      }
+      litLen=huffman(lengths.slice(0,hlit));
+      dist=huffman(lengths.slice(hlit,hlit+hdist));
+    } else throw new Error('tipo blocco deflate non valido');
+    for(;;){
+      const sym=decode(litLen);
+      if(sym<256){ out.push(sym); continue; }
+      if(sym===256) break;
+      const li=sym-257;
+      if(li>=29) throw new Error('lunghezza deflate non valida');
+      const length=LEN_BASE[li]+(LEN_EXT[li]?bits(LEN_EXT[li]):0);
+      const dsym=decode(dist);
+      if(dsym>=30) throw new Error('distanza deflate non valida');
+      const distance=DIST_BASE[dsym]+(DIST_EXT[dsym]?bits(DIST_EXT[dsym]):0);
+      if(distance>out.length) throw new Error('distanza deflate oltre inizio');
+      let from=out.length-distance;
+      for(let i=0;i<length;i++) out.push(out[from++]);
+    }
+  }
+  return new Uint8Array(out);
+}
+function gzipTextFallback(b64){
+  const bin=atob(b64), bytes=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+  const raw=inflateGzipBytes(bytes);
+  if(typeof TextDecoder!=='undefined') return new TextDecoder('utf-8').decode(raw);
+  let s=''; for(let i=0;i<raw.length;i+=8192)
+    s+=String.fromCharCode(...raw.subarray(i,i+8192));
+  return decodeURIComponent(escape(s));
+}
+let spellsLoading=null;
+async function loadSpells(){
+  if(SPELLS.length) return;
+  if(spellsLoading) return spellsLoading;
+  spellsLoading=(async()=>{
+  try{
+    if(window.EMBEDDED_SPELLS_GZIP){
+      let text=null;
+      try{
+        if(typeof DecompressionStream === 'undefined' ||
+           typeof Blob==='undefined' || !Blob.prototype.stream ||
+           typeof Response==='undefined')
+          throw new Error('DecompressionStream non supportato');
+        const bin=atob(window.EMBEDDED_SPELLS_GZIP);
+        const bytes=new Uint8Array(bin.length);
+        for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+        const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+        text=await new Response(stream).text();
+      }catch(eNative){
+        /* Browser vecchio/anteprima: decompressione JS pura,
+           gli incantesimi restano disponibili offline. */
+        text=gzipTextFallback(window.EMBEDDED_SPELLS_GZIP);
+      }
+      SPELLS=JSON.parse(text);
+    } else if(window.EMBEDDED_SPELLS) SPELLS=window.EMBEDDED_SPELLS;
+    else SPELLS=await fetch('spells.json',{cache:'force-cache'}).then(r=>{
+      if(r.ok===false) throw new Error('spells '+r.status); return r.json(); });
+    // File unico: incantesimi codificati a array [chiavi, righe...]
+    // per peso; qui tornano oggetti identici a spells.json.
+    if(Array.isArray(SPELLS) && Array.isArray(SPELLS[0])){
+      const keys=SPELLS[0];
+      SPELLS=SPELLS.slice(1).map(r=>Object.fromEntries(keys.map((k,i)=>[k,r[i]])));
+    }
+    if(!Array.isArray(SPELLS) || !SPELLS.length) throw new Error('incantesimi vuoti');
+    SPELL_INDEX=null;
+    SPELLS_BY_ID = Object.fromEntries(SPELLS.map(s => [s.id, s]));
+    if(page===2){ charVersion++; renderLabels(); } // compaiono tempo/gittata/CRM
+    // Indice di ricerca pronto in idle: la prima ricerca non paga
+    // la normalizzazione dei 391 incantesimi.
+    if(window.requestIdleCallback) requestIdleCallback(()=>spellIndex(),{timeout:3000});
+    if(currentSheet && currentSheet.startsWith('incantesimo-') && !['INPUT','TEXTAREA'].includes(document.activeElement?.tagName)) renderSheet(currentSheet,true);
+  }catch(e){ SPELLS=[]; showToast('Incantesimi non caricati: controlla la connessione e ricarica la pagina. La scheda resta utilizzabile.'); } finally { spellsLoading=null; } })();
+  return spellsLoading;
+}
+async function init(){
+  window.__schedaBootPhase='init';
+  if(window.EMBEDDED_HOTSPOTS){
+    HOTSPOTS = window.EMBEDDED_HOTSPOTS;
+  } else {
+    try{ HOTSPOTS = await fetch('hotspots.json',{cache:'force-cache'}).then(r=>{
+      if(r.ok===false) throw new Error('hotspots '+r.status); return r.json(); }); }
+    catch(e){ showToast('Dati della scheda non caricati: controlla la connessione e ricarica la pagina.'); return; }
+    if(!Array.isArray(HOTSPOTS) || !HOTSPOTS.length){
+      showToast('Dati della scheda non validi: ricarica la pagina.'); return; }
+  }
+  setPage(1);
+  layout();
+  // Parametri per screenshot/verifica: ?pagina=2&voce=pf&voci=1
+  const params = new URLSearchParams(location.search);
+  if(params.get('pagina') === '2') setPage(2);
+  if(params.get('voci') === '1') $('btn-highlight').click();
+  if(params.get('demo') === 'lungo'){ noSave=true;
+    const c = demoCharacter();
+    Object.assign(c,{name:'Alessandro Ventolungo di Montebruno',background:'Eremita delle Terre Selvagge',
+      clazz:'Guerriero',species:'Dragonide',subclass:'Campione del Drago Antico',level:20,xp:355000,
+      armorClass:24,shield:true,hpCurrent:187,hpMax:214,hpTemp:25,hitDiceSpent:13,hitDiceMax:20,
+      deathSuccess:2,deathFail:1,profBonus:6,speed:'12 m',size:'Grande',
+      scores:[20,18,16,14,15,13],alignment:'Legale neutrale',coins:[1234,567,89,12345,678],
+      attunement:'Anello di protezione\nMantello elfico\nSpada fiammeggiante'});
+    c.weapons[0]={name:'Spada lunga del drago antico',bonus:'+11',damage:'1d8+5 taglienti +2d6 fuoco',notes:'Versatile · maestria Vessazione'};
+    c.slotsTotal=[4,3,3,3,2,1,1,1,1]; c.slotsSpent=[2,1,0,1,0,0,0,0,0];
+    state.characters[state.active]=c; charVersion++; renderLabels();
+  }
+  if(params.get('voce')) openSheet(params.get('voce'));
+  if(params.get('menu') === '1') $('btn-menu').click();
+  if(window.requestIdleCallback) requestIdleCallback(preloadPages,{timeout:2500});
+  else setTimeout(preloadPages, 800);
+  if(window.requestIdleCallback) requestIdleCallback(loadSpells,{timeout:1800});
+  else setTimeout(loadSpells,350);
+  try{ if(localStorage.getItem('scheda-hint-seen')) $('hint').style.opacity='0'; }catch(e){}
+  setTimeout(()=>{ const h=$('hint'); if(h) h.style.opacity='0'; }, 5000);
+  if(loadNotice){ showToast(loadNotice); if(savePending) flushSave(true); }
+  /* Scheda interattiva: via la rete di sicurezza di avvio. */
+  window.__schedaReady=true;
+  const bootHelp=document.getElementById('boot-help');
+  if(bootHelp) bootHelp.remove();
+}
+let VOICE_INDEX=null;
+function voiceIndex(){
+  if(!VOICE_INDEX){
+    const ALIAS={pf:'punti ferita danni cura condizioni esaurimento riposo concentrazione',ca:'classe armatura scudo',
+      iniziativa:'turno combattimento','dadi-vita':'riposo breve cura',morte:'tiro contro morte stabilizzato',
+      ispirazione:'eroica ritira',equipaggiamento:'inventario zaino oggetti',sintonia:'oggetti magici'};
+    VOICE_INDEX=HOTSPOTS.map(h=>({h, q:norm(h.label+' '+h.id+' '+(ALIAS[h.id]||'')
+      +' '+(h.id.startsWith('slot-')?'slot incantesimo riposo':'')
+      +' '+(h.id.startsWith('monete-')?'monete oro argento rame platino electrum':'')
+      +' '+(h.id.startsWith('incantesimo-')?'incantesimo trucchetto lancia concentrazione rituale':''))}));
+  }
+  return VOICE_INDEX;
+}
+bindClick('btn-search', () => {
+  const renderList=q=>{
+    const query=norm(q||'').trim();
+    const list=voiceIndex().filter(x=>!query||x.q.includes(query)).map(x=>x.h);
+    return list.length ? `<div class="search-count">${list.length} voci</div>` + list.map(h=>
+      `<button class="ghost voice-result" data-voice="${esc(h.id)}" data-page="${h.page}"><span>${esc(h.label)}</span><small>Pagina ${h.page}</small></button>`).join('')
+      : '<p role="status">Nessuna voce trovata.</p>';
+  };
+  showDialog('<h2>Cerca una voce</h2><input type="search" id="voice-search" inputmode="search" autocomplete="off" placeholder="PF, Furtività, slot, monete…" aria-label="Cerca una voce"><div id="voice-results">'+renderList('')+'</div><div class="row"><button class="act" onclick="closeDialog(false)">Chiudi</button></div>');
+  const input=$('voice-search');
+  if(!input){ bootWarn('campo #voice-search assente in fase cerca-voce'); return; }
+  input.oninput=()=>{ const vr=$('voice-results'); if(vr) vr.innerHTML=renderList(input.value);
+    clearTimeout(input._announceT);
+    input._announceT=setTimeout(()=>{
+      const count=document.querySelector('#voice-results .search-count');
+      announce(count?count.textContent:'Nessuna voce trovata');
+    },600); };
+  
+}, 'cerca-voce');
+document.addEventListener('click', e=>{
+  const b=e.target.closest('[data-voice]'); if(!b) return;
+  closeDialog(false,{keepHistory:true,keepFocus:true,keepInert:true});
+  if(+b.dataset.page!==page) setPage(+b.dataset.page);
+  const h=HOTSPOTS.find(x=>x.id===b.dataset.voice);
+  if(h){
+    rovingHotspotId=h.id; renderHotspots();
+    const btn=$('hotspots').querySelector(`[data-hotspot="${h.id}"]`);
+    if(btn) lastFocus=btn;
+    openSheet(h.id, hotspotRect(h));
+  }
+});
+window.__scheda={openSheet,closeSheet,currentSheet:()=>currentSheet,setPage,shapeFor,replicaFor,announce,focusHotspot,inflateGzipBytes,gzipTextFallback,loadSpells,spells:()=>SPELLS,sanitizeCharacter,sanitizeState,flushSave,profForLevel,levelForXp,levelPreview,createCharacter,uniqueName,XP_THRESHOLDS,sheetState:()=>sheetState,spellSearch,spellDiceFor,materialInfo,cleanArea,preparedSummary,spellTimeCat,roving:()=>rovingHotspotId,hotspots:()=>HOTSPOTS,state:()=>state,renderSheet:()=>renderSheet(currentSheet,true),
+  pen:{enhancePenButtons,openPen,closePen,penKindFor,parsePenNumber,mergePenText,
+    applyPenConfirm,detectPenRecognizer,penHints,penPredict,createPenSession,
+    penBeginStroke,penAddPoint,penEndStroke,penEraseAt,penUndo,penClear,
+    penAcceptsPointer,confirmPen,runPenPrediction,setPenMode,useSamsungPen,state:()=>penState,
+    ocr:{ctcDecode,segmentPenLines,correctOcrText,cleanOcrNumber,editDistance,
+      ocrSimdSupported,penRecognizeStrokes,loadOcrEngine,engine:()=>ocrEngine,
+      _setEngineForTest:e=>{ocrEngine=e;ocrEnginePromise=e?Promise.resolve(e):null;}},
+    resetRecognizerCache:()=>{ocrLineCache.clear();}}}
+init().catch(err=>{
+  /* Mai schermo morto: il riquadro di avvio resta con istruzioni
+     e dettaglio tecnico, la scheda statica resta visibile. */
+  try{
+    const b=document.getElementById('boot-help');
+    if(b) b.classList.add('boot-show');
+    const t=document.getElementById('boot-title');
+    if(t) t.textContent='La scheda non è diventata interattiva';
+    const d=document.getElementById('boot-error');
+    if(d){ d.hidden=false;
+      d.textContent='Dettaglio tecnico: '+String(err&&err.message||err)
+        +(window.__schedaBootPhase?' (fase: '+window.__schedaBootPhase+')':''); }
+  }catch(e){}
+});

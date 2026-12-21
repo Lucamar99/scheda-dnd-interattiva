@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Scheda D&amp;D interattiva</title>
+<link rel="stylesheet" href="app.css">
+<link rel="preload" as="image" href="pagina1.webp" fetchpriority="high">
+<script>
+/* Rete di sicurezza avvio (ES5, gira anche se app.js non parte):
+   se la scheda non diventa interattiva, mostra cosa fare invece
+   di uno schermo morto. app.js rimuove #boot-help a init riuscita. */
+(function(){
+  window.__schedaBootError='';
+  window.addEventListener('error',function(e){
+    if(window.__schedaReady) return;
+    window.__schedaBootError=(e&&e.message)?String(e.message):'errore di avvio';
+    var d=document.getElementById('boot-error');
+    if(d){d.hidden=false;d.textContent='Dettaglio tecnico: '+window.__schedaBootError
+      +(window.__schedaBootPhase?' (fase: '+window.__schedaBootPhase+')':'');}
+    var b=document.getElementById('boot-help');
+    if(b) b.classList.add('boot-show');
+  },true);
+  setTimeout(function(){
+    if(window.__schedaReady) return;
+    var b=document.getElementById('boot-help');
+    if(b) b.classList.add('boot-show');
+    var t=document.getElementById('boot-title');
+    if(t) t.textContent='La scheda non è diventata interattiva';
+  },9000);
+})();
+</script>
+</head>
+<body>
+<header id="bar">
+  <button id="btn-menu" title="Personaggi" aria-label="Personaggi">☰</button>
+  <button id="btn-p1" class="page-btn active" aria-label="Pagina 1" aria-current="page"><span class="page-full">Pagina 1</span><span class="page-short" aria-hidden="true">1</span></button>
+  <button id="btn-p2" class="page-btn" aria-label="Pagina 2"><span class="page-full">Pagina 2</span><span class="page-short" aria-hidden="true">2</span></button>
+  <span class="spacer"></span>
+  <button id="btn-search" title="Cerca una voce" aria-label="Cerca una voce">⌕</button>
+  <button id="btn-highlight" title="Evidenzia le voci cliccabili" aria-label="Evidenzia le voci cliccabili" aria-pressed="false">Voci</button>
+  <button id="btn-log" title="Registro dei tiri" aria-label="Registro dei tiri">🎲</button>
+  <button id="btn-reset" title="Azzera zoom" aria-label="Azzera zoom">⤢</button>
+</header>
+<main id="stage" aria-label="Scheda personaggio, pagina 1">
+  <div id="sheet-wrap">
+    <div id="sheet">
+      <img id="sheet-img" src="pagina1.webp" alt="Scheda personaggio" draggable="false" width="1843" height="2365" fetchpriority="high" decoding="async">
+      <div id="hotspots" role="group" aria-label="Voci della scheda: Tab per entrare, frecce per spostarsi tra le voci, Invio per aprire"></div>
+      <div id="labels" aria-hidden="true"></div>
+    </div>
+  </div>
+  <div id="hint">Tocca una voce della scheda · pizzica o rotella per ingrandire · doppio tocco per zoom</div>
+</main>
+<div id="sheet-backdrop" hidden></div>
+<section id="bottom-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+  <svg id="sheet-frame" aria-hidden="true" focusable="false"></svg>
+  <div class="sheet-scroll" id="sheet-scroll">
+    <div id="sheet-content"></div>
+  </div>
+  <button id="sheet-close" title="Chiudi" aria-label="Chiudi">✕</button>
+</section>
+<div id="dialog-backdrop" hidden>
+  <div id="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" tabindex="-1"></div>
+</div>
+<div id="pen-backdrop" hidden>
+  <section id="pen-dialog" role="dialog" aria-modal="true" aria-labelledby="pen-title" tabindex="-1"></section>
+</div>
+<div id="boot-help" role="alert">
+  <h1 id="boot-title">Caricamento della scheda…</h1>
+  <p>Se resta questa schermata e le voci non si toccano, stai probabilmente
+  vedendo un’<strong>anteprima senza JavaScript</strong> (Drive, WhatsApp o
+  l’app File), non la scheda vera.</p>
+  <p><strong>Per aprirla sul tablet/telefono:</strong> scarica prima il file
+  <code>scheda-interattiva.html</code>, poi in <strong>Archivio / Download</strong>
+  tieni premuto sul file → <strong>⋮ → Apri con → Chrome</strong> oppure
+  <strong>Samsung Internet</strong>. Non serve rete: è tutto dentro il file.</p>
+  <p>Se l’hai già aperta in Chrome/Samsung Internet e resta bloccata,
+  chiudi la scheda del browser e riaprila; i personaggi salvati non si perdono.</p>
+  <p id="boot-error" hidden></p>
+  <noscript><p><strong>JavaScript è disattivato</strong> in questo browser/anteprima:
+  la scheda interattiva non può funzionare finché non lo riattivi o apri il file
+  in Chrome/Samsung Internet.</p></noscript>
+</div>
+<button id="sheet-close-bottom" hidden aria-label="Chiudi dettaglio">Chiudi</button>
+<div id="sr-live" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
+<script src="app.js"></script>
+</body>
+</html>

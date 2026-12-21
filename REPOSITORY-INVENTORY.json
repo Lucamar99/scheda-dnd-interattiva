@@ -1,0 +1,330 @@
+{
+  "staging": "/home/hatch/workspace/scheda-dnd-interattiva-github",
+  "files": 91,
+  "bytes": 82431853,
+  "binary_files_packed": 105,
+  "binary_bytes": 62836632,
+  "release_bytes": 18775164,
+  "release_parts": [
+    "release/scheda-interattiva.html.part01",
+    "release/scheda-interattiva.html.part02",
+    "release/scheda-interattiva.html.part03"
+  ],
+  "binary_parts": [
+    "binary-assets/assets.bin.gz.b64.part01",
+    "binary-assets/assets.bin.gz.b64.part02",
+    "binary-assets/assets.bin.gz.b64.part03",
+    "binary-assets/assets.bin.gz.b64.part04",
+    "binary-assets/assets.bin.gz.b64.part05",
+    "binary-assets/assets.bin.gz.b64.part06",
+    "binary-assets/assets.bin.gz.b64.part07",
+    "binary-assets/assets.bin.gz.b64.part08",
+    "binary-assets/assets.bin.gz.b64.part09"
+  ],
+  "excluded": [
+    [
+      "web/__pycache__/build-single-file.cpython-312.pyc",
+      "cache o duplicato release"
+    ],
+    [
+      "web/scheda-interattiva.html",
+      "cache o duplicato release"
+    ],
+    [
+      "audit-2026-12-21/test_audit.out",
+      "log/cache"
+    ],
+    [
+      "audit-2026-12-21/test_headless.out",
+      "log/cache"
+    ],
+    [
+      "audit-2026-12-21/test_logic.out",
+      "log/cache"
+    ],
+    [
+      "forma-2026-12-21/test-forma.out",
+      "log/cache"
+    ],
+    [
+      "forma-2026-12-21/test-unit.out",
+      "log/cache"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/__pycache__/benchmark_paddle.cpython-312.pyc",
+      "log/cache"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/assets/PP-OCRv6_tiny_rec.onnx",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/assets/PP-OCRv6_tiny_rec.qint8.onnx",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/assets/PP-OCRv6_tiny_rec.yml",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/assets/ita.traineddata.gz",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/assets/latin_PP-OCRv5_mobile_rec.onnx",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/assets/latin_PP-OCRv5_mobile_rec.yml",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/assets/ort-wasm-simd-threaded-1.23.2.mjs",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/assets/ort-wasm-simd-threaded-1.23.2.wasm",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/assets/ort.wasm.min-1.23.2.js",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/assets/tesseract-core-lstm-7.0.0.wasm.js",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/assets/tesseract-core-simd-lstm-7.0.0.wasm.js",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/assets/tesseract-worker.min-7.0.0.js",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/assets/tesseract.min-7.0.0.js",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/sample_canvas.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/sample_clean_black.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/sample_clean_blue.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/sample_pad40.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/sample_tight.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_italic_00.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_italic_01.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_italic_02.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_italic_03.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_italic_04.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_italic_05.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_italic_06.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_italic_07.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_italic_08.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_italic_09.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_italic_10.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_italic_11.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_italic_12.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_italic_13.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_italic_14.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_italic_15.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_italic_16.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_italic_17.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_meta.json",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_sans_00.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_sans_01.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_sans_02.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_sans_03.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_sans_04.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_sans_05.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_sans_06.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_sans_07.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_sans_08.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_sans_09.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_sans_10.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_sans_11.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_sans_12.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_sans_13.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_sans_14.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_sans_15.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_sans_16.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-benchmark-2026-12-21/crops/synth_sans_17.png",
+      "asset benchmark duplicato o ritaglio personale"
+    ],
+    [
+      "ocr-local/crop-luca.png",
+      "campione personale/modello sperimentale non usato"
+    ],
+    [
+      "ocr-local/latin-rec-int8.onnx",
+      "campione personale/modello sperimentale non usato"
+    ],
+    [
+      "ocr-local/node-ort.log",
+      "log/cache"
+    ],
+    [
+      "ocr-local/ocr-test.err",
+      "log/cache"
+    ],
+    [
+      "ocr-local/ocr-test.out",
+      "log/cache"
+    ],
+    [
+      "ocr-local/tensor.bin",
+      "campione personale/modello sperimentale non usato"
+    ],
+    [
+      "riferimento-scheda/media/0@pdf_1770751241498.pdf",
+      "file personale originale/duplicato riferimento"
+    ],
+    [
+      "riferimento-scheda/media/2@page_0000001.spi",
+      "file personale originale/duplicato riferimento"
+    ],
+    [
+      "riferimento-scheda/media/3@files_260210_205456_186.png",
+      "file personale originale/duplicato riferimento"
+    ],
+    [
+      "riferimento-scheda/media/4@files_260214_164529_106.png",
+      "file personale originale/duplicato riferimento"
+    ],
+    [
+      "riferimento-scheda/media/5@page_0000002.spi",
+      "file personale originale/duplicato riferimento"
+    ],
+    [
+      "riferimento-scheda/media/mediaInfo.dat",
+      "file personale originale/duplicato riferimento"
+    ],
+    [
+      "riferimento-scheda/scheda.sdocx",
+      "file personale originale/duplicato riferimento"
+    ]
+  ]
+}

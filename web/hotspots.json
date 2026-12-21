@@ -1,0 +1,983 @@
+[
+ {
+  "id": "nome",
+  "page": 1,
+  "x": 41,
+  "y": 15,
+  "w": 377,
+  "h": 28,
+  "label": "Nome del personaggio"
+ },
+ {
+  "id": "background",
+  "page": 1,
+  "x": 41,
+  "y": 44,
+  "w": 196,
+  "h": 26,
+  "label": "Background"
+ },
+ {
+  "id": "classe",
+  "page": 1,
+  "x": 247,
+  "y": 44,
+  "w": 164,
+  "h": 26,
+  "label": "Classe"
+ },
+ {
+  "id": "specie",
+  "page": 1,
+  "x": 41,
+  "y": 72,
+  "w": 196,
+  "h": 26,
+  "label": "Specie"
+ },
+ {
+  "id": "sottoclasse",
+  "page": 1,
+  "x": 246,
+  "y": 72,
+  "w": 182,
+  "h": 26,
+  "label": "Sottoclasse"
+ },
+ {
+  "id": "livello",
+  "page": 1,
+  "x": 410,
+  "y": 15,
+  "w": 97,
+  "h": 100,
+  "label": "Livello e PE"
+ },
+ {
+  "id": "ca",
+  "page": 1,
+  "x": 518,
+  "y": 15,
+  "w": 90,
+  "h": 100,
+  "label": "Classe Armatura"
+ },
+ {
+  "id": "pf",
+  "page": 1,
+  "x": 613,
+  "y": 15,
+  "w": 187,
+  "h": 100,
+  "label": "Punti Ferita"
+ },
+ {
+  "id": "dadi-vita",
+  "page": 1,
+  "x": 803,
+  "y": 15,
+  "w": 72,
+  "h": 100,
+  "label": "Dadi Vita"
+ },
+ {
+  "id": "morte",
+  "page": 1,
+  "x": 878,
+  "y": 15,
+  "w": 82,
+  "h": 100,
+  "label": "Tiri salvezza contro morte"
+ },
+ {
+  "id": "bonus-competenza",
+  "page": 1,
+  "x": 15,
+  "y": 135,
+  "w": 160,
+  "h": 85,
+  "label": "Bonus di competenza"
+ },
+ {
+  "id": "iniziativa",
+  "page": 1,
+  "x": 365,
+  "y": 140,
+  "w": 140,
+  "h": 62,
+  "label": "Iniziativa"
+ },
+ {
+  "id": "velocita",
+  "page": 1,
+  "x": 522,
+  "y": 140,
+  "w": 140,
+  "h": 62,
+  "label": "Velocità"
+ },
+ {
+  "id": "taglia",
+  "page": 1,
+  "x": 678.5,
+  "y": 140,
+  "w": 140,
+  "h": 62,
+  "label": "Taglia"
+ },
+ {
+  "id": "percezione-passiva",
+  "page": 1,
+  "x": 836.5,
+  "y": 140,
+  "w": 140,
+  "h": 62,
+  "label": "Percezione passiva"
+ },
+ {
+  "id": "caratteristica-0",
+  "page": 1,
+  "x": 15,
+  "y": 231.89999999999998,
+  "w": 160,
+  "h": 92,
+  "label": "Forza"
+ },
+ {
+  "id": "ts-0",
+  "page": 1,
+  "x": 15,
+  "y": 331,
+  "w": 160,
+  "h": 22,
+  "label": "Tiro salvezza Forza"
+ },
+ {
+  "id": "abilita-Atletica",
+  "page": 1,
+  "x": 15,
+  "y": 357,
+  "w": 160,
+  "h": 22,
+  "label": "Atletica"
+ },
+ {
+  "id": "caratteristica-1",
+  "page": 1,
+  "x": 15,
+  "y": 384.2,
+  "w": 160,
+  "h": 92,
+  "label": "Destrezza"
+ },
+ {
+  "id": "ts-1",
+  "page": 1,
+  "x": 15,
+  "y": 484,
+  "w": 160,
+  "h": 22,
+  "label": "Tiro salvezza Destrezza"
+ },
+ {
+  "id": "abilita-Acrobazia",
+  "page": 1,
+  "x": 15,
+  "y": 509,
+  "w": 160,
+  "h": 22,
+  "label": "Acrobazia"
+ },
+ {
+  "id": "abilita-Furtività",
+  "page": 1,
+  "x": 15,
+  "y": 527,
+  "w": 160,
+  "h": 22,
+  "label": "Furtività"
+ },
+ {
+  "id": "abilita-Rapidità di mano",
+  "page": 1,
+  "x": 15,
+  "y": 545,
+  "w": 160,
+  "h": 22,
+  "label": "Rapidità di mano"
+ },
+ {
+  "id": "caratteristica-2",
+  "page": 1,
+  "x": 15,
+  "y": 572.6,
+  "w": 160,
+  "h": 92,
+  "label": "Costituzione"
+ },
+ {
+  "id": "ts-2",
+  "page": 1,
+  "x": 15,
+  "y": 672,
+  "w": 160,
+  "h": 22,
+  "label": "Tiro salvezza Costituzione"
+ },
+ {
+  "id": "caratteristica-3",
+  "page": 1,
+  "x": 191,
+  "y": 132.3,
+  "w": 160,
+  "h": 92,
+  "label": "Intelligenza"
+ },
+ {
+  "id": "ts-3",
+  "page": 1,
+  "x": 191,
+  "y": 232,
+  "w": 160,
+  "h": 22,
+  "label": "Tiro salvezza Intelligenza"
+ },
+ {
+  "id": "abilita-Arcano",
+  "page": 1,
+  "x": 191,
+  "y": 257,
+  "w": 160,
+  "h": 22,
+  "label": "Arcano"
+ },
+ {
+  "id": "abilita-Indagare",
+  "page": 1,
+  "x": 191,
+  "y": 275,
+  "w": 160,
+  "h": 22,
+  "label": "Indagare"
+ },
+ {
+  "id": "abilita-Natura",
+  "page": 1,
+  "x": 191,
+  "y": 293,
+  "w": 160,
+  "h": 22,
+  "label": "Natura"
+ },
+ {
+  "id": "abilita-Religione",
+  "page": 1,
+  "x": 191,
+  "y": 311,
+  "w": 160,
+  "h": 22,
+  "label": "Religione"
+ },
+ {
+  "id": "abilita-Storia",
+  "page": 1,
+  "x": 191,
+  "y": 329,
+  "w": 160,
+  "h": 22,
+  "label": "Storia"
+ },
+ {
+  "id": "caratteristica-4",
+  "page": 1,
+  "x": 191,
+  "y": 357,
+  "w": 160,
+  "h": 92,
+  "label": "Saggezza"
+ },
+ {
+  "id": "ts-4",
+  "page": 1,
+  "x": 191,
+  "y": 456,
+  "w": 160,
+  "h": 22,
+  "label": "Tiro salvezza Saggezza"
+ },
+ {
+  "id": "abilita-Addestrare animali",
+  "page": 1,
+  "x": 191,
+  "y": 482,
+  "w": 160,
+  "h": 22,
+  "label": "Addestrare animali"
+ },
+ {
+  "id": "abilita-Intuizione",
+  "page": 1,
+  "x": 191,
+  "y": 500,
+  "w": 160,
+  "h": 22,
+  "label": "Intuizione"
+ },
+ {
+  "id": "abilita-Medicina",
+  "page": 1,
+  "x": 191,
+  "y": 518,
+  "w": 160,
+  "h": 22,
+  "label": "Medicina"
+ },
+ {
+  "id": "abilita-Percezione",
+  "page": 1,
+  "x": 191,
+  "y": 536,
+  "w": 160,
+  "h": 22,
+  "label": "Percezione"
+ },
+ {
+  "id": "abilita-Sopravvivenza",
+  "page": 1,
+  "x": 191,
+  "y": 554,
+  "w": 160,
+  "h": 22,
+  "label": "Sopravvivenza"
+ },
+ {
+  "id": "caratteristica-5",
+  "page": 1,
+  "x": 191,
+  "y": 581.3,
+  "w": 160,
+  "h": 92,
+  "label": "Carisma"
+ },
+ {
+  "id": "ts-5",
+  "page": 1,
+  "x": 191,
+  "y": 681,
+  "w": 160,
+  "h": 22,
+  "label": "Tiro salvezza Carisma"
+ },
+ {
+  "id": "abilita-Inganno",
+  "page": 1,
+  "x": 191,
+  "y": 707,
+  "w": 160,
+  "h": 22,
+  "label": "Inganno"
+ },
+ {
+  "id": "abilita-Intimidire",
+  "page": 1,
+  "x": 191,
+  "y": 725,
+  "w": 160,
+  "h": 22,
+  "label": "Intimidire"
+ },
+ {
+  "id": "abilita-Intrattenere",
+  "page": 1,
+  "x": 191,
+  "y": 743,
+  "w": 160,
+  "h": 22,
+  "label": "Intrattenere"
+ },
+ {
+  "id": "abilita-Persuasione",
+  "page": 1,
+  "x": 191,
+  "y": 761,
+  "w": 160,
+  "h": 22,
+  "label": "Persuasione"
+ },
+ {
+  "id": "ispirazione",
+  "page": 1,
+  "x": 15,
+  "y": 705,
+  "w": 160,
+  "h": 88,
+  "label": "Ispirazione eroica"
+ },
+ {
+  "id": "addestramento",
+  "page": 1,
+  "x": 15,
+  "y": 800,
+  "w": 320,
+  "h": 180,
+  "label": "Addestramento e competenza"
+ },
+ {
+  "id": "arma-0",
+  "page": 1,
+  "x": 365,
+  "y": 252.60000000000002,
+  "w": 610,
+  "h": 25,
+  "label": "Armi e trucchetti riga 1"
+ },
+ {
+  "id": "arma-1",
+  "page": 1,
+  "x": 365,
+  "y": 275.5,
+  "w": 610,
+  "h": 25,
+  "label": "Armi e trucchetti riga 2"
+ },
+ {
+  "id": "arma-2",
+  "page": 1,
+  "x": 365,
+  "y": 300.62,
+  "w": 610,
+  "h": 25,
+  "label": "Armi e trucchetti riga 3"
+ },
+ {
+  "id": "arma-3",
+  "page": 1,
+  "x": 365,
+  "y": 325.74,
+  "w": 610,
+  "h": 25,
+  "label": "Armi e trucchetti riga 4"
+ },
+ {
+  "id": "arma-4",
+  "page": 1,
+  "x": 365,
+  "y": 350.86,
+  "w": 610,
+  "h": 25,
+  "label": "Armi e trucchetti riga 5"
+ },
+ {
+  "id": "arma-5",
+  "page": 1,
+  "x": 365,
+  "y": 375.98,
+  "w": 610,
+  "h": 25,
+  "label": "Armi e trucchetti riga 6"
+ },
+ {
+  "id": "privilegi",
+  "page": 1,
+  "x": 365,
+  "y": 420,
+  "w": 610,
+  "h": 295,
+  "label": "Privilegi di classe"
+ },
+ {
+  "id": "tratti-specie",
+  "page": 1,
+  "x": 365,
+  "y": 730,
+  "w": 290,
+  "h": 250,
+  "label": "Tratti della specie"
+ },
+ {
+  "id": "talenti",
+  "page": 1,
+  "x": 685,
+  "y": 730,
+  "w": 290,
+  "h": 250,
+  "label": "Talenti"
+ },
+ {
+  "id": "caratteristica-incantatore",
+  "page": 2,
+  "x": 15,
+  "y": 15,
+  "w": 215,
+  "h": 38,
+  "label": "Caratteristica da incantatore"
+ },
+ {
+  "id": "mod-incantatore",
+  "page": 2,
+  "x": 15,
+  "y": 53,
+  "w": 215,
+  "h": 34,
+  "label": "Modificatore da incantatore"
+ },
+ {
+  "id": "cd-incantesimo",
+  "page": 2,
+  "x": 15,
+  "y": 87,
+  "w": 215,
+  "h": 38,
+  "label": "CD tiro salvezza incantesimo"
+ },
+ {
+  "id": "attacco-incantesimo",
+  "page": 2,
+  "x": 15,
+  "y": 125,
+  "w": 215,
+  "h": 35,
+  "label": "Bonus attacco con incantesimo"
+ },
+ {
+  "id": "slot-1",
+  "page": 2,
+  "x": 288,
+  "y": 107.7,
+  "w": 138,
+  "h": 20,
+  "label": "Slot incantesimo livello 1"
+ },
+ {
+  "id": "slot-2",
+  "page": 2,
+  "x": 288,
+  "y": 125.69999999999999,
+  "w": 138,
+  "h": 20,
+  "label": "Slot incantesimo livello 2"
+ },
+ {
+  "id": "slot-3",
+  "page": 2,
+  "x": 288,
+  "y": 143.9,
+  "w": 138,
+  "h": 20,
+  "label": "Slot incantesimo livello 3"
+ },
+ {
+  "id": "slot-4",
+  "page": 2,
+  "x": 428,
+  "y": 107.7,
+  "w": 138,
+  "h": 20,
+  "label": "Slot incantesimo livello 4"
+ },
+ {
+  "id": "slot-5",
+  "page": 2,
+  "x": 428,
+  "y": 125.69999999999999,
+  "w": 138,
+  "h": 20,
+  "label": "Slot incantesimo livello 5"
+ },
+ {
+  "id": "slot-6",
+  "page": 2,
+  "x": 428,
+  "y": 143.9,
+  "w": 138,
+  "h": 20,
+  "label": "Slot incantesimo livello 6"
+ },
+ {
+  "id": "slot-7",
+  "page": 2,
+  "x": 568,
+  "y": 107.7,
+  "w": 138,
+  "h": 20,
+  "label": "Slot incantesimo livello 7"
+ },
+ {
+  "id": "slot-8",
+  "page": 2,
+  "x": 568,
+  "y": 125.69999999999999,
+  "w": 138,
+  "h": 20,
+  "label": "Slot incantesimo livello 8"
+ },
+ {
+  "id": "slot-9",
+  "page": 2,
+  "x": 568,
+  "y": 143.9,
+  "w": 138,
+  "h": 20,
+  "label": "Slot incantesimo livello 9"
+ },
+ {
+  "id": "incantesimo-0",
+  "page": 2,
+  "x": 35,
+  "y": 224.3,
+  "w": 665,
+  "h": 25,
+  "label": "Trucchetti e incantesimi riga 1"
+ },
+ {
+  "id": "incantesimo-1",
+  "page": 2,
+  "x": 35,
+  "y": 249.45,
+  "w": 665,
+  "h": 25,
+  "label": "Trucchetti e incantesimi riga 2"
+ },
+ {
+  "id": "incantesimo-2",
+  "page": 2,
+  "x": 35,
+  "y": 274.6,
+  "w": 665,
+  "h": 25,
+  "label": "Trucchetti e incantesimi riga 3"
+ },
+ {
+  "id": "incantesimo-3",
+  "page": 2,
+  "x": 35,
+  "y": 299.75,
+  "w": 665,
+  "h": 25,
+  "label": "Trucchetti e incantesimi riga 4"
+ },
+ {
+  "id": "incantesimo-4",
+  "page": 2,
+  "x": 35,
+  "y": 324.9,
+  "w": 665,
+  "h": 25,
+  "label": "Trucchetti e incantesimi riga 5"
+ },
+ {
+  "id": "incantesimo-5",
+  "page": 2,
+  "x": 35,
+  "y": 350.05,
+  "w": 665,
+  "h": 25,
+  "label": "Trucchetti e incantesimi riga 6"
+ },
+ {
+  "id": "incantesimo-6",
+  "page": 2,
+  "x": 35,
+  "y": 375.2,
+  "w": 665,
+  "h": 25,
+  "label": "Trucchetti e incantesimi riga 7"
+ },
+ {
+  "id": "incantesimo-7",
+  "page": 2,
+  "x": 35,
+  "y": 400.35,
+  "w": 665,
+  "h": 25,
+  "label": "Trucchetti e incantesimi riga 8"
+ },
+ {
+  "id": "incantesimo-8",
+  "page": 2,
+  "x": 35,
+  "y": 425.5,
+  "w": 665,
+  "h": 25,
+  "label": "Trucchetti e incantesimi riga 9"
+ },
+ {
+  "id": "incantesimo-9",
+  "page": 2,
+  "x": 35,
+  "y": 450.65,
+  "w": 665,
+  "h": 25,
+  "label": "Trucchetti e incantesimi riga 10"
+ },
+ {
+  "id": "incantesimo-10",
+  "page": 2,
+  "x": 35,
+  "y": 475.8,
+  "w": 665,
+  "h": 25,
+  "label": "Trucchetti e incantesimi riga 11"
+ },
+ {
+  "id": "incantesimo-11",
+  "page": 2,
+  "x": 35,
+  "y": 500.95000000000005,
+  "w": 665,
+  "h": 25,
+  "label": "Trucchetti e incantesimi riga 12"
+ },
+ {
+  "id": "incantesimo-12",
+  "page": 2,
+  "x": 35,
+  "y": 526.0999999999999,
+  "w": 665,
+  "h": 25,
+  "label": "Trucchetti e incantesimi riga 13"
+ },
+ {
+  "id": "incantesimo-13",
+  "page": 2,
+  "x": 35,
+  "y": 551.25,
+  "w": 665,
+  "h": 25,
+  "label": "Trucchetti e incantesimi riga 14"
+ },
+ {
+  "id": "incantesimo-14",
+  "page": 2,
+  "x": 35,
+  "y": 576.4,
+  "w": 665,
+  "h": 25,
+  "label": "Trucchetti e incantesimi riga 15"
+ },
+ {
+  "id": "incantesimo-15",
+  "page": 2,
+  "x": 35,
+  "y": 601.55,
+  "w": 665,
+  "h": 25,
+  "label": "Trucchetti e incantesimi riga 16"
+ },
+ {
+  "id": "incantesimo-16",
+  "page": 2,
+  "x": 35,
+  "y": 626.7,
+  "w": 665,
+  "h": 25,
+  "label": "Trucchetti e incantesimi riga 17"
+ },
+ {
+  "id": "incantesimo-17",
+  "page": 2,
+  "x": 35,
+  "y": 651.8499999999999,
+  "w": 665,
+  "h": 25,
+  "label": "Trucchetti e incantesimi riga 18"
+ },
+ {
+  "id": "incantesimo-18",
+  "page": 2,
+  "x": 35,
+  "y": 677.0,
+  "w": 665,
+  "h": 25,
+  "label": "Trucchetti e incantesimi riga 19"
+ },
+ {
+  "id": "incantesimo-19",
+  "page": 2,
+  "x": 35,
+  "y": 702.15,
+  "w": 665,
+  "h": 25,
+  "label": "Trucchetti e incantesimi riga 20"
+ },
+ {
+  "id": "incantesimo-20",
+  "page": 2,
+  "x": 35,
+  "y": 727.3,
+  "w": 665,
+  "h": 25,
+  "label": "Trucchetti e incantesimi riga 21"
+ },
+ {
+  "id": "incantesimo-21",
+  "page": 2,
+  "x": 35,
+  "y": 752.45,
+  "w": 665,
+  "h": 25,
+  "label": "Trucchetti e incantesimi riga 22"
+ },
+ {
+  "id": "incantesimo-22",
+  "page": 2,
+  "x": 35,
+  "y": 777.5999999999999,
+  "w": 665,
+  "h": 25,
+  "label": "Trucchetti e incantesimi riga 23"
+ },
+ {
+  "id": "incantesimo-23",
+  "page": 2,
+  "x": 35,
+  "y": 802.75,
+  "w": 665,
+  "h": 25,
+  "label": "Trucchetti e incantesimi riga 24"
+ },
+ {
+  "id": "incantesimo-24",
+  "page": 2,
+  "x": 35,
+  "y": 827.8999999999999,
+  "w": 665,
+  "h": 25,
+  "label": "Trucchetti e incantesimi riga 25"
+ },
+ {
+  "id": "incantesimo-25",
+  "page": 2,
+  "x": 35,
+  "y": 853.05,
+  "w": 665,
+  "h": 25,
+  "label": "Trucchetti e incantesimi riga 26"
+ },
+ {
+  "id": "incantesimo-26",
+  "page": 2,
+  "x": 35,
+  "y": 878.2,
+  "w": 665,
+  "h": 25,
+  "label": "Trucchetti e incantesimi riga 27"
+ },
+ {
+  "id": "incantesimo-27",
+  "page": 2,
+  "x": 35,
+  "y": 903.3499999999999,
+  "w": 665,
+  "h": 25,
+  "label": "Trucchetti e incantesimi riga 28"
+ },
+ {
+  "id": "incantesimo-28",
+  "page": 2,
+  "x": 35,
+  "y": 928.5,
+  "w": 665,
+  "h": 25,
+  "label": "Trucchetti e incantesimi riga 29"
+ },
+ {
+  "id": "incantesimo-29",
+  "page": 2,
+  "x": 35,
+  "y": 953.6499999999999,
+  "w": 665,
+  "h": 25,
+  "label": "Trucchetti e incantesimi riga 30"
+ },
+ {
+  "id": "aspetto",
+  "page": 2,
+  "x": 675,
+  "y": 15,
+  "w": 310,
+  "h": 120,
+  "label": "Aspetto"
+ },
+ {
+  "id": "storia",
+  "page": 2,
+  "x": 675,
+  "y": 150,
+  "w": 310,
+  "h": 250,
+  "label": "Storia e tratti caratteriali"
+ },
+ {
+  "id": "lingue",
+  "page": 2,
+  "x": 675,
+  "y": 415,
+  "w": 310,
+  "h": 75,
+  "label": "Lingue"
+ },
+ {
+  "id": "equipaggiamento",
+  "page": 2,
+  "x": 675,
+  "y": 505,
+  "w": 310,
+  "h": 250,
+  "label": "Equipaggiamento"
+ },
+ {
+  "id": "sintonia",
+  "page": 2,
+  "x": 675,
+  "y": 755,
+  "w": 310,
+  "h": 105,
+  "label": "Sintonia con oggetti magici"
+ },
+ {
+  "id": "monete-0",
+  "page": 2,
+  "x": 683.5,
+  "y": 875,
+  "w": 54,
+  "h": 85,
+  "label": "Monete MR"
+ },
+ {
+  "id": "monete-1",
+  "page": 2,
+  "x": 742.5,
+  "y": 875,
+  "w": 54,
+  "h": 85,
+  "label": "Monete MA"
+ },
+ {
+  "id": "monete-2",
+  "page": 2,
+  "x": 801.5,
+  "y": 875,
+  "w": 54,
+  "h": 85,
+  "label": "Monete ME"
+ },
+ {
+  "id": "monete-3",
+  "page": 2,
+  "x": 859.5,
+  "y": 875,
+  "w": 54,
+  "h": 85,
+  "label": "Monete MO"
+ },
+ {
+  "id": "monete-4",
+  "page": 2,
+  "x": 918.5,
+  "y": 875,
+  "w": 54,
+  "h": 85,
+  "label": "Monete MP"
+ }
+]
