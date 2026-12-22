@@ -2903,6 +2903,7 @@ let directTool=null, directGroups=[], directQueue=Promise.resolve();
 let directGroupSeq=0, directStrokeSeq=0, directActiveStroke=null;
 let directEraserGesture=null, directPenActive=false, directPenSeenAt=0;
 let directBarrelEraser=false, directBarrelHeld=false, directBarrelPointerId=null;
+let directBarrelArmedAt=0;
 let directBarrelSource=null; // standard|hover1|contextmenu|mouse|key
 let directContactPointerId=null, directCanvasResizeTimer=null;
 let directRecognizeImpl=null; // solo test: sostituisce penRecognizeStrokes
@@ -3725,12 +3726,13 @@ function setDirectBarrelEraser(on,e,source){
      se anche la punta è a contatto: in hover il pulsante Gomma
      resta inattivo e nulla viene evidenziato. */
   if(on){
+    if(!directBarrelHeld) directBarrelArmedAt=Date.now();
     directBarrelHeld=true;
     if(e&&e.pointerId!=null) directBarrelPointerId=e.pointerId;
     if(source==='standard'||!directBarrelSource)
       directBarrelSource=source||directBarrelSource||'standard';
     if(directContactPointerId!=null&&!directBarrelEraser){
-      directBarrelEraser=true;
+      directBarrelEraser=true; directBarrelArmedAt=Date.now();
       updateDirectToolUI(); directStatus(directToolStatus());
       drawDirectInk();
     } else updateDirectToolUI();
@@ -3769,6 +3771,18 @@ function convertContactToEraser(e){
   // deve restare legato al contatto penna già in corso.
   startDirectEraserGesture(
     Object.assign({},e,{pointerId:directContactPointerId}),p);
+  drawDirectInk();
+  return true;
+}
+function beginBarrelContact(e){
+  // Chrome Android può non mandare pointerdown della punta col
+  // tasto già premuto: il primo move a pressione è il contatto.
+  directContactPointerId=e.pointerId;
+  directPenActive=true; directPenSeenAt=Date.now();
+  pointers.clear(); gesturePinched=false; swipePreview=false;
+  resizeDirectCanvas();
+  setDirectBarrelEraser(true,e,directBarrelSource);
+  startDirectEraserGesture(e,directPoint(e));
   drawDirectInk();
   return true;
 }
@@ -3860,6 +3874,8 @@ function directPointerMove(e){
       if(contact&&directContactPointerId===e.pointerId){
         convertContactToEraser(e); return true;
       }
+      if(contact&&directContactPointerId==null)
+        return beginBarrelContact(e);
       if(!contact) return true;
     }
     if(!barrel&&directHoverButtonSignal(e)&&!directBarrelHeld){
@@ -3874,6 +3890,9 @@ function directPointerMove(e){
       setDirectBarrelEraser(false,e);
       return true;
     }
+    if(directBarrelHeld&&directContactPointerId==null
+       &&(e.pressure||0)>0&&((e.buttons||0)&1)!==0)
+      return beginBarrelContact(e);
     if(!barrel&&directBarrelHeld
        &&directBarrelSource==='standard'
        &&directBarrelPointerId===e.pointerId){
@@ -3931,6 +3950,11 @@ function directPointerUp(e){
        &&directContactPointerId!==e.pointerId){
       setDirectBarrelEraser(false,e); return true;
     }
+  }
+  if(directContactPointerId==='contextmenu'&&e.pointerType==='pen'){
+    return directPointerUp({pointerId:'contextmenu',pointerType:'pen',
+      clientX:e.clientX,clientY:e.clientY,pressure:0,buttons:1,button:0,
+      timeStamp:e.timeStamp||Date.now(),preventDefault(){}});
   }
   if(directContactPointerId!==e.pointerId){
     if(e.pointerType==='pen'){ directPenActive=false; directPenSeenAt=Date.now(); }
@@ -4050,6 +4074,12 @@ function directMouseButton(e){
     if(directContactPointerId!=null&&!wasBarrel)
       convertContactToEraser(e);
   } else if(e.type==='mouseup'){
+    if(directContactPointerId!=null&&directBarrelEraser
+       &&Date.now()-directBarrelArmedAt<800)
+      // mouseup destro di compatibilità sintetizzato da Chrome
+      // subito dopo contextmenu/contatto: la penna è ancora giù,
+      // non è il rilascio del tasto.
+      return true;
     if(directContactPointerId==='contextmenu'){
       const synthetic={pointerId:'contextmenu',pointerType:'pen',
         clientX:e.clientX,clientY:e.clientY,pressure:0,buttons:0,
