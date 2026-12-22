@@ -551,6 +551,239 @@ function conditionsHtml(c){
 }
 function logRoll(r){ state.rollLog = [r, ...state.rollLog].slice(0,60); save(); announce(`${r.label}: ${r.total}. ${r.detail}`); }
 
+/* ============================================================
+   Penna/gomma immediate sulla scheda (richiesta Luca 2026-12-22).
+   Ogni valore blu modificabile ha una destinazione stabile
+   (meta nelle etichette): la penna scrive sopra la pagina e il
+   testo riconosciuto si aggiunge alla fine di ciò che resta;
+   la gomma cancella singole lettere dal valore vero. I valori
+   derivati (modificatori, bonus abilità, CD, passiva, rombi)
+   non hanno meta e non possono essere corrotti.
+   ============================================================ */
+const directDrafts = new Map(); // personaggio -> Map(key -> testo rimasto non rappresentabile)
+function directDraftGet(key, ch){
+  const m=directDrafts.get(ch||C());
+  return m ? m.get(key) : undefined;
+}
+function directRawWithDraft(key, raw, ch){
+  const d = directDraftGet(key,ch);
+  return d == null ? raw : d;
+}
+function directSetDraft(key, raw, ch){
+  const owner=ch||C();
+  let m=directDrafts.get(owner);
+  if(raw == null){ if(m){ m.delete(key); if(!m.size) directDrafts.delete(owner); } }
+  else { if(!m){ m=new Map(); directDrafts.set(owner,m); } m.set(key,String(raw)); }
+}
+function directDisplayMap(display, raw, prefix='', suffix=''){
+  // Mappa carattere mostrato -> indice nel valore grezzo (-1 = non cancellabile).
+  const map = [];
+  for(let i=0;i<prefix.length;i++) map.push(-1);
+  for(let i=0;i<raw.length;i++) map.push(i);
+  for(let i=0;i<suffix.length;i++) map.push(-1);
+  return map.length === display.length ? map : display.split('').map((_,i)=>i<raw.length?i:-1);
+}
+function directTextSpec(key, label, get, set, opts={}){
+  return {key, label, kind:opts.multiline?'multiline':'text',
+    ocrKind:opts.ocrKind||(opts.multiline?'multiline':'text'),
+    cap:opts.cap||TEXT_CAP_SHORT,
+    getRaw:c=>String(get(c)??''),
+    setRaw:(raw,ch)=>{ set(ch,String(raw).slice(0,opts.cap||TEXT_CAP_SHORT)); return true; },
+    display:raw=>raw,
+    map:(display,raw)=>display.split('').map((_,i)=>i)};
+}
+function directNumSpec(key, label, get, set, opts={}){
+  const min=opts.min??0, max=opts.max??999;
+  return {key, label, kind:'number', ocrKind:'number', min, max,
+    getRaw:c=>String(get(c)??''),
+    setRaw:(raw,ch)=>{
+      const t=String(raw).trim();
+      if(!t || t==='-' || t==='+'){ set(ch, opts.emptyValue ?? min); return false; }
+      const n=Number(t.replace(',','.'));
+      if(!Number.isFinite(n)) return false;
+      set(ch, Math.max(min, Math.min(max, Math.round(n))));
+      return true;
+    },
+    display:(raw,c)=>opts.display?opts.display(raw,c):raw,
+    map:(display,raw,c)=>opts.map?opts.map(display,raw,c)
+      :directDisplayMap(display,raw,
+        display.startsWith('+')&&!raw.startsWith('+')?'+':'',
+        display.endsWith('°')?'°':'')};
+}
+function directTargetSpec(key){
+  if(!key || typeof key!=='string') return null;
+  const [type,a,b] = key.split(':');
+  const textField=(field,label,multiline=false,cap=TEXT_CAP_SHORT)=>
+    directTextSpec(key,label,c=>c[field],(ch,v)=>{ch[field]=v;},{multiline,cap});
+  if(type==='text'){
+    const fields={name:'Nome del personaggio',background:'Background',clazz:'Classe',
+      species:'Specie',subclass:'Sottoclasse',speed:'Velocità',size:'Taglia',
+      alignment:'Allineamento'};
+    return fields[a]?textField(a,fields[a]):null;
+  }
+  if(type==='long'){
+    const fields={classFeatures:'Privilegi di classe',speciesTraits:'Tratti della specie',
+      feats:'Talenti',appearance:'Aspetto',story:'Storia e tratti caratteriali',
+      languages:'Lingue',equipment:'Equipaggiamento'};
+    return fields[a]?textField(a,fields[a],true,TEXT_CAP_LONG):null;
+  }
+  if(type==='training'){
+    const subset=c=>{
+      const lines=String(c.training||'').split('\n').filter(Boolean);
+      return {
+        armor:lines.filter(l=>/armatur/i.test(l)),
+        tools:lines.filter(l=>/strument/i.test(l)),
+        weapons:lines.filter(l=>!/strument/i.test(l)&&!/armatur/i.test(l))
+      };
+    };
+    const part=a==='tools'?'tools':'weapons';
+    return directTextSpec(key,a==='tools'?'Strumenti':'Armi addestrate',
+      c=>subset(c)[part].join('\n'),
+      (ch,v)=>{
+        const s=subset(ch), lines=v.split('\n').map(x=>x.trim()).filter(Boolean);
+        if(part==='tools') s.tools=lines; else s.weapons=lines;
+        ch.training=[...s.armor,...s.weapons,...s.tools].join('\n');
+      },{multiline:true,cap:TEXT_CAP_LONG});
+  }
+  if(type==='attunement'){
+    const i=Math.max(0,Math.min(2,+a||0));
+    return directTextSpec(key,'Sintonia con oggetti magici',
+      c=>String(c.attunement||'').split('\n')[i]||'',
+      (ch,v)=>{
+        const lines=String(ch.attunement||'').split('\n');
+        while(lines.length<3) lines.push('');
+        lines[i]=v.trim();
+        while(lines.length&&!lines[lines.length-1].trim()) lines.pop();
+        ch.attunement=lines.join('\n');
+      },{cap:TEXT_CAP_SHORT});
+  }
+  if(type==='weapon'){
+    const i=Math.max(0,Math.min(5,+a||0)), field=b;
+    const labels={name:'Nome arma',bonus:'Bonus attacco / CD',damage:'Danno e tipo',notes:'Note arma'};
+    if(!labels[field]) return null;
+    return directTextSpec(key,labels[field],
+      c=>c.weapons[i][field],(ch,v)=>{ch.weapons[i][field]=v;},
+      {ocrKind:field==='bonus'?'per-character':'text'});
+  }
+  if(type==='spell'){
+    const i=Math.max(0,Math.min(29,+a||0));
+    if(b==='name') return directTextSpec(key,'Nome incantesimo',
+      c=>c.spellRows[i].name,
+      (ch,v)=>{
+        ch.spellRows[i].name=v;
+        const found=(typeof SPELLS!=='undefined'?SPELLS:[])
+          .find(s=>norm(s.name)===norm(v.trim()));
+        ch.spellRows[i].spellId=found?found.id:'';
+        if(found) ch.spellRows[i].level=found.level;
+      });
+    if(b==='notes') return directTextSpec(key,'Note incantesimo',
+      c=>c.spellRows[i].notes,(ch,v)=>{ch.spellRows[i].notes=v;});
+    return null;
+  }
+  if(type==='choice'&&a==='spellAbility'){
+    return {key,label:'Caratteristica da incantatore',kind:'choice',ocrKind:'text',
+      getRaw:c=>ABILITIES[c.spellAbility],
+      setRaw:(raw,ch)=>{
+        const t=norm(raw).trim();
+        const exact=ABILITIES.findIndex(x=>norm(x)===t);
+        const pref=ABILITIES.map((x,i)=>[x,i]).filter(([x])=>norm(x).startsWith(t)&&t.length>=3);
+        const idx=exact>=0?exact:(pref.length===1?pref[0][1]:-1);
+        if(idx<0) return false;
+        ch.spellAbility=idx; return true;
+      },
+      display:raw=>raw,
+      map:(display,raw)=>display.split('').map((_,i)=>i)};
+  }
+  if(type!=='num') return null;
+  const signedDisplay=raw=>raw.startsWith('-')?raw:'+'+raw;
+  switch(a){
+    case 'level': return directNumSpec(key,'Livello',c=>c.level,
+      (ch,v)=>applyLevelChange(ch,v,false),
+      {min:1,max:20,emptyValue:1,display:raw=>raw+'°'});
+    case 'xp': return directNumSpec(key,'Punti esperienza',c=>c.xp,
+      (ch,v)=>{ch.xp=v;},{min:0,max:999999});
+    case 'armorClass': return directNumSpec(key,'Classe Armatura',c=>c.armorClass,
+      (ch,v)=>{ch.armorClass=v;},{min:1,max:40,emptyValue:1});
+    case 'hpCurrent': return directNumSpec(key,'Punti Ferita correnti',c=>c.hpCurrent,
+      (ch,v)=>{ch.hpCurrent=Math.min(v,ch.hpMax);},{min:0,max:999});
+    case 'hpTemp': return directNumSpec(key,'Punti Ferita temporanei',c=>c.hpTemp,
+      (ch,v)=>{ch.hpTemp=v;},{min:0,max:999,
+        display:raw=>raw==='0'?'—':'+'+raw,
+        map:(display,raw)=>raw==='0'?[-1]:directDisplayMap(display,raw,'+')});
+    case 'hpMax': return directNumSpec(key,'Punti Ferita massimi',c=>c.hpMax,
+      (ch,v)=>{ch.hpMax=v;ch.hpCurrent=Math.min(ch.hpCurrent,v);},
+      {min:1,max:999,emptyValue:1});
+    case 'hitDiceSpent': return directNumSpec(key,'Dadi Vita spesi',c=>c.hitDiceSpent,
+      (ch,v)=>{ch.hitDiceSpent=Math.min(v,ch.hitDiceMax);},{min:0,max:20});
+    case 'hitDiceMax': return directNumSpec(key,'Dadi Vita massimi',c=>c.hitDiceMax,
+      (ch,v)=>{ch.hitDiceMax=v;ch.hitDiceSpent=Math.min(ch.hitDiceSpent,v);},
+      {min:0,max:20,display:(raw,c)=>`${raw} (d${c.hitDie})`,
+       map:(display,raw,c)=>directDisplayMap(display,raw,'',` (d${c.hitDie})`)});
+    case 'profBonus': return directNumSpec(key,'Bonus di competenza',c=>c.profBonus,
+      (ch,v)=>{ch.profBonus=v;},{min:0,max:10,display:signedDisplay});
+    case 'initiative': return directNumSpec(key,'Iniziativa',
+      c=>c.initiativeOverride ?? D.mod(c,1),
+      (ch,v)=>{ch.initiativeOverride=v;},
+      {min:-10,max:20,emptyValue:null,display:signedDisplay,
+       setRaw:undefined});
+    case 'score': {
+      const i=Math.max(0,Math.min(5,+b||0));
+      return directNumSpec(key,'Punteggio '+ABILITIES[i],c=>c.scores[i],
+        (ch,v)=>{ch.scores[i]=v;},{min:1,max:30,emptyValue:1});
+    }
+    case 'slotTotal': {
+      const lv=Math.max(1,Math.min(9,+b||1));
+      return directNumSpec(key,'Slot totali livello '+lv,c=>c.slotsTotal[lv-1],
+        (ch,v)=>{ch.slotsTotal[lv-1]=v;
+          ch.slotsSpent[lv-1]=Math.min(ch.slotsSpent[lv-1],v);},
+        {min:0,max:SLOT_CAPS[lv-1]});
+    }
+    case 'spellLevel': {
+      const i=Math.max(0,Math.min(29,+b||0));
+      return directNumSpec(key,'Livello incantesimo',c=>c.spellRows[i].level,
+        (ch,v)=>{ch.spellRows[i].level=v;},
+        {min:0,max:9,display:raw=>raw==='0'?'T':raw,
+         map:(display,raw)=>raw==='0'?[0]:[0]});
+    }
+    case 'coin': {
+      const i=Math.max(0,Math.min(4,+b||0));
+      const names=['Monete di rame','Monete d’argento','Monete di electrum',
+        'Monete d’oro','Monete di platino'];
+      return directNumSpec(key,names[i],c=>c.coins[i],
+        (ch,v)=>{ch.coins[i]=v;},{min:0,max:999999999});
+    }
+  }
+  return null;
+}
+/* Iniziativa svuotata = torna automatica (override null), non 0. */
+function directApplyRaw(spec, raw, ch){
+  if(spec.key==='num:initiative' && !/[0-9]/.test(String(raw))){
+    ch.initiativeOverride=null; return false;
+  }
+  return spec.setRaw(raw,ch);
+}
+function directJoinText(existing, recognized, kind, joinHint){
+  const cur=String(existing||''), add=String(recognized||'').trim();
+  if(!add) return cur;
+  if(!cur) return add;
+  if(kind==='number'){
+    const clean=cleanOcrNumber(add).replace(/^\+/,'');
+    if(!clean) return cur;
+    if(cur==='-'||cur==='+') return cur+clean.replace(/^-/,'');
+    return cur+clean.replace(/^-/,'');
+  }
+  if(joinHint==='none') return cur+add;
+  if(joinHint==='newline') return cur.replace(/\s+$/,'')+'\n'+add;
+  if(/[\s\n]$/.test(cur)) return cur+add;
+  if(/^[,.;:!?%)\]]/.test(add)) return cur+add;
+  if(/[-'’/]$/.test(cur)) return cur+add;
+  if(joinHint==='space') return cur.replace(/\s+$/,'')+' '+add;
+  return kind==='multiline' ? cur+'\n'+add : cur+' '+add;
+}
+function directEraseRaw(raw, deleted){
+  return String(raw||'').split('').filter((_,i)=>!deleted.has(i)).join('');
+}
+
 /* Etichette valori sulla scheda: ogni scritta è ancorata al CENTRO della
    sua casella/riga/colonna stampata (coordinate normalizzate 0-1000,
    misurate sulla scheda reale). add(cx, cy, w, h, ...) definisce la
@@ -559,35 +792,43 @@ function logRoll(r){ state.rollLog = [r, ...state.rollLog].slice(0,60); save(); 
    Mappa condivisa e identica con lo Space (client/src/character.ts). */
 function labelsFor(c, pg){
   const out = [];
-  const add = (cx,cy,w,h,text,size=15,cls='') => {
-    if(text !== '' && text != null) out.push({cx,cy,w,h,text:String(text),size,cls});
+  const add = (cx,cy,w,h,text,size=15,cls='',meta=null) => {
+    let shown=String(text??'');
+    if(meta){
+      const draft=directDraftGet(meta,c);
+      if(draft!=null){
+        const spec=directTargetSpec(meta);
+        shown=!draft?'':(spec?spec.display(draft,c):draft);
+      }
+    }
+    if(shown !== '' || meta) out.push({cx,cy,w,h,text:shown,size,cls,meta});
   };
-  const block = (cx,cy,w,h,text,size=11,cls='block') => add(cx,cy,w,h,text,size,cls);
+  const block = (cx,cy,w,h,text,size=11,cls='block',meta=null) => add(cx,cy,w,h,text,size,cls,meta);
   if(pg === 1){
     // Coordinate misurate sui pixel stampati (audit 2026-12-21):
     // centro ottico dello spazio utile, etichette stampate escluse.
-    add(229.7,28.8,360,26,c.name,17,'bold wrap');
-    add(139.2,57,190,24,c.background,12.5,'wrap');
-    add(329.1,57,160,24,c.clazz,13,'wrap');
-    add(138.9,85,190,24,c.species,13,'wrap');
-    add(337,85,175,24,c.subclass,13,'wrap');
-    add(458.5,39.8,80,36,c.level+'°',25,'bold');
-    add(458.5,78.6,64,18,c.xp,11.5);
-    add(563,66,72,36,c.armorClass,26,'bold');
+    add(229.7,28.8,360,26,c.name,17,'bold wrap','text:name');
+    add(139.2,57,190,24,c.background,12.5,'wrap','text:background');
+    add(329.1,57,160,24,c.clazz,13,'wrap','text:clazz');
+    add(138.9,85,190,24,c.species,13,'wrap','text:species');
+    add(337,85,175,24,c.subclass,13,'wrap','text:subclass');
+    add(458.5,39.8,80,36,c.level+'°',25,'bold','num:level');
+    add(458.5,78.6,64,18,c.xp,11.5,'','num:xp');
+    add(563,66,72,36,c.armorClass,26,'bold','num:armorClass');
     if(c.shield) add(563,98.5,18,18,'◆',11,'red diamond');
-    add(668,62.6,100,46,c.hpCurrent,28,'bold'+(c.hpCurrent<=c.hpMax/4?' red':''));
-    add(762,47.8,76,24,c.hpTemp>0?'+'+c.hpTemp:'—',15);
-    add(762,82.7,76,20,c.hpMax,13.5);
-    add(848,47.8,76,24,c.hitDiceSpent,15);
-    add(848,82.7,76,20,`${c.hitDiceMax} (d${c.hitDie})`,11.5);
+    add(668,62.6,100,46,c.hpCurrent,28,'bold'+(c.hpCurrent<=c.hpMax/4?' red':''),'num:hpCurrent');
+    add(762,47.8,76,24,c.hpTemp>0?'+'+c.hpTemp:'—',15,'','num:hpTemp');
+    add(762,82.7,76,20,c.hpMax,13.5,'','num:hpMax');
+    add(848,47.8,76,24,c.hitDiceSpent,15,'','num:hitDiceSpent');
+    add(848,82.7,76,20,`${c.hitDiceMax} (d${c.hitDie})`,11.5,'','num:hitDiceMax');
     [905.4,923.6,941.8].forEach((x,i)=>{
       if(i<c.deathSuccess) add(x,62.3,15,15,'◆',10,'red diamond');
       if(i<c.deathFail) add(x,90,15,15,'◆',10,'red diamond');
     });
-    add(95.5,194.8,140,44,signed(c.profBonus),30,'bold');
-    add(435,181.9,128,34,signed(D.initiative(c)),23,'bold');
-    add(592,181.8,128,34,c.speed,21,'bold wrap');
-    add(748.5,181.6,128,34,c.size,18,'bold wrap');
+    add(95.5,194.8,140,44,signed(c.profBonus),30,'bold','num:profBonus');
+    add(435,181.9,128,34,signed(D.initiative(c)),23,'bold','num:initiative');
+    add(592,181.8,128,34,c.speed,21,'bold wrap','text:speed');
+    add(748.5,181.6,128,34,c.size,18,'bold wrap','text:size');
     add(906.5,181.9,133,34,D.passive(c),23,'bold');
     // [idx, modCx, modCy, scoreCx, scoreCy, dotCx, bonusCx, rowCenters]
     const blocks=[
@@ -600,7 +841,7 @@ function labelsFor(c, pg){
     ];
     for(const [idx,modCx,modCy,scoreCx,scoreCy,dotCx,bonusCx,rowCenters] of blocks){
       add(modCx,modCy,58,36,signed(D.mod(c,idx)),22,'bold');
-      add(scoreCx,scoreCy,42,22,c.scores[idx],15,'bold');
+      add(scoreCx,scoreCy,42,22,c.scores[idx],15,'bold','num:score:'+idx);
       const rows=[['ts',D.save(c,idx)], ...SKILLS.filter(s=>s[1]===idx).map(s=>[s[0],D.skill(c,s[0])])];
       rows.forEach(([kind,bonus],i)=>{
         const centerY=rowCenters[i] ?? rowCenters[rowCenters.length-1] ?? 0;
@@ -622,22 +863,22 @@ function labelsFor(c, pg){
     const trainLines=train.split('\n').filter(Boolean);
     const toolLines=trainLines.filter(l=>/strument/i.test(l));
     const weaponLines=trainLines.filter(l=>!/strument/i.test(l) && !/armatur/i.test(l));
-    block(183,897,316,50,weaponLines.join('\n'),10.5);
-    block(183,961,316,34,toolLines.join('\n'),10.5);
+    block(183,897,316,50,weaponLines.join('\n'),10.5,'block','training:weapons');
+    block(183,961,316,34,toolLines.join('\n'),10.5,'block','training:tools');
     c.weapons.forEach((w,i)=>{
       const cy=i===0?265.1:288+25.12*(i-1);
-      add(464.5,cy,185,22,w.name,12.5);
-      add(594.5,cy,74,22,w.bonus,13);
-      add(698.5,cy,120,22,w.damage,11.5);
-      add(868.5,cy,190,22,w.notes,10.5);
+      add(464.5,cy,185,22,w.name,12.5,'','weapon:'+i+':name');
+      add(594.5,cy,74,22,w.bonus,13,'','weapon:'+i+':bonus');
+      add(698.5,cy,120,22,w.damage,11.5,'','weapon:'+i+':damage');
+      add(868.5,cy,190,22,w.notes,10.5,'','weapon:'+i+':notes');
     });
     // Privilegi: due colonne stampate, testo in due colonne con vuoto
     // centrale sulla linea divisoria (mai attraversata).
-    block(676,584.5,580,261,c.classFeatures,11.5,'block cols');
-    block(513,872,270,212,c.speciesTraits,11);
-    block(829.5,872,270,212,c.feats,11);
+    block(676,584.5,580,261,c.classFeatures,11.5,'block cols','long:classFeatures');
+    block(513,872,270,212,c.speciesTraits,11,'block','long:speciesTraits');
+    block(829.5,872,270,212,c.feats,11,'block','long:feats');
   } else {
-    add(121.5,29.6,200,26,ABILITIES[c.spellAbility],15,'bold');
+    add(121.5,29.6,200,26,ABILITIES[c.spellAbility],15,'bold','choice:spellAbility');
     add(47.5,76.3,56,28,signed(D.spellMod(c)),17,'bold');
     add(47.5,112,56,28,D.spellDc(c),17,'bold');
     add(47.5,148.2,56,28,signed(D.spellAttack(c)),17,'bold');
@@ -647,17 +888,18 @@ function labelsFor(c, pg){
     for(let lv=1;lv<=9;lv++){
       const col=slotCols[Math.floor((lv-1)/3)], cy=slotCy[(lv-1)%3];
       const total=c.slotsTotal[lv-1], spent=c.slotsSpent[lv-1];
+      add(col[0],cy,26,18,total>0?total:'',12,'bold','num:slotTotal:'+lv);
       if(total>0){
-        add(col[0],cy,26,18,total,12,'bold');
         for(let i=0;i<Math.min(total,slotPrinted[lv-1]);i++)
           if(i<spent) add(col[1]+i*15.55,cy,13,13,'◆',9,'red diamond');
       }
     }
     c.spellRows.forEach((row,i)=>{
-      if(!row.name) return;
       const cy=236.8+25.15*i, spell=SPELLS_BY_ID[row.spellId];
-      add(41,cy,30,20,row.level===0?'T':row.level,12.5);
-      add(159.5,cy,185,20,row.name,13,spell&&spell.name===c.concentration?'bold':'');
+      add(41,cy,30,20,row.name?(row.level===0?'T':row.level):(row.level>0?row.level:''),12.5,'','num:spellLevel:'+i);
+      add(159.5,cy,185,20,row.name,13,spell&&spell.name===c.concentration?'bold':'','spell:'+i+':name');
+      add(579.5,cy,150,20,row.notes,10.5,'','spell:'+i+':notes');
+      if(!row.name) return;
       if(spell){
         add(281,cy,54,20,spell.castingTime.replace('azione bonus','az. bonus').replace('azione','az.').replace('reazione','reaz.'),9.5);
         add(347,cy,72,20,spell.range.replace(' metri',' m').replace('contatto','cont.'),9.5);
@@ -665,18 +907,18 @@ function labelsFor(c, pg){
         if(spell.ritual) add(439.8,cy+3.3,13,13,'◆',9,'red diamond');
         if((spell.components||'').includes('M')) add(475.6,cy+3.3,13,13,'◆',9,'red diamond');
       }
-      add(579.5,cy,150,20,row.notes,10.5);
     });
-    block(829.5,88,270,86,c.appearance,11);
-    block(829.5,269.5,270,175,c.story,11);
-    add(829.5,381.5,260,22,c.alignment,12,'wrap');
-    block(829.5,463,270,38,c.languages,11.5);
-    block(829.5,643,270,222,c.equipment,11);
-    String(c.attunement||'').split('\n').slice(0,3).forEach((line,i)=>{
-      add(848,[780.1,802.4,828.3][i],230,20,line,11);
+    block(829.5,88,270,86,c.appearance,11,'block','long:appearance');
+    block(829.5,269.5,270,175,c.story,11,'block','long:story');
+    add(829.5,381.5,260,22,c.alignment,12,'wrap','text:alignment');
+    block(829.5,463,270,38,c.languages,11.5,'block','long:languages');
+    block(829.5,643,270,222,c.equipment,11,'block','long:equipment');
+    [0,1,2].forEach(i=>{
+      const line=String(c.attunement||'').split('\n')[i]||'';
+      add(848,[780.1,802.4,828.3][i],230,20,line,11,'','attunement:'+i);
     });
     [710.5,769.5,828.5,886.5,945.5].forEach((x,i)=>{
-      if(c.coins[i]) add(x,923,44,26,c.coins[i],16,'bold');
+      add(x,923,44,26,c.coins[i]?c.coins[i]:'',16,'bold','num:coin:'+i);
     });
   }
   return out;
@@ -781,6 +1023,7 @@ function layout(){
   applyTransform(true);
   renderLabels();
   renderHotspots();
+  if(typeof resizeDirectCanvas==='function') resizeDirectCanvas();
   // Rotazione/resize/tastiera durante il morph: il bersaglio del
   // ghost non esiste piu', si atterra subito nello stato finale.
   if(typeof morphActive!=='undefined' && morphActive) snapMorphToFinal();
@@ -842,7 +1085,7 @@ function focusHotspot(id){
    cambio pagina ripetuto); la cache shrink evita di rimisurare
    con Range ogni etichetta a ogni stepper/cambio pagina: si
    misura solo ciò che è cambiato (testo/casella/larghezza). */
-let labelsKey = '', charVersion = 0;
+let labelsKey = '', charVersion = 0, currentLabels = [];
 const shrinkCache = new Map();
 function renderLabels(){
   const fs = sheetW / 1000;
@@ -852,10 +1095,11 @@ function renderLabels(){
   if(key === labelsKey && $('labels').innerHTML) return;
   labelsKey = key;
   const labels = labelsFor(C(), page);
+  currentLabels = labels;
   const shrinkKey = l => l.text+'|'+l.size+'|'+l.w+'x'+l.h+'|'+Math.round(sheetW);
   $('labels').innerHTML = labels.map(l => {
     const cached = shrinkCache.get(shrinkKey(l));
-    return `<div class="label ${l.cls}" data-size="${l.size}" data-shrink="${cached==null?'':'1'}" style="left:${(l.cx-l.w/2)/10}%;top:${(l.cy-l.h/2)/10}%;` +
+    return `<div class="label ${l.cls}" data-size="${l.size}" data-shrink="${cached==null?'':'1'}"${l.meta?` data-direct-target="${esc(l.meta)}"`:''} style="left:${(l.cx-l.w/2)/10}%;top:${(l.cy-l.h/2)/10}%;` +
     `width:${l.w/10}%;height:${l.h/10}%;font-size:${cached==null?l.size*fs:cached}px"><span class="label-text">${esc(l.text)}</span></div>`;
   }).join('');
   // Riduzione automatica: valori lunghi restano centrati nella casella.
@@ -920,6 +1164,7 @@ function setPage(p, announcePage=false){
   if(bp2){ bp2.classList.toggle('active', p === 2);
     if(p===2) bp2.setAttribute('aria-current','page'); else bp2.removeAttribute('aria-current'); }
   resetZoom(); renderHotspots(); renderLabels();
+  if(typeof drawDirectInk==='function') drawDirectInk();
   if(announcePage&&changed) announce(`Pagina ${p}`);
 }
 /* Coordinate schermo -> coordinate scheda normalizzate 0-1000 */
@@ -971,6 +1216,8 @@ const pointers = new Map();
 let downAt = null, downPos = null, moved = 0, pinchDist = 0, lastTap = 0, lastTapPos = null;
 let gesturePinched = false, swipePreview = false;
 stage.addEventListener('pointerdown', e => {
+  if(currentSheet||penState) return;
+  if(typeof directTool!=='undefined'&&directTool&&directPointerDown(e)) return;
   if(e.pointerType==='mouse' && e.button>0) return;
   markSheetAnimating();
   try{ stage.setPointerCapture(e.pointerId); }catch(err){}
@@ -982,8 +1229,9 @@ stage.addEventListener('pointerdown', e => {
     const [a,b] = [...pointers.values()];
     pinchDist = Math.hypot(a.x-b.x, a.y-b.y);
   }
-}, {passive:true});
+}, {passive:false});
 stage.addEventListener('pointermove', e => {
+  if(typeof directTool!=='undefined'&&directTool&&directPointerMove(e)) return;
   if(!pointers.has(e.pointerId)) return;
   const prev = pointers.get(e.pointerId);
   const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
@@ -1010,8 +1258,13 @@ stage.addEventListener('pointermove', e => {
       }
     }
   }
-}, {passive:true});
+}, {passive:false});
 function endPointer(e){
+  if(typeof directTool!=='undefined'&&directTool&&directPointerUp(e)){
+    pointers.delete(e.pointerId);
+    if(e.pointerType==='touch'&&pointers.size===0){ downPos=null; moved=0; gesturePinched=false; swipePreview=false; }
+    return;
+  }
   const wasSingle = pointers.size === 1;
   pointers.delete(e.pointerId);
   if(gesturePinched){
@@ -1040,6 +1293,14 @@ function endPointer(e){
     } else applyTransform(true);
     return;
   }
+  if(typeof directTool!=='undefined'&&directTool&&e.pointerType==='touch'){
+    // Dito in modalità Penna/Gomma: naviga e cambia pagina,
+    // ma il tap non apre la finestrella finché il tool è attivo.
+    if(moved<10) directStatus(directTool==='pen'
+      ? 'Penna attiva: scrivi con la penna su una casella, oppure tocca Penna per tornare ai tocchi.'
+      : 'Gomma attiva: cancella con la penna, oppure tocca Gomma per tornare ai tocchi.');
+    return;
+  }
   const quick = Date.now() - (downAt||0) < 700;
   if(moved < 10 && quick){
     const hit = hitAt(e.clientX, e.clientY);
@@ -1052,8 +1313,9 @@ function endPointer(e){
     } else { lastTap = now; lastTapPos = {x:e.clientX, y:e.clientY}; }
   }
 }
-stage.addEventListener('pointerup', endPointer, {passive:true});
+stage.addEventListener('pointerup', endPointer, {passive:false});
 stage.addEventListener('pointercancel', e => {
+  if(typeof directTool!=='undefined'&&directTool) directPointerCancel(e);
   pointers.delete(e.pointerId);
   if(pointers.size===0){
     gesturePinched=false; downPos=null; moved=0; swipePreview=false;
@@ -1136,6 +1398,7 @@ if($('hotspots')) $('hotspots').addEventListener('keydown', e => {
 });
 document.addEventListener('click', e => {
   const btn=e.target.closest ? e.target.closest('[data-hotspot]') : null;
+  if(typeof directTool!=='undefined'&&directTool) return;
   if(!btn||e.detail>0) return; // tocco/mouse: gia' gestito dallo stage
   const h=HOTSPOTS.find(x=>x.id===btn.dataset.hotspot&&x.page===page);
   if(h) openSheet(h.id, hotspotRect(h));
@@ -1826,7 +2089,7 @@ window.addEventListener('popstate', () => {
   else if(currentSheet) closeSheet(true);
 });
 document.addEventListener('keydown', e => {
-  if(e.key === 'Escape'){ if(penState) closePen(); else if(!$('dialog-backdrop').hidden) closeDialog(); else closeSheet(); }
+  if(e.key === 'Escape'){ if(penState) closePen(); else if(!$('dialog-backdrop').hidden) closeDialog(); else if(currentSheet) closeSheet(); else if(typeof directTool!=='undefined'&&directTool) setDirectTool(directTool); }
   if(e.key === 'Tab'){
     const root = penState ? $('pen-dialog')
       : !$('dialog-backdrop').hidden ? $('dialog')
@@ -2521,6 +2784,483 @@ async function penRecognizeStrokes(strokes,kind){
   return {text,raw,alternatives,
           confidence:lines.length?confSum/lines.length:0};
 }
+/* --- Penna/gomma immediate sulla pagina (2026-12-22) ---
+   Nessuna finestrella nel percorso principale: si scrive sopra
+   la scheda, i tratti vanno alla casella sottostante e dopo una
+   breve pausa il riconoscimento locale aggiunge il testo alla
+   fine di ciò che resta. La gomma cancella lettere già scritte
+   in blu (anche in mezzo) e tratti non ancora riconosciuti. */
+let directTool=null, directGroups=[], directQueue=Promise.resolve();
+let directGroupSeq=0, directStrokeSeq=0, directActiveStroke=null;
+let directEraserGesture=null, directPenActive=false, directPenSeenAt=0;
+let directRecognizeImpl=null; // solo test: sostituisce penRecognizeStrokes
+function directStatus(msg){
+  const el=$('direct-status');
+  if(el){ el.hidden=!msg; el.textContent=msg||''; }
+  if(msg) announce(msg);
+}
+function setDirectTool(tool){
+  directTool = directTool===tool ? null : tool;
+  document.body.classList.toggle('direct-pen',directTool==='pen');
+  document.body.classList.toggle('direct-eraser',directTool==='eraser');
+  const bp=$('btn-direct-pen'), be=$('btn-direct-eraser');
+  if(bp) bp.setAttribute('aria-pressed',String(directTool==='pen'));
+  if(be) be.setAttribute('aria-pressed',String(directTool==='eraser'));
+  if(directTool==='pen'){
+    prewarmPenEngine();
+    directStatus('Penna attiva: scrivi direttamente su una casella. Tocca Penna per uscire.');
+  } else if(directTool==='eraser'){
+    directStatus('Gomma attiva: passa sopra lettere o tratti da cancellare. Tocca Gomma per uscire.');
+  } else {
+    // Bozze non rappresentabili (numero svuotato, scelta parziale)
+    // scadono all'uscita, salvo quelle attese da tratti in coda.
+    const pending=new Set(directGroups.map(g=>g.character));
+    [...directDrafts.keys()].forEach(ch=>{ if(!pending.has(ch)) directDrafts.delete(ch); });
+    charVersion++; renderLabels();
+    directStatus('');
+    announce('Modalità penna/gomma chiusa: tocchi normali sulle caselle.');
+  }
+  drawDirectInk();
+  return directTool;
+}
+function directCanvas(){
+  return typeof document!=='undefined' ? $('direct-ink') : null;
+}
+function resizeDirectCanvas(){
+  const canvas=directCanvas(); if(!canvas||!sheetW) return;
+  const dpr=Math.min(2,(typeof window!=='undefined'&&window.devicePixelRatio)||1);
+  const w=Math.max(1,Math.round(sheetW*dpr)), h=Math.max(1,Math.round(sheetH*dpr));
+  if(canvas.width!==w||canvas.height!==h){ canvas.width=w; canvas.height=h; }
+  drawDirectInk();
+}
+function drawDirectInk(){
+  const canvas=directCanvas(); if(!canvas||!canvas.getContext) return;
+  const ctx=canvas.getContext('2d'); if(!ctx||typeof ctx.clearRect!=='function') return;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  const sx=canvas.width/1000, sy=canvas.height/1000;
+  const drawStroke=(stroke,failed)=>{
+    const pts=stroke.points; if(!pts.length) return;
+    ctx.strokeStyle=failed?'#9b2226':'#1e3a8a';
+    ctx.fillStyle=ctx.strokeStyle;
+    ctx.lineCap='round'; ctx.lineJoin='round';
+    if(pts.length===1){
+      ctx.beginPath();
+      ctx.ellipse(pts[0].x*sx,pts[0].y*sy,
+        Math.max(1.2,(pts[0].width||3)*sx/2),
+        Math.max(1.2,(pts[0].width||3)*sy/2),0,0,Math.PI*2);
+      ctx.fill(); return;
+    }
+    for(let i=1;i<pts.length;i++){
+      ctx.lineWidth=Math.max(1.2,(pts[i].width||3)*sx);
+      ctx.beginPath();
+      ctx.moveTo(pts[i-1].x*sx,pts[i-1].y*sy);
+      ctx.lineTo(pts[i].x*sx,pts[i].y*sy);
+      ctx.stroke();
+    }
+  };
+  directGroups.filter(g=>g.page===page).forEach(g=>
+    g.strokes.forEach(s=>drawStroke(s,g.failed)));
+  if(directActiveStroke&&directActiveStroke.page===page)
+    drawStroke(directActiveStroke.stroke,false);
+  if(directEraserGesture&&directEraserGesture.cursor){
+    const p=directEraserGesture.cursor;
+    ctx.strokeStyle='#9b2226'; ctx.lineWidth=Math.max(1.5,1.8*sx);
+    ctx.beginPath();
+    ctx.ellipse(p.x*sx,p.y*sy,6/(sheetW*scale)*1000*sx,
+      6/(sheetH*scale)*1000*sy,0,0,Math.PI*2);
+    ctx.stroke();
+  }
+}
+function directPoint(e){
+  const p=toSheet(e.clientX,e.clientY);
+  const pressure=e.pressure==null||e.pressure===0?0.55:e.pressure;
+  return {x:p.x,y:p.y,t:e.timeStamp||Date.now(),pressure,
+    width:(2.1+2.6*pressure)/Math.max(sheetW*scale,1)*1000};
+}
+function directTargetAt(point,pageNum){
+  const labels=(pageNum===page&&currentLabels.length)
+    ? currentLabels : labelsFor(C(),pageNum);
+  const tolX=20/Math.max(sheetW*scale,1)*1000;
+  const tolY=20/Math.max(sheetH*scale,1)*1000;
+  let best=null,bestScore=Infinity;
+  labels.forEach((l,idx)=>{
+    if(!l.meta) return;
+    const dx=Math.max(l.cx-l.w/2-point.x,0,point.x-(l.cx+l.w/2));
+    const dy=Math.max(l.cy-l.h/2-point.y,0,point.y-(l.cy+l.h/2));
+    const dist=Math.hypot(dx/tolX,dy/tolY);
+    if(dist>1.35) return;
+    const inside=dx===0&&dy===0;
+    const centerDist=Math.hypot((point.x-l.cx)/Math.max(l.w,18),
+      (point.y-l.cy)/Math.max(l.h,14));
+    const score=(inside?0:2)+dist+centerDist*0.22
+      +Math.min(l.w*l.h,60000)/300000;
+    if(score<bestScore){ bestScore=score; best={label:l,index:idx,score}; }
+  });
+  return best;
+}
+function directLabelTextRect(found){
+  const l=found.label;
+  if(found.index!=null&&typeof document!=='undefined'){
+    const els=document.querySelectorAll('#labels .label');
+    const el=els&&els[found.index];
+    const node=el&&el.querySelector?el.querySelector('.label-text'):null;
+    if(node&&node.firstChild&&document.createRange){
+      try{
+        const range=document.createRange();
+        range.selectNodeContents(node);
+        const r=range.getBoundingClientRect();
+        if(r.width||r.height){
+          const a=toSheet(r.left,r.top), b=toSheet(r.right,r.bottom);
+          return {left:a.x,top:a.y,right:b.x,bottom:b.y,
+            width:Math.abs(b.x-a.x),height:Math.abs(b.y-a.y)};
+        }
+      }catch(e){ /* stima sotto */ }
+    }
+  }
+  const w=Math.min(l.w,Math.max(0,l.text.length*l.size*0.52));
+  const h=Math.min(l.h,l.size*1.25);
+  const top=l.cls&&l.cls.includes('block')?l.cy-l.h/2:l.cy-h/2;
+  return {left:l.cx-w/2,top,right:l.cx+w/2,bottom:top+h,width:w,height:h};
+}
+function directJoinHint(found,firstPoint,spec){
+  const l=found.label;
+  if(!l.text.trim()) return 'none';
+  const r=directLabelTextRect(found);
+  const charW=Math.max(5,l.size*0.52);
+  if(spec.kind==='multiline'&&firstPoint.y>r.bottom+Math.max(7,l.size*0.55))
+    return 'newline';
+  if(firstPoint.x-r.right>charW*1.45) return 'space';
+  return 'none';
+}
+function directGroupFor(found,firstPoint){
+  const key=found.label.meta, ch=C();
+  let group=directGroups.find(g=>g.character===ch&&g.page===page
+    &&g.targetKey===key&&g.status==='collecting');
+  if(!group){
+    const spec=directTargetSpec(key);
+    group={id:++directGroupSeq,character:ch,activeIndex:state.active,
+      page,targetKey:key,label:found.label,spec,strokes:[],
+      status:'collecting',timer:null,failed:false,dirty:false,
+      joinHint:directJoinHint(found,firstPoint,spec)};
+    directGroups.push(group);
+  }
+  return group;
+}
+function scheduleDirectGroup(group,delay=550){
+  clearTimeout(group.timer);
+  group.timer=setTimeout(()=>enqueueDirectGroup(group),delay);
+}
+function enqueueDirectGroup(group){
+  if(group.status==='processing'||group.status==='done') return directQueue;
+  group.status='queued';
+  directQueue=directQueue.then(()=>processDirectGroup(group))
+    .catch(()=>{});
+  return directQueue;
+}
+function directScaledStrokes(strokes){
+  return strokes.map(s=>({pointerType:s.pointerType,
+    points:s.points.map(p=>({x:p.x*1.843,y:p.y*2.365,t:p.t,
+      pressure:p.pressure}))}));
+}
+async function processDirectGroup(group){
+  if(!group.strokes.length){ group.status='done'; cleanupDirectGroup(group); return; }
+  group.status='processing'; group.dirty=false;
+  const snapshot=group.strokes.slice();
+  const snapshotIds=new Set(snapshot.map(s=>s.id));
+  directStatus('Riconosco la scrittura in «'+group.spec.label+'»…');
+  let result;
+  try{
+    const recognize=directRecognizeImpl||penRecognizeStrokes;
+    result=await recognize(directScaledStrokes(snapshot),group.spec.ocrKind);
+  }catch(e){
+    group.status='collecting'; group.failed=true;
+    directStatus('Riconoscimento non riuscito in «'+group.spec.label
+      +'»: tratti conservati, cancellali con la gomma o riscrivi.');
+    drawDirectInk(); return;
+  }
+  const erasedDuring=group.dirty
+    ||snapshot.some(s=>!group.strokes.includes(s));
+  if(erasedDuring){
+    // La gomma ha tolto tratti mentre riconoscevo: mai applicare
+    // il vecchio insieme, si riparte da ciò che resta.
+    group.status='collecting'; group.failed=false;
+    if(group.strokes.length) scheduleDirectGroup(group,120);
+    else { group.status='done'; cleanupDirectGroup(group); }
+    drawDirectInk(); return;
+  }
+  const text=String(result&&result.text||'').trim();
+  if(!text){
+    group.status='collecting'; group.failed=true;
+    directStatus('Non ho riconosciuto la scrittura in «'+group.spec.label
+      +'»: scrivi più grande o cancella i tratti con la gomma.');
+    drawDirectInk(); return;
+  }
+  applyDirectRecognized(group,text);
+  group.strokes=group.strokes.filter(s=>!snapshotIds.has(s.id));
+  group.status='done';
+  cleanupDirectGroup(group);
+  drawDirectInk();
+}
+function cleanupDirectGroup(group){
+  clearTimeout(group.timer);
+  directGroups=directGroups.filter(g=>g!==group);
+  if(directTool==='pen')
+    directStatus('Penna attiva: scrivi direttamente su una casella. Tocca Penna per uscire.');
+  else if(directTool==='eraser')
+    directStatus('Gomma attiva: passa sopra lettere o tratti da cancellare. Tocca Gomma per uscire.');
+  else directStatus('');
+}
+function applyDirectRecognized(group,text){
+  const ch=group.character, spec=group.spec;
+  if(!state.characters.includes(ch)) return false;
+  const base=directRawWithDraft(group.targetKey,spec.getRaw(ch),ch);
+  const candidate=directJoinText(base,text,spec.kind,group.joinHint);
+  const isActive=ch===C();
+  if(isActive) pushUndo('scrittura diretta in '+spec.label);
+  const represented=directApplyRaw(spec,candidate,ch);
+  directSetDraft(group.targetKey,represented?null:candidate,ch);
+  if(isActive){
+    charVersion++; save(); renderLabels();
+    if(currentSheet) renderSheet(currentSheet,true);
+  } else save();
+  const shown=represented?spec.display(spec.getRaw(ch),ch):candidate;
+  directStatus('Aggiunto a «'+spec.label+'»: '+(shown||'—'));
+  announce('Aggiunto a '+spec.label+': '+(shown||'vuoto'));
+  return true;
+}
+function directSegmentRectDistance(a,b,r){
+  // Distanza approssimata segmento-rettangolo in coordinate scheda.
+  const pts=[a,b,{x:(a.x+b.x)/2,y:(a.y+b.y)/2}];
+  let best=Infinity;
+  pts.forEach(p=>{
+    const dx=Math.max(r.left-p.x,0,p.x-r.right);
+    const dy=Math.max(r.top-p.y,0,p.y-r.bottom);
+    best=Math.min(best,Math.hypot(dx,dy));
+  });
+  // Segmento che attraversa il rettangolo con estremi lontani.
+  const steps=12;
+  for(let i=0;i<=steps;i++){
+    const p={x:a.x+(b.x-a.x)*i/steps,y:a.y+(b.y-a.y)*i/steps};
+    if(p.x>=r.left&&p.x<=r.right&&p.y>=r.top&&p.y<=r.bottom) return 0;
+  }
+  return best;
+}
+function directEraseSnapshot(){
+  // Geometria lettere congelata a inizio gesto: il testo si
+  // richiude subito, ma la gomma continua a colpire le lettere
+  // che erano sotto il percorso, senza cascata da ricentraggio.
+  const out=[];
+  const els=typeof document!=='undefined'
+    ? document.querySelectorAll('#labels .label') : [];
+  currentLabels.forEach((l,idx)=>{
+    if(!l.meta||!l.text) return;
+    const spec=directTargetSpec(l.meta); if(!spec) return;
+    const raw=directRawWithDraft(l.meta,spec.getRaw(C()),C());
+    const map=spec.map(l.text,raw,C());
+    const el=els&&els[idx];
+    const node=el&&el.querySelector?el.querySelector('.label-text'):null;
+    const textNode=node&&node.firstChild;
+    for(let i=0;i<l.text.length;i++){
+      const rawIndex=map[i];
+      if(rawIndex==null||rawIndex<0) continue;
+      let rect=null;
+      if(textNode&&document.createRange){
+        try{
+          const range=document.createRange();
+          range.setStart(textNode,Math.min(i,textNode.length));
+          range.setEnd(textNode,Math.min(i+1,textNode.length));
+          const r=range.getBoundingClientRect();
+          const a=toSheet(r.left,r.top), b=toSheet(r.right,r.bottom);
+          rect={left:a.x,top:a.y,right:b.x,bottom:b.y};
+        }catch(e){ rect=null; }
+      }
+      if(!rect){
+        const tr=directLabelTextRect({label:l,index:idx});
+        const cw=tr.width/Math.max(1,l.text.length);
+        rect={left:tr.left+cw*i,top:tr.top,
+          right:tr.left+cw*(i+1),bottom:tr.bottom};
+      }
+      out.push({targetKey:l.meta,spec,raw,rawIndex,rect});
+    }
+  });
+  return out;
+}
+function directEraseSegment(a,b,gesture){
+  const radiusX=10/Math.max(sheetW*scale,1)*1000;
+  const radiusY=10/Math.max(sheetH*scale,1)*1000;
+  const radius=Math.max(radiusX,radiusY);
+  let changed=false;
+  // 1) Tratti d'inchiostro non ancora riconosciuti.
+  directGroups.filter(g=>g.page===page).forEach(group=>{
+    const before=group.strokes.length;
+    group.strokes=group.strokes.filter(stroke=>{
+      const pts=stroke.points;
+      for(let i=0;i<pts.length;i++){
+        const p=pts[i], q=pts[Math.min(i+1,pts.length-1)];
+        if(directSegmentRectDistance(a,b,
+          {left:Math.min(p.x,q.x),top:Math.min(p.y,q.y),
+           right:Math.max(p.x,q.x),bottom:Math.max(p.y,q.y)})<=radius)
+          return false;
+      }
+      return true;
+    });
+    if(group.strokes.length!==before){
+      changed=true; group.dirty=true; group.failed=false;
+      clearTimeout(group.timer);
+      if(group.status==='collecting'&&group.strokes.length)
+        scheduleDirectGroup(group,550);
+      if(!group.strokes.length&&group.status!=='processing'){
+        group.status='done'; cleanupDirectGroup(group);
+      }
+    }
+  });
+  if(directActiveStroke&&directActiveStroke.page===page){
+    const pts=directActiveStroke.stroke.points;
+    if(pts.some(p=>Math.hypot(p.x-b.x,p.y-b.y)<=radius)){
+      directActiveStroke=null; changed=true;
+    }
+  }
+  // 2) Lettere blu già scritte.
+  const hits=new Map();
+  const letterRadius=Math.max(3/Math.max(sheetW*scale,1)*1000,
+    3/Math.max(sheetH*scale,1)*1000);
+  gesture.snapshot.forEach(item=>{
+    if(directSegmentRectDistance(a,b,item.rect)>letterRadius) return;
+    if(!hits.has(item.targetKey))
+      hits.set(item.targetKey,{spec:item.spec,raw:item.raw,deleted:new Set()});
+    hits.get(item.targetKey).deleted.add(item.rawIndex);
+  });
+  hits.forEach((hit,key)=>{
+    const already=gesture.deletedByTarget.get(key)||new Set();
+    const fresh=[...hit.deleted].filter(i=>!already.has(i));
+    if(!fresh.length) return;
+    fresh.forEach(i=>already.add(i));
+    gesture.deletedByTarget.set(key,already);
+    if(!gesture.undoPushed){
+      pushUndo('cancellazione con gomma'); gesture.undoPushed=true;
+    }
+    const remaining=directEraseRaw(hit.raw,already);
+    const represented=directApplyRaw(hit.spec,remaining,C());
+    directSetDraft(key,represented?null:remaining,C());
+    changed=true;
+    directStatus('Gomma: «'+hit.spec.label+'» ora è '
+      +(remaining?('«'+remaining+'»'):'vuota')
+      +'. Con la Penna aggiungi alla fine.');
+  });
+  if(changed){
+    charVersion++; save(); renderLabels(); drawDirectInk();
+    if(currentSheet) renderSheet(currentSheet,true);
+  }
+  return changed;
+}
+function directIsPalm(e){
+  return e.pointerType==='touch'
+    &&(directPenActive||Date.now()-directPenSeenAt<900
+      ||(e.width||0)>42||(e.height||0)>42);
+}
+function directPointerDown(e){
+  if(!directTool) return false;
+  if(e.pointerType==='touch'){
+    if(directIsPalm(e)) return true; // palmo: ingoia, niente pan/tap
+    return false; // dito: navigazione esistente (pan/pinch/swipe)
+  }
+  if(e.pointerType==='mouse'&&e.button>0) return true;
+  if(e.pointerType!=='pen'&&e.pointerType!=='mouse') return false;
+  e.preventDefault();
+  try{ stage.setPointerCapture(e.pointerId); }catch(err){}
+  pointers.clear(); gesturePinched=false; swipePreview=false;
+  if(scale<=1.01&&(tx||ty)){ tx=0; ty=0; applyTransform(true); }
+  const p=directPoint(e);
+  if(e.pointerType==='pen'){ directPenActive=true; directPenSeenAt=Date.now(); }
+  if(directTool==='pen'){
+    const found=directTargetAt(p,page);
+    if(!found){
+      directStatus('Qui non c’è una casella modificabile: scrivi sopra un valore blu o in una casella vuota della scheda.');
+      return true;
+    }
+    const group=directGroupFor(found,p);
+    clearTimeout(group.timer); group.failed=false;
+    directActiveStroke={pointerId:e.pointerId,page,group,
+      stroke:{id:++directStrokeSeq,pointerType:e.pointerType,points:[p]}};
+    directStatus('Scrivo in «'+group.spec.label+'»…');
+  } else {
+    directEraserGesture={pointerId:e.pointerId,last:p,cursor:p,
+      snapshot:directEraseSnapshot(),deletedByTarget:new Map(),
+      undoPushed:false};
+    directEraseSegment(p,p,directEraserGesture);
+  }
+  drawDirectInk();
+  return true;
+}
+function directPointerMove(e){
+  if(!directTool) return false;
+  if(e.pointerType==='touch') return directIsPalm(e);
+  if(directTool==='pen'&&directActiveStroke
+     &&directActiveStroke.pointerId===e.pointerId){
+    e.preventDefault();
+    const events=e.getCoalescedEvents?e.getCoalescedEvents():[e];
+    (events.length?events:[e]).forEach(ev=>
+      directActiveStroke.stroke.points.push(directPoint(ev)));
+    drawDirectInk();
+    return true;
+  }
+  if(directTool==='eraser'&&directEraserGesture
+     &&directEraserGesture.pointerId===e.pointerId){
+    e.preventDefault();
+    const p=directPoint(e);
+    directEraseSegment(directEraserGesture.last,p,directEraserGesture);
+    directEraserGesture.last=p; directEraserGesture.cursor=p;
+    drawDirectInk();
+    return true;
+  }
+  return e.pointerType==='pen'||e.pointerType==='mouse';
+}
+function directPointerUp(e){
+  if(e.pointerType==='pen'){ directPenActive=false; directPenSeenAt=Date.now(); }
+  if(!directTool) return false;
+  if(e.pointerType==='touch') return directIsPalm(e);
+  if(directTool==='pen'&&directActiveStroke
+     &&directActiveStroke.pointerId===e.pointerId){
+    e.preventDefault();
+    directActiveStroke.stroke.points.push(directPoint(e));
+    const group=directActiveStroke.group;
+    group.strokes.push(directActiveStroke.stroke);
+    directActiveStroke=null;
+    scheduleDirectGroup(group,550);
+    directStatus('Scrivo in «'+group.spec.label+'»: riconoscimento tra un attimo, puoi continuare o cambiare casella.');
+    drawDirectInk();
+    return true;
+  }
+  if(directTool==='eraser'&&directEraserGesture
+     &&directEraserGesture.pointerId===e.pointerId){
+    e.preventDefault();
+    const p=directPoint(e);
+    directEraseSegment(directEraserGesture.last,p,directEraserGesture);
+    directEraserGesture=null;
+    drawDirectInk();
+    return true;
+  }
+  return e.pointerType==='pen'||e.pointerType==='mouse';
+}
+function directPointerCancel(e){
+  if(e.pointerType==='pen'){ directPenActive=false; directPenSeenAt=Date.now(); }
+  if(directActiveStroke&&directActiveStroke.pointerId===e.pointerId){
+    // Tratto interrotto dal sistema: si conserva ciò che c'è.
+    const group=directActiveStroke.group;
+    if(directActiveStroke.stroke.points.length>1){
+      group.strokes.push(directActiveStroke.stroke);
+      scheduleDirectGroup(group,550);
+    }
+    directActiveStroke=null; drawDirectInk(); return true;
+  }
+  if(directEraserGesture&&directEraserGesture.pointerId===e.pointerId){
+    directEraserGesture=null; drawDirectInk(); return true;
+  }
+  return false;
+}
+bindClick('btn-direct-pen',()=>setDirectTool('pen'),'penna diretta');
+bindClick('btn-direct-eraser',()=>setDirectTool('eraser'),'gomma diretta');
+
 /* --- Overlay carta --- */
 function penSetInert(on){
   ['bar','stage','bottom-sheet','dialog-backdrop'].forEach(id=>{
@@ -4611,7 +5351,17 @@ window.__scheda={openSheet,closeSheet,currentSheet:()=>currentSheet,setPage,shap
     ocr:{ctcDecode,segmentPenLines,correctOcrText,cleanOcrNumber,editDistance,
       ocrSimdSupported,penRecognizeStrokes,loadOcrEngine,engine:()=>ocrEngine,
       _setEngineForTest:e=>{ocrEngine=e;ocrEnginePromise=e?Promise.resolve(e):null;}},
-    resetRecognizerCache:()=>{ocrLineCache.clear();}}}
+    resetRecognizerCache:()=>{ocrLineCache.clear();}},
+  direct:{setTool:setDirectTool,tool:()=>directTool,labelsFor,
+    targetAt:directTargetAt,targetSpec:directTargetSpec,
+    joinText:directJoinText,eraseRaw:directEraseRaw,
+    applyRaw:directApplyRaw,rawWithDraft:directRawWithDraft,
+    groups:()=>directGroups,queue:()=>directQueue,
+    pointerDown:directPointerDown,pointerMove:directPointerMove,
+    pointerUp:directPointerUp,pointerCancel:directPointerCancel,
+    eraseSnapshot:directEraseSnapshot,eraseSegment:directEraseSegment,
+    setRecognizerForTest:fn=>{directRecognizeImpl=fn;},
+    drafts:()=>directDrafts,view:()=>({scale,tx,ty,sheetW,sheetH,page}),toSheet}}
 init().catch(err=>{
   /* Mai schermo morto: il riquadro di avvio resta con istruzioni
      e dettaglio tecnico, la scheda statica resta visibile. */

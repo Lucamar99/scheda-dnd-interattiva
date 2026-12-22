@@ -492,3 +492,34 @@ pull request verso `main` e fate girare i test prima del merge. Gli asset
 binari ripristinati localmente sono in `.gitignore`: non vanno ricommittati
 duplicati; se un asset cambia davvero, vanno aggiornati manifest/chunk in
 `binary-assets/` e verificati con `scripts/restore-binaries.py`.
+
+## Penna e gomma immediate sulla pagina — 2026-12-22
+
+Su richiesta di Luca («voglio una cosa molto più immediata, cioè
+scrivere sulla pagina iniziale… due pulsanti penna e gomma, per
+cancellare lettere di ogni scritta e ogni cosa che scrivo su una
+determinata casella viene aggiunta alla fine della parola
+rimasta»), il percorso principale non è più la casella ingrandita:
+
+- Barra con **✎ Penna** e **⌫ Gomma** (48px, `aria-pressed`,
+  stato attivo visibile); toccare il pulsante attivo esce dalla
+  modalità e torna ai tocchi normali sulle caselle. Escape esce.
+- **Penna**: si scrive direttamente sopra la scheda, entrambe le
+  pagine, anche con zoom/pan. I tratti vanno alla casella
+  modificabile sottostante (incluse caselle vuote); dopo ~0,55 s
+  il riconoscimento locale PP-OCRv5 aggiunge il testo alla fine
+  del valore rimasto, con spaziatura intelligente (vicino alla
+  parola = nessun separatore), senza Aggiungi/Sostituisci.
+  Più caselle in sequenza: coda OCR senza perdere tratti.
+  Dito naviga/zooma/cambia pagina, palmo ignorato, mouse ok.
+- **Gomma**: passando sopra le lettere blu le cancella davvero
+  dal valore, anche singole in mezzo; il testo rimasto si
+  richiude e ricentra. Cancella anche tratti non riconosciuti.
+  Poi la Penna aggiunge alla fine della parola rimasta.
+- Solo valori modificabili cambiano (testi, numeri validati,
+  armi/incantesimi/slot totali/monete/sintonia…); modificatori,
+  bonus derivati, rombi e toggle sono protetti. Annulla resta
+  disponibile nella finestrella. La vecchia penna nella casella
+  ingrandita resta alternativa secondaria.
+- Test dedicati `tests/penna-diretta-2026-12-22.test.mjs` 42/42;
+  prova vera S Pen su Galaxy Tab S9 FE ancora da confermare.

@@ -1,757 +1,764 @@
 {
-  "format": "concatenated raw files, gzip, base64; restore with scripts/restore-binaries.py",
-  "files": [
-    {
-      "path": "audit-2026-12-21/revisore-c/c-barra-superiore.jpg",
-      "size": 21356,
-      "sha256": "83839b256ae7fe6fa1ce46fd3842d1c6631aaac1005aa7d37e9a84854bf44e10",
-      "offset": 0,
-      "length": 21356
-    },
-    {
-      "path": "audit-2026-12-21/revisore-c/c-basso-sinistra-addestramento.jpg",
-      "size": 71767,
-      "sha256": "4c97ab10abbf0ffbb7bd77f15e13ac73c12eb43c4a5aa7ba34fb5060002de8a7",
-      "offset": 21356,
-      "length": 71767
-    },
-    {
-      "path": "audit-2026-12-21/revisore-c/c-hint-basso.jpg",
-      "size": 24219,
-      "sha256": "cc5da4a6addd29814c52b44db5400799669d520601375631364940b06b0efcf2",
-      "offset": 93123,
-      "length": 24219
-    },
-    {
-      "path": "audit-2026-12-21/revisore-c/c-incantesimi-crm.jpg",
-      "size": 126699,
-      "sha256": "5bbafbca3788a41107e6138bc6ee97369b4deef598860eece037a624d7b2122e",
-      "offset": 117342,
-      "length": 126699
-    },
-    {
-      "path": "audit-2026-12-21/revisore-c/c-sintonia-monete.jpg",
-      "size": 78964,
-      "sha256": "02589c591e2a2324a1c5bf05a37e22318f8fc5dc6bb8dce3bc60e5026cb2f44f",
-      "offset": 244041,
-      "length": 78964
-    },
-    {
-      "path": "audit-2026-12-21/revisore-c/c-testata-intera.jpg",
-      "size": 91265,
-      "sha256": "5134cfb0768e31ec4d30298649f3a561df05e1f7e3380a29c97d2cedb98a7601",
-      "offset": 323005,
-      "length": 91265
-    },
-    {
-      "path": "audit-2026-12-21/revisore-c/c-valori-lunghi-testata.jpg",
-      "size": 92155,
-      "sha256": "09ca9af45995a88cc203d92b6d0bdca3df87681bc0b50f82d8940929e934cfcd",
-      "offset": 414270,
-      "length": 92155
-    },
-    {
-      "path": "audit-2026-12-21/ritagli/00-overlay-pagina1-prima-dopo.png",
-      "size": 2452543,
-      "sha256": "f4f7817afaf2da63551e7cd40eee32a6ea26d0bea3f37014f69c467c8ff5fb0a",
-      "offset": 506425,
-      "length": 2452543
-    },
-    {
-      "path": "audit-2026-12-21/ritagli/00-overlay-pagina2-prima-dopo.png",
-      "size": 1755831,
-      "sha256": "60231c6800c8653468f042c53923e203f0e8ce0a6f2873cef91b06421e2332e2",
-      "offset": 2958968,
-      "length": 1755831
-    },
-    {
-      "path": "audit-2026-12-21/ritagli/01-testata-p1.png",
-      "size": 394976,
-      "sha256": "09a32666e02bb59defe5c85aaeed70fb53b127e1c2aff2b1f336e87ea089ffd0",
-      "offset": 4714799,
-      "length": 394976
-    },
-    {
-      "path": "audit-2026-12-21/ritagli/02-bonus-iniziativa-p1.png",
-      "size": 439419,
-      "sha256": "46e9844fdfbe20b235c0a3214b52cb6f31221eda1aca4f8a39a2541aed1e51a7",
-      "offset": 5109775,
-      "length": 439419
-    },
-    {
-      "path": "audit-2026-12-21/ritagli/03-forza-intelligenza-p1.png",
-      "size": 1091732,
-      "sha256": "08dfaa11eaeea87ec81fc3d0ffa3b194f7e90b4424d5acee7f32659ca37c68b6",
-      "offset": 5549194,
-      "length": 1091732
-    },
-    {
-      "path": "audit-2026-12-21/ritagli/04-destrezza-saggezza-p1.png",
-      "size": 832786,
-      "sha256": "0b29b64a3493a06a1e0f177b5bf3230a8da8d2521a60ea23a78f5c8e8ca5be0b",
-      "offset": 6640926,
-      "length": 832786
-    },
-    {
-      "path": "audit-2026-12-21/ritagli/05-costituzione-carisma-ispirazione-p1.png",
-      "size": 942065,
-      "sha256": "c7a1944d239e1fdb9d377ef59b78c0ad9146136145c9252573fff211bc371826",
-      "offset": 7473712,
-      "length": 942065
-    },
-    {
-      "path": "audit-2026-12-21/ritagli/06-armi-p1.png",
-      "size": 195276,
-      "sha256": "0cfedbbb601e31a4caac24503f010984472fe377421292b166b68042b28c204d",
-      "offset": 8415777,
-      "length": 195276
-    },
-    {
-      "path": "audit-2026-12-21/ritagli/07-addestramento-p1.png",
-      "size": 632699,
-      "sha256": "47624264a33cdd96083fbcb89c8729b3e445afe3dc3279216f73c4b5f6da2203",
-      "offset": 8611053,
-      "length": 632699
-    },
-    {
-      "path": "audit-2026-12-21/ritagli/08-privilegi-tratti-talenti-p1.png",
-      "size": 812429,
-      "sha256": "dbeee3f79f6a0ce91836a8b21bea592521fcf9026009ab001a2d63278130e8c6",
-      "offset": 9243752,
-      "length": 812429
-    },
-    {
-      "path": "audit-2026-12-21/ritagli/09-incantatore-slot-p2.png",
-      "size": 533860,
-      "sha256": "5a4dbfa46ef2b432934543c77cebb67ca9b65e59496af63c3c0cca87b3e80ec3",
-      "offset": 10056181,
-      "length": 533860
-    },
-    {
-      "path": "audit-2026-12-21/ritagli/10-aspettostoria-p2.png",
-      "size": 1097333,
-      "sha256": "7290922a606b2882961aae941a0225db38f3696599bce7c3c684df4f5256b750",
-      "offset": 10590041,
-      "length": 1097333
-    },
-    {
-      "path": "audit-2026-12-21/ritagli/11-incantesimi-testa-p2.png",
-      "size": 254530,
-      "sha256": "21df79ceb3d0128b1a497117261f74ada9ba5be6c4e1b6281d0cb321e2b3417c",
-      "offset": 11687374,
-      "length": 254530
-    },
-    {
-      "path": "audit-2026-12-21/ritagli/12-lingue-equipaggiamento-p2.png",
-      "size": 895754,
-      "sha256": "14ee16b9856dff296e75685cc1a77b32c256b691768fc1726ccb48db8d7373b1",
-      "offset": 11941904,
-      "length": 895754
-    },
-    {
-      "path": "audit-2026-12-21/ritagli/13-sintonia-monete-p2.png",
-      "size": 562658,
-      "sha256": "e1b9c7f5fcf8ac39ac599583d0849a6e9ab6f731351e4a5ad6c2e1b54ab87b9a",
-      "offset": 12837658,
-      "length": 562658
-    },
-    {
-      "path": "audit-2026-12-21/ritagli/14-incantesimi-coda-p2.png",
-      "size": 179108,
-      "sha256": "ee22f5474670b761f1716cd9ffaafbe178898d229b6c6c79e615ff4a4033101e",
-      "offset": 13400316,
-      "length": 179108
-    },
-    {
-      "path": "forma-2026-12-21/screenshot/anteprima-finestrella-abilita-Furtivita.png",
-      "size": 9662,
-      "sha256": "c110e42ff7598a9af6ec244cd4593ac81e5c6447389807d260e0fa76ecc40a09",
-      "offset": 13579424,
-      "length": 9662
-    },
-    {
-      "path": "forma-2026-12-21/screenshot/anteprima-finestrella-ca.png",
-      "size": 15141,
-      "sha256": "e6efa4d65bf95b2f8b51a45d37f8d2acba2e9ead76ee0531ddb31e5aa9226b01",
-      "offset": 13589086,
-      "length": 15141
-    },
-    {
-      "path": "forma-2026-12-21/screenshot/anteprima-finestrella-caratteristica-1.png",
-      "size": 13866,
-      "sha256": "2e3ef9e0f93b17e0dd301b46d62e72bb4ca3f52f0dc25dfaa878c098c560ec78",
-      "offset": 13604227,
-      "length": 13866
-    },
-    {
-      "path": "forma-2026-12-21/screenshot/anteprima-finestrella-incantesimo-1.png",
-      "size": 21788,
-      "sha256": "48d91f3759e999f2d7144d94bb97e2a0f4667da7ab94e1653089875523cbc075",
-      "offset": 13618093,
-      "length": 21788
-    },
-    {
-      "path": "forma-2026-12-21/screenshot/anteprima-finestrella-livello.png",
-      "size": 11713,
-      "sha256": "c206b082c3b42a3771d82605dfd74358e6fd30e0c83b751e37b883d4803b7d5c",
-      "offset": 13639881,
-      "length": 11713
-    },
-    {
-      "path": "forma-2026-12-21/screenshot/anteprima-finestrella-monete-3.png",
-      "size": 8856,
-      "sha256": "222474a8c5b889f317d8341873642b34c1822b11578cdd38f27898667c7f9a08",
-      "offset": 13651594,
-      "length": 8856
-    },
-    {
-      "path": "forma-2026-12-21/screenshot/anteprima-finestrella-pf.png",
-      "size": 11840,
-      "sha256": "0e5ab943c2d26a739853bf530a8a0f1a2446d42d340f6409d0c610efbc47944c",
-      "offset": 13660450,
-      "length": 11840
-    },
-    {
-      "path": "forma-2026-12-21/screenshot/anteprima-finestrella-privilegi.png",
-      "size": 19880,
-      "sha256": "f2b67dc7d070059b377979ed357cae59e8084c289d17daeb6d46937e737c661d",
-      "offset": 13672290,
-      "length": 19880
-    },
-    {
-      "path": "forma-2026-12-21/screenshot/anteprima-finestrella-slot-1.png",
-      "size": 9771,
-      "sha256": "87dbac03af1c5a6a00d489cb24b374626a817c335f47ae904f11a8f882fa342c",
-      "offset": 13692170,
-      "length": 9771
-    },
-    {
-      "path": "forma-2026-12-21/screenshot/contact-sheet-casella-finestrella-667.jpg",
-      "size": 252054,
-      "sha256": "805b6cd7d95448ec47419787c5a039b78971d40c7bd95076a0d68517fad70a2a",
-      "offset": 13701941,
-      "length": 252054
-    },
-    {
-      "path": "forma-2026-12-21/screenshot/contact-sheet-casella-finestrella.png",
-      "size": 811897,
-      "sha256": "5e6f12dc3037392a68dddc57622450c6e3cbfe935f3ee610160307e41c7459b0",
-      "offset": 13953995,
-      "length": 811897
-    },
-    {
-      "path": "perf-ux-2026-12-21/confronto-pagina1.jpg",
-      "size": 402024,
-      "sha256": "1a2e99934f3a30ec1670eb91bc52ebaf2963b6f3230a163ac80fa6404b58f760",
-      "offset": 14765892,
-      "length": 402024
-    },
-    {
-      "path": "perf-ux-2026-12-21/confronto-pagina2.jpg",
-      "size": 455892,
-      "sha256": "baf947b0a806d4494981778e21762964e20ac220643014b80b5f6659cb94eef1",
-      "offset": 15167916,
-      "length": 455892
-    },
-    {
-      "path": "riferimento-scheda/pagina-1.png",
-      "size": 595440,
-      "sha256": "e3cdddf071b7daf24d7f102848b20965956374347aacfb68d1f5fb5ba5719393",
-      "offset": 15623808,
-      "length": 595440
-    },
-    {
-      "path": "riferimento-scheda/pagina-2.png",
-      "size": 434171,
-      "sha256": "bc7e834d6829b830641fd2455baa0d785167fd1e9ea160e529343687acc1cbf3",
-      "offset": 16219248,
-      "length": 434171
-    },
-    {
-      "path": "screenshots/anteprima-finestrella-abilita-Furtivita.png",
-      "size": 9662,
-      "sha256": "c110e42ff7598a9af6ec244cd4593ac81e5c6447389807d260e0fa76ecc40a09",
-      "offset": 16653419,
-      "length": 9662
-    },
-    {
-      "path": "screenshots/anteprima-finestrella-ca.png",
-      "size": 15141,
-      "sha256": "e6efa4d65bf95b2f8b51a45d37f8d2acba2e9ead76ee0531ddb31e5aa9226b01",
-      "offset": 16663081,
-      "length": 15141
-    },
-    {
-      "path": "screenshots/anteprima-finestrella-caratteristica-1.png",
-      "size": 13866,
-      "sha256": "2e3ef9e0f93b17e0dd301b46d62e72bb4ca3f52f0dc25dfaa878c098c560ec78",
-      "offset": 16678222,
-      "length": 13866
-    },
-    {
-      "path": "screenshots/anteprima-finestrella-incantesimo-1.png",
-      "size": 21788,
-      "sha256": "48d91f3759e999f2d7144d94bb97e2a0f4667da7ab94e1653089875523cbc075",
-      "offset": 16692088,
-      "length": 21788
-    },
-    {
-      "path": "screenshots/anteprima-finestrella-livello.png",
-      "size": 11713,
-      "sha256": "c206b082c3b42a3771d82605dfd74358e6fd30e0c83b751e37b883d4803b7d5c",
-      "offset": 16713876,
-      "length": 11713
-    },
-    {
-      "path": "screenshots/anteprima-finestrella-monete-3.png",
-      "size": 8856,
-      "sha256": "222474a8c5b889f317d8341873642b34c1822b11578cdd38f27898667c7f9a08",
-      "offset": 16725589,
-      "length": 8856
-    },
-    {
-      "path": "screenshots/anteprima-finestrella-pf.png",
-      "size": 11840,
-      "sha256": "0e5ab943c2d26a739853bf530a8a0f1a2446d42d340f6409d0c610efbc47944c",
-      "offset": 16734445,
-      "length": 11840
-    },
-    {
-      "path": "screenshots/anteprima-finestrella-privilegi.png",
-      "size": 19880,
-      "sha256": "f2b67dc7d070059b377979ed357cae59e8084c289d17daeb6d46937e737c661d",
-      "offset": 16746285,
-      "length": 19880
-    },
-    {
-      "path": "screenshots/anteprima-finestrella-slot-1.png",
-      "size": 9771,
-      "sha256": "87dbac03af1c5a6a00d489cb24b374626a817c335f47ae904f11a8f882fa342c",
-      "offset": 16766165,
-      "length": 9771
-    },
-    {
-      "path": "screenshots/anteprima-pagina1-667.jpg",
-      "size": 160776,
-      "sha256": "6bac4b7b6f0f635f7c037a3f7b27122b6b0c592000aae564e17dbece21e029a4",
-      "offset": 16775936,
-      "length": 160776
-    },
-    {
-      "path": "screenshots/anteprima-pagina1-voci.jpg",
-      "size": 164123,
-      "sha256": "8045cef807a9be3f1903bbad8be1af80127e6261f178f2731e64c3d878c0f910",
-      "offset": 16936712,
-      "length": 164123
-    },
-    {
-      "path": "screenshots/anteprima-pagina1-voci.png",
-      "size": 432513,
-      "sha256": "796b7efeba0b8c1573f83824f96aaabe7a5e2671f660be5c597b5c79a6c88137",
-      "offset": 17100835,
-      "length": 432513
-    },
-    {
-      "path": "screenshots/anteprima-pagina1.jpg",
-      "size": 1031427,
-      "sha256": "8826a199c1e1a96949c955c30c003f6b6bdad44f74e408ce3d94239445de7ed4",
-      "offset": 17533348,
-      "length": 1031427
-    },
-    {
-      "path": "screenshots/anteprima-pagina1.png",
-      "size": 434750,
-      "sha256": "f34952d50ba9067491a1d55140484906e5c85fc769d7f6ac341d02d62b07160c",
-      "offset": 18564775,
-      "length": 434750
-    },
-    {
-      "path": "screenshots/anteprima-pagina2-667.jpg",
-      "size": 124990,
-      "sha256": "b3533352d0f0977f345be9c06d760c1409983c446fcbd6f8413a936f0d585288",
-      "offset": 18999525,
-      "length": 124990
-    },
-    {
-      "path": "screenshots/anteprima-pagina2-voci.jpg",
-      "size": 147332,
-      "sha256": "9dd9b69f4e3245beadfef9b91adcd123a91bc1e8fcb21b0742fb453c5078c34b",
-      "offset": 19124515,
-      "length": 147332
-    },
-    {
-      "path": "screenshots/anteprima-pagina2-voci.png",
-      "size": 309222,
-      "sha256": "64aed4b67d6ea34d57f51da1a659ed2433661e70f4d872a497594930aaf4a13c",
-      "offset": 19271847,
-      "length": 309222
-    },
-    {
-      "path": "screenshots/anteprima-pagina2.jpg",
-      "size": 745025,
-      "sha256": "35082fa9314e76c42b3f6ebd881fd0ee9506f7db4dd73a7fcd58f838907a06fe",
-      "offset": 19581069,
-      "length": 745025
-    },
-    {
-      "path": "screenshots/anteprima-pagina2.png",
-      "size": 305977,
-      "sha256": "0683999f2956daa3b6672fbeaec912aac43da08c447b977b769bbfb2051e5bb1",
-      "offset": 20326094,
-      "length": 305977
-    },
-    {
-      "path": "screenshots/anteprima-valori-lunghi-pagina1-667.jpg",
-      "size": 160782,
-      "sha256": "03190024906a7791d0b6cc7e105e32fe2ddc84b53dcd40b7a94df7c145a789fd",
-      "offset": 20632071,
-      "length": 160782
-    },
-    {
-      "path": "screenshots/anteprima-valori-lunghi-pagina1.jpg",
-      "size": 1031575,
-      "sha256": "16d61f1e424065894a9c908891a63b2a42a7fd31ad79e0324b76665e272adeeb",
-      "offset": 20792853,
-      "length": 1031575
-    },
-    {
-      "path": "screenshots/anteprima-valori-lunghi-pagina1.png",
-      "size": 435626,
-      "sha256": "1a41c30118d16bf02c7f3d3931d9eaa89ac67aef5da81e1cf000332802212fd5",
-      "offset": 21824428,
-      "length": 435626
-    },
-    {
-      "path": "screenshots/anteprima-valori-lunghi-pagina2-667.jpg",
-      "size": 145929,
-      "sha256": "16822d7d8bc2cc071bfc0afa316e946305a9537c798ed3e437a055f79a89a68a",
-      "offset": 22260054,
-      "length": 145929
-    },
-    {
-      "path": "screenshots/anteprima-valori-lunghi-pagina2.jpg",
-      "size": 858113,
-      "sha256": "d27b96bbb62b6423b064a936d95ad0cc2bd2f32f0fcb36574cbde82fda8951c5",
-      "offset": 22405983,
-      "length": 858113
-    },
-    {
-      "path": "screenshots/anteprima-valori-lunghi-pagina2.png",
-      "size": 305977,
-      "sha256": "0683999f2956daa3b6672fbeaec912aac43da08c447b977b769bbfb2051e5bb1",
-      "offset": 23264096,
-      "length": 305977
-    },
-    {
-      "path": "screenshots/ciclo1-riepilogo.png",
-      "size": 112932,
-      "sha256": "9194b877480daabdbcc1f60461ab7d43317dedf35f290a22fd0df30ec133c2a2",
-      "offset": 23570073,
-      "length": 112932
-    },
-    {
-      "path": "screenshots/ciclo2-riepilogo.png",
-      "size": 128992,
-      "sha256": "b5921d6fd71e802dffe436f120a4e67b7eca26fd9758aec19b9eadd5245fa8c6",
-      "offset": 23683005,
-      "length": 128992
-    },
-    {
-      "path": "screenshots/ciclo3-riepilogo.png",
-      "size": 145969,
-      "sha256": "27214bb8048e814b05f60d09bbfe73111ebe28a930d37eb2e50b5f6590c0030a",
-      "offset": 23811997,
-      "length": 145969
-    },
-    {
-      "path": "screenshots/ciclo4-riepilogo.png",
-      "size": 100733,
-      "sha256": "dcd713b0964c4c15073166edecf0ea6cef5d4bd7b19cdaff01c790c5948e80d5",
-      "offset": 23957966,
-      "length": 100733
-    },
-    {
-      "path": "screenshots/ciclo5-riepilogo.png",
-      "size": 75797,
-      "sha256": "946934bb3fa4fb9a5d33d5efe443876e8bbd330ea9f2a38568c4f764480bddbc",
-      "offset": 24058699,
-      "length": 75797
-    },
-    {
-      "path": "screenshots/ciclo6-riepilogo.png",
-      "size": 78409,
-      "sha256": "61ddc9b34de9b89cb2cdeadb260e8a1fac95183c6f2978cbd672c52cdf499c9a",
-      "offset": 24134496,
-      "length": 78409
-    },
-    {
-      "path": "screenshots/confronto-webp-pagina1.jpg",
-      "size": 402024,
-      "sha256": "1a2e99934f3a30ec1670eb91bc52ebaf2963b6f3230a163ac80fa6404b58f760",
-      "offset": 24212905,
-      "length": 402024
-    },
-    {
-      "path": "screenshots/confronto-webp-pagina2.jpg",
-      "size": 455892,
-      "sha256": "baf947b0a806d4494981778e21762964e20ac220643014b80b5f6659cb94eef1",
-      "offset": 24614929,
-      "length": 455892
-    },
-    {
-      "path": "screenshots/contact-sheet-casella-finestrella-667.jpg",
-      "size": 252054,
-      "sha256": "805b6cd7d95448ec47419787c5a039b78971d40c7bd95076a0d68517fad70a2a",
-      "offset": 25070821,
-      "length": 252054
-    },
-    {
-      "path": "screenshots/contact-sheet-casella-finestrella.png",
-      "size": 811897,
-      "sha256": "5e6f12dc3037392a68dddc57622450c6e3cbfe935f3ee610160307e41c7459b0",
-      "offset": 25322875,
-      "length": 811897
-    },
-    {
-      "path": "screenshots/file-locale-anteprima-aiuto.png",
-      "size": 462027,
-      "sha256": "06afc61f00f0de2e004f2e85d222d9b616c8c9ee29f093825f9e31799fa2b116",
-      "offset": 26134772,
-      "length": 462027
-    },
-    {
-      "path": "screenshots/finale-6-cicli.png",
-      "size": 77449,
-      "sha256": "fd546b149624b039ece20eb61662408e377946a844e40c11a7d1b981bba3d8c6",
-      "offset": 26596799,
-      "length": 77449
-    },
-    {
-      "path": "screenshots/flip-incantesimo.jpg",
-      "size": 123025,
-      "sha256": "43a217da98ec1ac9ff58d1e1cf6d317fd1e19268b56d246f0f89c7c26a09445d",
-      "offset": 26674248,
-      "length": 123025
-    },
-    {
-      "path": "screenshots/flip-incantesimo.png",
-      "size": 357772,
-      "sha256": "b7cd427fb4a86bcd2f2e6cc4fac45b4a94136b5934087d684eb07ee80f8bfbd4",
-      "offset": 26797273,
-      "length": 357772
-    },
-    {
-      "path": "screenshots/flip-privilegi.jpg",
-      "size": 81342,
-      "sha256": "acc02559f6b65f9550678066b3a09cec185d3355edd046a29ba70cca0dbec64a",
-      "offset": 27155045,
-      "length": 81342
-    },
-    {
-      "path": "screenshots/flip-privilegi.png",
-      "size": 266116,
-      "sha256": "246bf2c99ef58ff903c494e0842e57f1b0b96cc7cf70a3961c4dc948b12c8329",
-      "offset": 27236387,
-      "length": 266116
-    },
-    {
-      "path": "screenshots/flip-punti-ferita.jpg",
-      "size": 70040,
-      "sha256": "612a598ece68aaadbbd27161b58bd723f11e5a3f20fc1412ed64ecdd9ccb8267",
-      "offset": 27502503,
-      "length": 70040
-    },
-    {
-      "path": "screenshots/flip-punti-ferita.png",
-      "size": 276986,
-      "sha256": "fce5922b177c80d8c4c0fb44cdfa7c9d38f0095a778c2298b72a72423bc25097",
-      "offset": 27572543,
-      "length": 276986
-    },
-    {
-      "path": "screenshots/penna-casella-locale.png",
-      "size": 57563,
-      "sha256": "b6bbc0abe8a2f45a45147ade08d8a6d8cdc4b0da75bee4ab5f253bd49a9388e4",
-      "offset": 27849529,
-      "length": 57563
-    },
-    {
-      "path": "screenshots/ritaglio-armi.jpg",
-      "size": 118474,
-      "sha256": "e28e0c837a8697399250ea834f91f6b0aaa1f904daedc43d24d94f116c51d6f6",
-      "offset": 27907092,
-      "length": 118474
-    },
-    {
-      "path": "screenshots/ritaglio-armi.png",
-      "size": 153922,
-      "sha256": "e4915c45be405131770ca216fa4cc67ee64d7e895f8f90cb2468b64668d21e69",
-      "offset": 28025566,
-      "length": 153922
-    },
-    {
-      "path": "screenshots/ritaglio-caratteristiche.jpg",
-      "size": 374073,
-      "sha256": "80a5ed059f3c6296466c6785e074d206e6f6d93d10ef24539222fdde60fca29b",
-      "offset": 28179488,
-      "length": 374073
-    },
-    {
-      "path": "screenshots/ritaglio-caratteristiche.png",
-      "size": 455371,
-      "sha256": "302342941fc5ab5c27e71ee55b0599c556d351b6eaa49144237573c8f44b4d06",
-      "offset": 28553561,
-      "length": 455371
-    },
-    {
-      "path": "screenshots/ritaglio-privilegi-tratti-talenti.jpg",
-      "size": 372531,
-      "sha256": "ca1963ce9d4a6880ef5d175f1aeb1101777efd838602814da0771ba0fb6bbaa1",
-      "offset": 29008932,
-      "length": 372531
-    },
-    {
-      "path": "screenshots/ritaglio-privilegi-tratti-talenti.png",
-      "size": 419599,
-      "sha256": "dd34bfd0f1bb40010450d5cf41b5a1091897b2b27b8ca43d31607dce5050e4ff",
-      "offset": 29381463,
-      "length": 419599
-    },
-    {
-      "path": "screenshots/ritaglio-riquadri-monete.jpg",
-      "size": 301345,
-      "sha256": "7d8170c28b7500d233f2c6bd6d47cbe3e735195c06793d3e75e3a8987786e93a",
-      "offset": 29801062,
-      "length": 301345
-    },
-    {
-      "path": "screenshots/ritaglio-riquadri-monete.png",
-      "size": 401620,
-      "sha256": "1bbc948afe3d0dc5a05bd5ccef0aba4386c6bd8101c10775bac0c30bfece1b70",
-      "offset": 30102407,
-      "length": 401620
-    },
-    {
-      "path": "screenshots/ritaglio-slot-incantesimi.jpg",
-      "size": 298984,
-      "sha256": "15621d737a4f3632aac80e9950c5c2bbd244c1c3da1567fcec88e148e50fe2d1",
-      "offset": 30504027,
-      "length": 298984
-    },
-    {
-      "path": "screenshots/ritaglio-slot-incantesimi.png",
-      "size": 376797,
-      "sha256": "26e734fd8ec363086cba0597cce10c7d4bdb876893f6bf83cc0f7abc855fd227",
-      "offset": 30803011,
-      "length": 376797
-    },
-    {
-      "path": "screenshots/ritaglio-testata.jpg",
-      "size": 279221,
-      "sha256": "beddbf26900252fcce1367eb9f33011127c9588c5008e4cc5406a4252263a22a",
-      "offset": 31179808,
-      "length": 279221
-    },
-    {
-      "path": "screenshots/ritaglio-testata.png",
-      "size": 381179,
-      "sha256": "df21ad209c76eba89dd76ae5072168212335fa3a35fff35adb1511fd99ea09f2",
-      "offset": 31459029,
-      "length": 381179
-    },
-    {
-      "path": "screenshots/spen-fallback-samsung.png",
-      "size": 92311,
-      "sha256": "3a748a2b4fe17c3310522b26a33fb6de60854e6841b2c0d3ac5faf58b1ddb15f",
-      "offset": 31840208,
-      "length": 92311
-    },
-    {
-      "path": "screenshots/spen-tablet-modalita.png",
-      "size": 73442,
-      "sha256": "0b683658e5bfadb41d493e09537f6f08d180ab7959bb2e503eba7c675c57b53f",
-      "offset": 31932519,
-      "length": 73442
-    },
-    {
-      "path": "screenshots/spen-tablet-nativo.png",
-      "size": 78923,
-      "sha256": "4887f531e1643662c039bb7c3bed72c2eae97251c7955a2e3a1d434f6e209ad2",
-      "offset": 32005961,
-      "length": 78923
-    },
-    {
-      "path": "screenshots/spen-telefono-pulsante.png",
-      "size": 45442,
-      "sha256": "bd8eaa6c859310f0b935fcff9476f1b3d580644580729b1107184d760604a5f0",
-      "offset": 32084884,
-      "length": 45442
-    },
-    {
-      "path": "web/ocr/latin-rec.onnx",
-      "size": 8042023,
-      "sha256": "7888113072263cb471b93f66dd5e2ad70548dc526fa1ace760d0d973dd121498",
-      "offset": 32130326,
-      "length": 8042023
-    },
-    {
-      "path": "web/ocr/ort-wasm-simd.wasm",
-      "size": 10912730,
-      "sha256": "8a9ceb098c19f181c72c3beb9e00e718d3a1de139d11eb3e3589c5b557cdd78f",
-      "offset": 40172349,
-      "length": 10912730
-    },
-    {
-      "path": "web/ocr/ort-wasm.wasm",
-      "size": 9931804,
-      "sha256": "7cdc6954528f18157c23750fd2a38d07f3e00c5172f9c1f7cab72ca423c39b93",
-      "offset": 51085079,
-      "length": 9931804
-    },
-    {
-      "path": "web/pagina1.jpg",
-      "size": 700225,
-      "sha256": "0c8634dfe269fabf57feb902fa9f9fa072cfb8e189cc2b48fedb7239e381db1a",
-      "offset": 61016883,
-      "length": 700225
-    },
-    {
-      "path": "web/pagina1.webp",
-      "size": 329754,
-      "sha256": "0baca564a4a4fc489064c626766514aad0b710f568210de922604ee09a5281ec",
-      "offset": 61717108,
-      "length": 329754
-    },
-    {
-      "path": "web/pagina2.jpg",
-      "size": 549720,
-      "sha256": "60cc06a41fa52c58002633bd3c9ae92bc912ec5c767b6408033201ec7aafe218",
-      "offset": 62046862,
-      "length": 549720
-    },
-    {
-      "path": "web/pagina2.webp",
-      "size": 240050,
-      "sha256": "afdb65eaeeb4394b09402bc531ce80b04d5783fc8e2452612d7e5229aac7da1e",
-      "offset": 62596582,
-      "length": 240050
-    }
-  ],
-  "parts": [
-    "binary-assets/assets.bin.gz.b64.part01a",
-    "binary-assets/assets.bin.gz.b64.part01b",
-    "binary-assets/assets.bin.gz.b64.part02a",
-    "binary-assets/assets.bin.gz.b64.part02b",
-    "binary-assets/assets.bin.gz.b64.part03a",
-    "binary-assets/assets.bin.gz.b64.part10",
-    "binary-assets/assets.bin.gz.b64.part11",
-    "binary-assets/assets.bin.gz.b64.part12",
-    "binary-assets/assets.bin.gz.b64.part13",
-    "binary-assets/assets.bin.gz.b64.part14",
-    "binary-assets/assets.bin.gz.b64.part15",
-    "binary-assets/assets.bin.gz.b64.part16",
-    "binary-assets/assets.bin.gz.b64.part17",
-    "binary-assets/assets.bin.gz.b64.part18",
-    "binary-assets/assets.bin.gz.b64.part09"
-  ]
+ "format": "concatenated raw files, gzip, base64; restore with scripts/restore-binaries.py",
+ "files": [
+  {
+   "path": "audit-2026-12-21/revisore-c/c-barra-superiore.jpg",
+   "size": 21356,
+   "sha256": "83839b256ae7fe6fa1ce46fd3842d1c6631aaac1005aa7d37e9a84854bf44e10",
+   "offset": 0,
+   "length": 21356
+  },
+  {
+   "path": "audit-2026-12-21/revisore-c/c-basso-sinistra-addestramento.jpg",
+   "size": 71767,
+   "sha256": "4c97ab10abbf0ffbb7bd77f15e13ac73c12eb43c4a5aa7ba34fb5060002de8a7",
+   "offset": 21356,
+   "length": 71767
+  },
+  {
+   "path": "audit-2026-12-21/revisore-c/c-hint-basso.jpg",
+   "size": 24219,
+   "sha256": "cc5da4a6addd29814c52b44db5400799669d520601375631364940b06b0efcf2",
+   "offset": 93123,
+   "length": 24219
+  },
+  {
+   "path": "audit-2026-12-21/revisore-c/c-incantesimi-crm.jpg",
+   "size": 126699,
+   "sha256": "5bbafbca3788a41107e6138bc6ee97369b4deef598860eece037a624d7b2122e",
+   "offset": 117342,
+   "length": 126699
+  },
+  {
+   "path": "audit-2026-12-21/revisore-c/c-sintonia-monete.jpg",
+   "size": 78964,
+   "sha256": "02589c591e2a2324a1c5bf05a37e22318f8fc5dc6bb8dce3bc60e5026cb2f44f",
+   "offset": 244041,
+   "length": 78964
+  },
+  {
+   "path": "audit-2026-12-21/revisore-c/c-testata-intera.jpg",
+   "size": 91265,
+   "sha256": "5134cfb0768e31ec4d30298649f3a561df05e1f7e3380a29c97d2cedb98a7601",
+   "offset": 323005,
+   "length": 91265
+  },
+  {
+   "path": "audit-2026-12-21/revisore-c/c-valori-lunghi-testata.jpg",
+   "size": 92155,
+   "sha256": "09ca9af45995a88cc203d92b6d0bdca3df87681bc0b50f82d8940929e934cfcd",
+   "offset": 414270,
+   "length": 92155
+  },
+  {
+   "path": "audit-2026-12-21/ritagli/00-overlay-pagina1-prima-dopo.png",
+   "size": 2452543,
+   "sha256": "f4f7817afaf2da63551e7cd40eee32a6ea26d0bea3f37014f69c467c8ff5fb0a",
+   "offset": 506425,
+   "length": 2452543
+  },
+  {
+   "path": "audit-2026-12-21/ritagli/00-overlay-pagina2-prima-dopo.png",
+   "size": 1755831,
+   "sha256": "60231c6800c8653468f042c53923e203f0e8ce0a6f2873cef91b06421e2332e2",
+   "offset": 2958968,
+   "length": 1755831
+  },
+  {
+   "path": "audit-2026-12-21/ritagli/01-testata-p1.png",
+   "size": 394976,
+   "sha256": "09a32666e02bb59defe5c85aaeed70fb53b127e1c2aff2b1f336e87ea089ffd0",
+   "offset": 4714799,
+   "length": 394976
+  },
+  {
+   "path": "audit-2026-12-21/ritagli/02-bonus-iniziativa-p1.png",
+   "size": 439419,
+   "sha256": "46e9844fdfbe20b235c0a3214b52cb6f31221eda1aca4f8a39a2541aed1e51a7",
+   "offset": 5109775,
+   "length": 439419
+  },
+  {
+   "path": "audit-2026-12-21/ritagli/03-forza-intelligenza-p1.png",
+   "size": 1091732,
+   "sha256": "08dfaa11eaeea87ec81fc3d0ffa3b194f7e90b4424d5acee7f32659ca37c68b6",
+   "offset": 5549194,
+   "length": 1091732
+  },
+  {
+   "path": "audit-2026-12-21/ritagli/04-destrezza-saggezza-p1.png",
+   "size": 832786,
+   "sha256": "0b29b64a3493a06a1e0f177b5bf3230a8da8d2521a60ea23a78f5c8e8ca5be0b",
+   "offset": 6640926,
+   "length": 832786
+  },
+  {
+   "path": "audit-2026-12-21/ritagli/05-costituzione-carisma-ispirazione-p1.png",
+   "size": 942065,
+   "sha256": "c7a1944d239e1fdb9d377ef59b78c0ad9146136145c9252573fff211bc371826",
+   "offset": 7473712,
+   "length": 942065
+  },
+  {
+   "path": "audit-2026-12-21/ritagli/06-armi-p1.png",
+   "size": 195276,
+   "sha256": "0cfedbbb601e31a4caac24503f010984472fe377421292b166b68042b28c204d",
+   "offset": 8415777,
+   "length": 195276
+  },
+  {
+   "path": "audit-2026-12-21/ritagli/07-addestramento-p1.png",
+   "size": 632699,
+   "sha256": "47624264a33cdd96083fbcb89c8729b3e445afe3dc3279216f73c4b5f6da2203",
+   "offset": 8611053,
+   "length": 632699
+  },
+  {
+   "path": "audit-2026-12-21/ritagli/08-privilegi-tratti-talenti-p1.png",
+   "size": 812429,
+   "sha256": "dbeee3f79f6a0ce91836a8b21bea592521fcf9026009ab001a2d63278130e8c6",
+   "offset": 9243752,
+   "length": 812429
+  },
+  {
+   "path": "audit-2026-12-21/ritagli/09-incantatore-slot-p2.png",
+   "size": 533860,
+   "sha256": "5a4dbfa46ef2b432934543c77cebb67ca9b65e59496af63c3c0cca87b3e80ec3",
+   "offset": 10056181,
+   "length": 533860
+  },
+  {
+   "path": "audit-2026-12-21/ritagli/10-aspettostoria-p2.png",
+   "size": 1097333,
+   "sha256": "7290922a606b2882961aae941a0225db38f3696599bce7c3c684df4f5256b750",
+   "offset": 10590041,
+   "length": 1097333
+  },
+  {
+   "path": "audit-2026-12-21/ritagli/11-incantesimi-testa-p2.png",
+   "size": 254530,
+   "sha256": "21df79ceb3d0128b1a497117261f74ada9ba5be6c4e1b6281d0cb321e2b3417c",
+   "offset": 11687374,
+   "length": 254530
+  },
+  {
+   "path": "audit-2026-12-21/ritagli/12-lingue-equipaggiamento-p2.png",
+   "size": 895754,
+   "sha256": "14ee16b9856dff296e75685cc1a77b32c256b691768fc1726ccb48db8d7373b1",
+   "offset": 11941904,
+   "length": 895754
+  },
+  {
+   "path": "audit-2026-12-21/ritagli/13-sintonia-monete-p2.png",
+   "size": 562658,
+   "sha256": "e1b9c7f5fcf8ac39ac599583d0849a6e9ab6f731351e4a5ad6c2e1b54ab87b9a",
+   "offset": 12837658,
+   "length": 562658
+  },
+  {
+   "path": "audit-2026-12-21/ritagli/14-incantesimi-coda-p2.png",
+   "size": 179108,
+   "sha256": "ee22f5474670b761f1716cd9ffaafbe178898d229b6c6c79e615ff4a4033101e",
+   "offset": 13400316,
+   "length": 179108
+  },
+  {
+   "path": "forma-2026-12-21/screenshot/anteprima-finestrella-abilita-Furtivita.png",
+   "size": 9662,
+   "sha256": "c110e42ff7598a9af6ec244cd4593ac81e5c6447389807d260e0fa76ecc40a09",
+   "offset": 13579424,
+   "length": 9662
+  },
+  {
+   "path": "forma-2026-12-21/screenshot/anteprima-finestrella-ca.png",
+   "size": 15141,
+   "sha256": "e6efa4d65bf95b2f8b51a45d37f8d2acba2e9ead76ee0531ddb31e5aa9226b01",
+   "offset": 13589086,
+   "length": 15141
+  },
+  {
+   "path": "forma-2026-12-21/screenshot/anteprima-finestrella-caratteristica-1.png",
+   "size": 13866,
+   "sha256": "2e3ef9e0f93b17e0dd301b46d62e72bb4ca3f52f0dc25dfaa878c098c560ec78",
+   "offset": 13604227,
+   "length": 13866
+  },
+  {
+   "path": "forma-2026-12-21/screenshot/anteprima-finestrella-incantesimo-1.png",
+   "size": 21788,
+   "sha256": "48d91f3759e999f2d7144d94bb97e2a0f4667da7ab94e1653089875523cbc075",
+   "offset": 13618093,
+   "length": 21788
+  },
+  {
+   "path": "forma-2026-12-21/screenshot/anteprima-finestrella-livello.png",
+   "size": 11713,
+   "sha256": "c206b082c3b42a3771d82605dfd74358e6fd30e0c83b751e37b883d4803b7d5c",
+   "offset": 13639881,
+   "length": 11713
+  },
+  {
+   "path": "forma-2026-12-21/screenshot/anteprima-finestrella-monete-3.png",
+   "size": 8856,
+   "sha256": "222474a8c5b889f317d8341873642b34c1822b11578cdd38f27898667c7f9a08",
+   "offset": 13651594,
+   "length": 8856
+  },
+  {
+   "path": "forma-2026-12-21/screenshot/anteprima-finestrella-pf.png",
+   "size": 11840,
+   "sha256": "0e5ab943c2d26a739853bf530a8a0f1a2446d42d340f6409d0c610efbc47944c",
+   "offset": 13660450,
+   "length": 11840
+  },
+  {
+   "path": "forma-2026-12-21/screenshot/anteprima-finestrella-privilegi.png",
+   "size": 19880,
+   "sha256": "f2b67dc7d070059b377979ed357cae59e8084c289d17daeb6d46937e737c661d",
+   "offset": 13672290,
+   "length": 19880
+  },
+  {
+   "path": "forma-2026-12-21/screenshot/anteprima-finestrella-slot-1.png",
+   "size": 9771,
+   "sha256": "87dbac03af1c5a6a00d489cb24b374626a817c335f47ae904f11a8f882fa342c",
+   "offset": 13692170,
+   "length": 9771
+  },
+  {
+   "path": "forma-2026-12-21/screenshot/contact-sheet-casella-finestrella-667.jpg",
+   "size": 252054,
+   "sha256": "805b6cd7d95448ec47419787c5a039b78971d40c7bd95076a0d68517fad70a2a",
+   "offset": 13701941,
+   "length": 252054
+  },
+  {
+   "path": "forma-2026-12-21/screenshot/contact-sheet-casella-finestrella.png",
+   "size": 811897,
+   "sha256": "5e6f12dc3037392a68dddc57622450c6e3cbfe935f3ee610160307e41c7459b0",
+   "offset": 13953995,
+   "length": 811897
+  },
+  {
+   "path": "perf-ux-2026-12-21/confronto-pagina1.jpg",
+   "size": 402024,
+   "sha256": "1a2e99934f3a30ec1670eb91bc52ebaf2963b6f3230a163ac80fa6404b58f760",
+   "offset": 14765892,
+   "length": 402024
+  },
+  {
+   "path": "perf-ux-2026-12-21/confronto-pagina2.jpg",
+   "size": 455892,
+   "sha256": "baf947b0a806d4494981778e21762964e20ac220643014b80b5f6659cb94eef1",
+   "offset": 15167916,
+   "length": 455892
+  },
+  {
+   "path": "riferimento-scheda/pagina-1.png",
+   "size": 595440,
+   "sha256": "e3cdddf071b7daf24d7f102848b20965956374347aacfb68d1f5fb5ba5719393",
+   "offset": 15623808,
+   "length": 595440
+  },
+  {
+   "path": "riferimento-scheda/pagina-2.png",
+   "size": 434171,
+   "sha256": "bc7e834d6829b830641fd2455baa0d785167fd1e9ea160e529343687acc1cbf3",
+   "offset": 16219248,
+   "length": 434171
+  },
+  {
+   "path": "screenshots/anteprima-finestrella-abilita-Furtivita.png",
+   "size": 9662,
+   "sha256": "c110e42ff7598a9af6ec244cd4593ac81e5c6447389807d260e0fa76ecc40a09",
+   "offset": 16653419,
+   "length": 9662
+  },
+  {
+   "path": "screenshots/anteprima-finestrella-ca.png",
+   "size": 15141,
+   "sha256": "e6efa4d65bf95b2f8b51a45d37f8d2acba2e9ead76ee0531ddb31e5aa9226b01",
+   "offset": 16663081,
+   "length": 15141
+  },
+  {
+   "path": "screenshots/anteprima-finestrella-caratteristica-1.png",
+   "size": 13866,
+   "sha256": "2e3ef9e0f93b17e0dd301b46d62e72bb4ca3f52f0dc25dfaa878c098c560ec78",
+   "offset": 16678222,
+   "length": 13866
+  },
+  {
+   "path": "screenshots/anteprima-finestrella-incantesimo-1.png",
+   "size": 21788,
+   "sha256": "48d91f3759e999f2d7144d94bb97e2a0f4667da7ab94e1653089875523cbc075",
+   "offset": 16692088,
+   "length": 21788
+  },
+  {
+   "path": "screenshots/anteprima-finestrella-livello.png",
+   "size": 11713,
+   "sha256": "c206b082c3b42a3771d82605dfd74358e6fd30e0c83b751e37b883d4803b7d5c",
+   "offset": 16713876,
+   "length": 11713
+  },
+  {
+   "path": "screenshots/anteprima-finestrella-monete-3.png",
+   "size": 8856,
+   "sha256": "222474a8c5b889f317d8341873642b34c1822b11578cdd38f27898667c7f9a08",
+   "offset": 16725589,
+   "length": 8856
+  },
+  {
+   "path": "screenshots/anteprima-finestrella-pf.png",
+   "size": 11840,
+   "sha256": "0e5ab943c2d26a739853bf530a8a0f1a2446d42d340f6409d0c610efbc47944c",
+   "offset": 16734445,
+   "length": 11840
+  },
+  {
+   "path": "screenshots/anteprima-finestrella-privilegi.png",
+   "size": 19880,
+   "sha256": "f2b67dc7d070059b377979ed357cae59e8084c289d17daeb6d46937e737c661d",
+   "offset": 16746285,
+   "length": 19880
+  },
+  {
+   "path": "screenshots/anteprima-finestrella-slot-1.png",
+   "size": 9771,
+   "sha256": "87dbac03af1c5a6a00d489cb24b374626a817c335f47ae904f11a8f882fa342c",
+   "offset": 16766165,
+   "length": 9771
+  },
+  {
+   "path": "screenshots/anteprima-pagina1-667.jpg",
+   "size": 160776,
+   "sha256": "6bac4b7b6f0f635f7c037a3f7b27122b6b0c592000aae564e17dbece21e029a4",
+   "offset": 16775936,
+   "length": 160776
+  },
+  {
+   "path": "screenshots/anteprima-pagina1-voci.jpg",
+   "size": 164123,
+   "sha256": "8045cef807a9be3f1903bbad8be1af80127e6261f178f2731e64c3d878c0f910",
+   "offset": 16936712,
+   "length": 164123
+  },
+  {
+   "path": "screenshots/anteprima-pagina1-voci.png",
+   "size": 432513,
+   "sha256": "796b7efeba0b8c1573f83824f96aaabe7a5e2671f660be5c597b5c79a6c88137",
+   "offset": 17100835,
+   "length": 432513
+  },
+  {
+   "path": "screenshots/anteprima-pagina1.jpg",
+   "size": 1031427,
+   "sha256": "8826a199c1e1a96949c955c30c003f6b6bdad44f74e408ce3d94239445de7ed4",
+   "offset": 17533348,
+   "length": 1031427
+  },
+  {
+   "path": "screenshots/anteprima-pagina1.png",
+   "size": 434750,
+   "sha256": "f34952d50ba9067491a1d55140484906e5c85fc769d7f6ac341d02d62b07160c",
+   "offset": 18564775,
+   "length": 434750
+  },
+  {
+   "path": "screenshots/anteprima-pagina2-667.jpg",
+   "size": 124990,
+   "sha256": "b3533352d0f0977f345be9c06d760c1409983c446fcbd6f8413a936f0d585288",
+   "offset": 18999525,
+   "length": 124990
+  },
+  {
+   "path": "screenshots/anteprima-pagina2-voci.jpg",
+   "size": 147332,
+   "sha256": "9dd9b69f4e3245beadfef9b91adcd123a91bc1e8fcb21b0742fb453c5078c34b",
+   "offset": 19124515,
+   "length": 147332
+  },
+  {
+   "path": "screenshots/anteprima-pagina2-voci.png",
+   "size": 309222,
+   "sha256": "64aed4b67d6ea34d57f51da1a659ed2433661e70f4d872a497594930aaf4a13c",
+   "offset": 19271847,
+   "length": 309222
+  },
+  {
+   "path": "screenshots/anteprima-pagina2.jpg",
+   "size": 745025,
+   "sha256": "35082fa9314e76c42b3f6ebd881fd0ee9506f7db4dd73a7fcd58f838907a06fe",
+   "offset": 19581069,
+   "length": 745025
+  },
+  {
+   "path": "screenshots/anteprima-pagina2.png",
+   "size": 305977,
+   "sha256": "0683999f2956daa3b6672fbeaec912aac43da08c447b977b769bbfb2051e5bb1",
+   "offset": 20326094,
+   "length": 305977
+  },
+  {
+   "path": "screenshots/anteprima-valori-lunghi-pagina1-667.jpg",
+   "size": 160782,
+   "sha256": "03190024906a7791d0b6cc7e105e32fe2ddc84b53dcd40b7a94df7c145a789fd",
+   "offset": 20632071,
+   "length": 160782
+  },
+  {
+   "path": "screenshots/anteprima-valori-lunghi-pagina1.jpg",
+   "size": 1031575,
+   "sha256": "16d61f1e424065894a9c908891a63b2a42a7fd31ad79e0324b76665e272adeeb",
+   "offset": 20792853,
+   "length": 1031575
+  },
+  {
+   "path": "screenshots/anteprima-valori-lunghi-pagina1.png",
+   "size": 435626,
+   "sha256": "1a41c30118d16bf02c7f3d3931d9eaa89ac67aef5da81e1cf000332802212fd5",
+   "offset": 21824428,
+   "length": 435626
+  },
+  {
+   "path": "screenshots/anteprima-valori-lunghi-pagina2-667.jpg",
+   "size": 145929,
+   "sha256": "16822d7d8bc2cc071bfc0afa316e946305a9537c798ed3e437a055f79a89a68a",
+   "offset": 22260054,
+   "length": 145929
+  },
+  {
+   "path": "screenshots/anteprima-valori-lunghi-pagina2.jpg",
+   "size": 858113,
+   "sha256": "d27b96bbb62b6423b064a936d95ad0cc2bd2f32f0fcb36574cbde82fda8951c5",
+   "offset": 22405983,
+   "length": 858113
+  },
+  {
+   "path": "screenshots/anteprima-valori-lunghi-pagina2.png",
+   "size": 305977,
+   "sha256": "0683999f2956daa3b6672fbeaec912aac43da08c447b977b769bbfb2051e5bb1",
+   "offset": 23264096,
+   "length": 305977
+  },
+  {
+   "path": "screenshots/ciclo1-riepilogo.png",
+   "size": 112932,
+   "sha256": "9194b877480daabdbcc1f60461ab7d43317dedf35f290a22fd0df30ec133c2a2",
+   "offset": 23570073,
+   "length": 112932
+  },
+  {
+   "path": "screenshots/ciclo2-riepilogo.png",
+   "size": 128992,
+   "sha256": "b5921d6fd71e802dffe436f120a4e67b7eca26fd9758aec19b9eadd5245fa8c6",
+   "offset": 23683005,
+   "length": 128992
+  },
+  {
+   "path": "screenshots/ciclo3-riepilogo.png",
+   "size": 145969,
+   "sha256": "27214bb8048e814b05f60d09bbfe73111ebe28a930d37eb2e50b5f6590c0030a",
+   "offset": 23811997,
+   "length": 145969
+  },
+  {
+   "path": "screenshots/ciclo4-riepilogo.png",
+   "size": 100733,
+   "sha256": "dcd713b0964c4c15073166edecf0ea6cef5d4bd7b19cdaff01c790c5948e80d5",
+   "offset": 23957966,
+   "length": 100733
+  },
+  {
+   "path": "screenshots/ciclo5-riepilogo.png",
+   "size": 75797,
+   "sha256": "946934bb3fa4fb9a5d33d5efe443876e8bbd330ea9f2a38568c4f764480bddbc",
+   "offset": 24058699,
+   "length": 75797
+  },
+  {
+   "path": "screenshots/ciclo6-riepilogo.png",
+   "size": 78409,
+   "sha256": "61ddc9b34de9b89cb2cdeadb260e8a1fac95183c6f2978cbd672c52cdf499c9a",
+   "offset": 24134496,
+   "length": 78409
+  },
+  {
+   "path": "screenshots/confronto-webp-pagina1.jpg",
+   "size": 402024,
+   "sha256": "1a2e99934f3a30ec1670eb91bc52ebaf2963b6f3230a163ac80fa6404b58f760",
+   "offset": 24212905,
+   "length": 402024
+  },
+  {
+   "path": "screenshots/confronto-webp-pagina2.jpg",
+   "size": 455892,
+   "sha256": "baf947b0a806d4494981778e21762964e20ac220643014b80b5f6659cb94eef1",
+   "offset": 24614929,
+   "length": 455892
+  },
+  {
+   "path": "screenshots/contact-sheet-casella-finestrella-667.jpg",
+   "size": 252054,
+   "sha256": "805b6cd7d95448ec47419787c5a039b78971d40c7bd95076a0d68517fad70a2a",
+   "offset": 25070821,
+   "length": 252054
+  },
+  {
+   "path": "screenshots/contact-sheet-casella-finestrella.png",
+   "size": 811897,
+   "sha256": "5e6f12dc3037392a68dddc57622450c6e3cbfe935f3ee610160307e41c7459b0",
+   "offset": 25322875,
+   "length": 811897
+  },
+  {
+   "path": "screenshots/file-locale-anteprima-aiuto.png",
+   "size": 462027,
+   "sha256": "06afc61f00f0de2e004f2e85d222d9b616c8c9ee29f093825f9e31799fa2b116",
+   "offset": 26134772,
+   "length": 462027
+  },
+  {
+   "path": "screenshots/finale-6-cicli.png",
+   "size": 77449,
+   "sha256": "fd546b149624b039ece20eb61662408e377946a844e40c11a7d1b981bba3d8c6",
+   "offset": 26596799,
+   "length": 77449
+  },
+  {
+   "path": "screenshots/flip-incantesimo.jpg",
+   "size": 123025,
+   "sha256": "43a217da98ec1ac9ff58d1e1cf6d317fd1e19268b56d246f0f89c7c26a09445d",
+   "offset": 26674248,
+   "length": 123025
+  },
+  {
+   "path": "screenshots/flip-incantesimo.png",
+   "size": 357772,
+   "sha256": "b7cd427fb4a86bcd2f2e6cc4fac45b4a94136b5934087d684eb07ee80f8bfbd4",
+   "offset": 26797273,
+   "length": 357772
+  },
+  {
+   "path": "screenshots/flip-privilegi.jpg",
+   "size": 81342,
+   "sha256": "acc02559f6b65f9550678066b3a09cec185d3355edd046a29ba70cca0dbec64a",
+   "offset": 27155045,
+   "length": 81342
+  },
+  {
+   "path": "screenshots/flip-privilegi.png",
+   "size": 266116,
+   "sha256": "246bf2c99ef58ff903c494e0842e57f1b0b96cc7cf70a3961c4dc948b12c8329",
+   "offset": 27236387,
+   "length": 266116
+  },
+  {
+   "path": "screenshots/flip-punti-ferita.jpg",
+   "size": 70040,
+   "sha256": "612a598ece68aaadbbd27161b58bd723f11e5a3f20fc1412ed64ecdd9ccb8267",
+   "offset": 27502503,
+   "length": 70040
+  },
+  {
+   "path": "screenshots/flip-punti-ferita.png",
+   "size": 276986,
+   "sha256": "fce5922b177c80d8c4c0fb44cdfa7c9d38f0095a778c2298b72a72423bc25097",
+   "offset": 27572543,
+   "length": 276986
+  },
+  {
+   "path": "screenshots/penna-casella-locale.png",
+   "size": 57563,
+   "sha256": "b6bbc0abe8a2f45a45147ade08d8a6d8cdc4b0da75bee4ab5f253bd49a9388e4",
+   "offset": 27849529,
+   "length": 57563
+  },
+  {
+   "path": "screenshots/ritaglio-armi.jpg",
+   "size": 118474,
+   "sha256": "e28e0c837a8697399250ea834f91f6b0aaa1f904daedc43d24d94f116c51d6f6",
+   "offset": 27907092,
+   "length": 118474
+  },
+  {
+   "path": "screenshots/ritaglio-armi.png",
+   "size": 153922,
+   "sha256": "e4915c45be405131770ca216fa4cc67ee64d7e895f8f90cb2468b64668d21e69",
+   "offset": 28025566,
+   "length": 153922
+  },
+  {
+   "path": "screenshots/ritaglio-caratteristiche.jpg",
+   "size": 374073,
+   "sha256": "80a5ed059f3c6296466c6785e074d206e6f6d93d10ef24539222fdde60fca29b",
+   "offset": 28179488,
+   "length": 374073
+  },
+  {
+   "path": "screenshots/ritaglio-caratteristiche.png",
+   "size": 455371,
+   "sha256": "302342941fc5ab5c27e71ee55b0599c556d351b6eaa49144237573c8f44b4d06",
+   "offset": 28553561,
+   "length": 455371
+  },
+  {
+   "path": "screenshots/ritaglio-privilegi-tratti-talenti.jpg",
+   "size": 372531,
+   "sha256": "ca1963ce9d4a6880ef5d175f1aeb1101777efd838602814da0771ba0fb6bbaa1",
+   "offset": 29008932,
+   "length": 372531
+  },
+  {
+   "path": "screenshots/ritaglio-privilegi-tratti-talenti.png",
+   "size": 419599,
+   "sha256": "dd34bfd0f1bb40010450d5cf41b5a1091897b2b27b8ca43d31607dce5050e4ff",
+   "offset": 29381463,
+   "length": 419599
+  },
+  {
+   "path": "screenshots/ritaglio-riquadri-monete.jpg",
+   "size": 301345,
+   "sha256": "7d8170c28b7500d233f2c6bd6d47cbe3e735195c06793d3e75e3a8987786e93a",
+   "offset": 29801062,
+   "length": 301345
+  },
+  {
+   "path": "screenshots/ritaglio-riquadri-monete.png",
+   "size": 401620,
+   "sha256": "1bbc948afe3d0dc5a05bd5ccef0aba4386c6bd8101c10775bac0c30bfece1b70",
+   "offset": 30102407,
+   "length": 401620
+  },
+  {
+   "path": "screenshots/ritaglio-slot-incantesimi.jpg",
+   "size": 298984,
+   "sha256": "15621d737a4f3632aac80e9950c5c2bbd244c1c3da1567fcec88e148e50fe2d1",
+   "offset": 30504027,
+   "length": 298984
+  },
+  {
+   "path": "screenshots/ritaglio-slot-incantesimi.png",
+   "size": 376797,
+   "sha256": "26e734fd8ec363086cba0597cce10c7d4bdb876893f6bf83cc0f7abc855fd227",
+   "offset": 30803011,
+   "length": 376797
+  },
+  {
+   "path": "screenshots/ritaglio-testata.jpg",
+   "size": 279221,
+   "sha256": "beddbf26900252fcce1367eb9f33011127c9588c5008e4cc5406a4252263a22a",
+   "offset": 31179808,
+   "length": 279221
+  },
+  {
+   "path": "screenshots/ritaglio-testata.png",
+   "size": 381179,
+   "sha256": "df21ad209c76eba89dd76ae5072168212335fa3a35fff35adb1511fd99ea09f2",
+   "offset": 31459029,
+   "length": 381179
+  },
+  {
+   "path": "screenshots/spen-fallback-samsung.png",
+   "size": 92311,
+   "sha256": "3a748a2b4fe17c3310522b26a33fb6de60854e6841b2c0d3ac5faf58b1ddb15f",
+   "offset": 31840208,
+   "length": 92311
+  },
+  {
+   "path": "screenshots/spen-tablet-modalita.png",
+   "size": 73442,
+   "sha256": "0b683658e5bfadb41d493e09537f6f08d180ab7959bb2e503eba7c675c57b53f",
+   "offset": 31932519,
+   "length": 73442
+  },
+  {
+   "path": "screenshots/spen-tablet-nativo.png",
+   "size": 78923,
+   "sha256": "4887f531e1643662c039bb7c3bed72c2eae97251c7955a2e3a1d434f6e209ad2",
+   "offset": 32005961,
+   "length": 78923
+  },
+  {
+   "path": "screenshots/spen-telefono-pulsante.png",
+   "size": 45442,
+   "sha256": "bd8eaa6c859310f0b935fcff9476f1b3d580644580729b1107184d760604a5f0",
+   "offset": 32084884,
+   "length": 45442
+  },
+  {
+   "path": "web/ocr/latin-rec.onnx",
+   "size": 8042023,
+   "sha256": "7888113072263cb471b93f66dd5e2ad70548dc526fa1ace760d0d973dd121498",
+   "offset": 32130326,
+   "length": 8042023
+  },
+  {
+   "path": "web/ocr/ort-wasm-simd.wasm",
+   "size": 10912730,
+   "sha256": "8a9ceb098c19f181c72c3beb9e00e718d3a1de139d11eb3e3589c5b557cdd78f",
+   "offset": 40172349,
+   "length": 10912730
+  },
+  {
+   "path": "web/ocr/ort-wasm.wasm",
+   "size": 9931804,
+   "sha256": "7cdc6954528f18157c23750fd2a38d07f3e00c5172f9c1f7cab72ca423c39b93",
+   "offset": 51085079,
+   "length": 9931804
+  },
+  {
+   "path": "web/pagina1.jpg",
+   "size": 700225,
+   "sha256": "0c8634dfe269fabf57feb902fa9f9fa072cfb8e189cc2b48fedb7239e381db1a",
+   "offset": 61016883,
+   "length": 700225
+  },
+  {
+   "path": "web/pagina1.webp",
+   "size": 329754,
+   "sha256": "0baca564a4a4fc489064c626766514aad0b710f568210de922604ee09a5281ec",
+   "offset": 61717108,
+   "length": 329754
+  },
+  {
+   "path": "web/pagina2.jpg",
+   "size": 549720,
+   "sha256": "60cc06a41fa52c58002633bd3c9ae92bc912ec5c767b6408033201ec7aafe218",
+   "offset": 62046862,
+   "length": 549720
+  },
+  {
+   "path": "web/pagina2.webp",
+   "size": 240050,
+   "sha256": "afdb65eaeeb4394b09402bc531ce80b04d5783fc8e2452612d7e5229aac7da1e",
+   "offset": 62596582,
+   "length": 240050
+  },
+  {
+   "path": "screenshots/penna-gomma-diretta-2026-12-22.png",
+   "size": 1119765,
+   "sha256": "95414fe87da1a40d0fc36c74dfbfce8e3cf2e044bc83affb8b8c55918a0bdead",
+   "offset": 62836632,
+   "length": 1119765
+  }
+ ],
+ "parts": [
+  "binary-assets/assets.bin.gz.b64.part01a",
+  "binary-assets/assets.bin.gz.b64.part01b",
+  "binary-assets/assets.bin.gz.b64.part02a",
+  "binary-assets/assets.bin.gz.b64.part02b",
+  "binary-assets/assets.bin.gz.b64.part03a",
+  "binary-assets/assets.bin.gz.b64.part10",
+  "binary-assets/assets.bin.gz.b64.part11",
+  "binary-assets/assets.bin.gz.b64.part12",
+  "binary-assets/assets.bin.gz.b64.part13",
+  "binary-assets/assets.bin.gz.b64.part14",
+  "binary-assets/assets.bin.gz.b64.part15",
+  "binary-assets/assets.bin.gz.b64.part16",
+  "binary-assets/assets.bin.gz.b64.part17",
+  "binary-assets/assets.bin.gz.b64.part18",
+  "binary-assets/assets.bin.gz.b64.part09"
+ ]
 }

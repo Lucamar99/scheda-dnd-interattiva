@@ -1599,3 +1599,60 @@ Implementato motore locale proprio nella scheda:
 - Test suite 615 PASS (OCR locale 12/12 con motore vero),
   escluso browser forma per policy WebGL locale. Personaggi
   e backup v3 invariati. Prova vera sul tablet di Luca aperta.
+
+## Penna e gomma immediate sulla pagina (2026-12-22)
+
+Luca ha respinto la casella ingrandita come percorso principale:
+«Il modo di scrivere con la penna che hai inserito adesso non mi
+piace proprio, io voglio una cosa molto più immediata, cioè
+scrivere sulla pagina iniziale, non puoi mettere due pulsanti
+penna e gomma, per cancellare lettere di ogni scritta e ogni
+cosa che scrivo su una determinata casella viene aggiunta alla
+fine della parola rimasta?»
+
+Implementato in sorgenti web/HTML unico e Space:
+
+- Pulsanti **✎ Penna** / **⌫ Gomma** in barra su entrambe le
+  pagine, 48px, `aria-pressed`, feedback di stato in basso;
+  toccare il pulsante attivo (o Escape) esce e riabilita i
+  tocchi normali sulle 109 caselle.
+- Penna direttamente sulla scheda: canvas inchiostro dentro la
+  scheda trasformata (coordinate 0-1000, zoom/pan corretti),
+  assegnazione alla casella modificabile sottostante incluse
+  caselle vuote (armi, righe incantesimo, monete a zero, slot
+  totali, blocchi, sintonia). Dito per pan/pinch/swipe senza
+  aprire finestrelle col tool attivo; palmo ignorato; mouse per
+  prove desktop. Coda OCR sequenziale PP-OCRv5 locale dopo
+  ~0,55 s: append automatico alla fine del valore rimasto con
+  spaziatura intelligente (completamento parola senza spazio,
+  gap = spazio, sotto in multilinea = a capo, punteggiatura
+  senza spazio), niente Aggiungi/Sostituisci. OCR fallito/vuoto:
+  tratti conservati in rosso e cancellabili; gomma durante OCR
+  invalida il vecchio insieme.
+- Gomma sulle lettere blu: geometria per carattere congelata a
+  inizio gesto, cancellazione anche in mezzo con richiusura e
+  ricentraggio immediati; cancella anche tratti in attesa.
+  Esempio verificato: Valombra → gomma «bra» → Valom → penna
+  «bra» accanto → Valombra.
+- Mappa valori: modificabili testi/numeri validati con effetti
+  esistenti (livello, PF clamp, Dadi Vita, slot totali con cap,
+  iniziativa override che svuotata torna automatica mai -10,
+  caratteristica incantatore con bozza parziale senza
+  corruzione, righe incantesimo con spellId dal compendio,
+  addestramento armi/strumenti separati, monete, sintonia);
+  protetti modificatori/bonus derivati/percezione passiva/
+  rombi/toggle/metadati derivati. Annulla prima di append e di
+  gesto gomma; personaggi e backup v3 preservati.
+- Test: nuova suite penna-diretta 42/42 (append, gomma
+  iniziale/centrale/finale nel modello, numero, vuota,
+  multilinea, entrambe pagine, zoom, coda multi-casella, gomma
+  inchiostro, OCR vuoto, dito/palmo, uscita/riapertura,
+  salvataggio/reload, iniziativa, scelta, annulla); suite
+  completa 630 PASS + tocco-tablet/file-locale verdi dopo
+  guardia canvas; escluso solo browser forma (Chromium locale
+  bloccato da policy WebGL, già noto). Render illustrativo
+  penna/gomma prima-dopo allegato (non screenshot tablet).
+- Limiti dichiarati: prova vera S Pen, tempi OCR, palmo e
+  precisione gomma sul Galaxy Tab S9 FE restano da confermare
+  da Luca; a pagina intera le lettere sono piccole, zoomare
+  aiuta la gomma su singole lettere.

@@ -37,6 +37,8 @@
   <button id="btn-p1" class="page-btn active" aria-label="Pagina 1" aria-current="page"><span class="page-full">Pagina 1</span><span class="page-short" aria-hidden="true">1</span></button>
   <button id="btn-p2" class="page-btn" aria-label="Pagina 2"><span class="page-full">Pagina 2</span><span class="page-short" aria-hidden="true">2</span></button>
   <span class="spacer"></span>
+  <button id="btn-direct-pen" class="direct-tool" title="Penna: scrivi direttamente sulla scheda" aria-label="Penna: scrivi direttamente sulla scheda" aria-pressed="false">✎ <span>Penna</span></button>
+  <button id="btn-direct-eraser" class="direct-tool" title="Gomma: cancella lettere e tratti sulla scheda" aria-label="Gomma: cancella lettere e tratti sulla scheda" aria-pressed="false">⌫ <span>Gomma</span></button>
   <button id="btn-search" title="Cerca una voce" aria-label="Cerca una voce">⌕</button>
   <button id="btn-highlight" title="Evidenzia le voci cliccabili" aria-label="Evidenzia le voci cliccabili" aria-pressed="false">Voci</button>
   <button id="btn-log" title="Registro dei tiri" aria-label="Registro dei tiri">🎲</button>
@@ -48,9 +50,11 @@
       <img id="sheet-img" src="pagina1.webp" alt="Scheda personaggio" draggable="false" width="1843" height="2365" fetchpriority="high" decoding="async">
       <div id="hotspots" role="group" aria-label="Voci della scheda: Tab per entrare, frecce per spostarsi tra le voci, Invio per aprire"></div>
       <div id="labels" aria-hidden="true"></div>
+      <canvas id="direct-ink" aria-hidden="true"></canvas>
     </div>
   </div>
   <div id="hint">Tocca una voce della scheda · pizzica o rotella per ingrandire · doppio tocco per zoom</div>
+  <div id="direct-status" hidden></div>
 </main>
 <div id="sheet-backdrop" hidden></div>
 <section id="bottom-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheet-title">
