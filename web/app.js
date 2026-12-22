@@ -1038,6 +1038,7 @@ let transformRaf=null, hintShown=null, sheetWillTimer=null;
 function writeTransform(){
   transformRaf=null;
   sheet.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${scale})`;
+  if(typeof scheduleDirectCanvasResize==='function') scheduleDirectCanvasResize();
   const showHint = scale <= 1.01 || Date.now()<toastUntil;
   if(showHint!==hintShown){ hintShown=showHint; $('hint').style.display = showHint ? '' : 'none'; }
 }
@@ -1217,7 +1218,8 @@ let downAt = null, downPos = null, moved = 0, pinchDist = 0, lastTap = 0, lastTa
 let gesturePinched = false, swipePreview = false;
 stage.addEventListener('pointerdown', e => {
   if(currentSheet||penState) return;
-  if(typeof directTool!=='undefined'&&directTool&&directPointerDown(e)) return;
+  if(typeof directTool!=='undefined'&&(directTool||e.pointerType==='pen')
+     &&directPointerDown(e)) return;
   if(e.pointerType==='mouse' && e.button>0) return;
   markSheetAnimating();
   try{ stage.setPointerCapture(e.pointerId); }catch(err){}
@@ -1231,7 +1233,8 @@ stage.addEventListener('pointerdown', e => {
   }
 }, {passive:false});
 stage.addEventListener('pointermove', e => {
-  if(typeof directTool!=='undefined'&&directTool&&directPointerMove(e)) return;
+  if(typeof directTool!=='undefined'&&(directTool||e.pointerType==='pen')
+     &&directPointerMove(e)) return;
   if(!pointers.has(e.pointerId)) return;
   const prev = pointers.get(e.pointerId);
   const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
@@ -1260,7 +1263,8 @@ stage.addEventListener('pointermove', e => {
   }
 }, {passive:false});
 function endPointer(e){
-  if(typeof directTool!=='undefined'&&directTool&&directPointerUp(e)){
+  if(typeof directTool!=='undefined'&&(directTool||e.pointerType==='pen')
+     &&directPointerUp(e)){
     pointers.delete(e.pointerId);
     if(e.pointerType==='touch'&&pointers.size===0){ downPos=null; moved=0; gesturePinched=false; swipePreview=false; }
     return;
@@ -1296,7 +1300,7 @@ function endPointer(e){
   if(typeof directTool!=='undefined'&&directTool&&e.pointerType==='touch'){
     // Dito in modalità Penna/Gomma: naviga e cambia pagina,
     // ma il tap non apre la finestrella finché il tool è attivo.
-    if(moved<10) directStatus(directTool==='pen'
+    if(moved<10) directStatus(effectiveDirectTool()==='pen'
       ? 'Penna attiva: scrivi con la penna su una casella, oppure tocca Penna per tornare ai tocchi.'
       : 'Gomma attiva: cancella con la penna, oppure tocca Gomma per tornare ai tocchi.');
     return;
@@ -1315,7 +1319,8 @@ function endPointer(e){
 }
 stage.addEventListener('pointerup', endPointer, {passive:false});
 stage.addEventListener('pointercancel', e => {
-  if(typeof directTool!=='undefined'&&directTool) directPointerCancel(e);
+  if(typeof directTool!=='undefined'&&(directTool||e.pointerType==='pen'))
+    directPointerCancel(e);
   pointers.delete(e.pointerId);
   if(pointers.size===0){
     gesturePinched=false; downPos=null; moved=0; swipePreview=false;
@@ -1398,7 +1403,7 @@ if($('hotspots')) $('hotspots').addEventListener('keydown', e => {
 });
 document.addEventListener('click', e => {
   const btn=e.target.closest ? e.target.closest('[data-hotspot]') : null;
-  if(typeof directTool!=='undefined'&&directTool) return;
+  if(typeof directTool!=='undefined'&&effectiveDirectTool()) return;
   if(!btn||e.detail>0) return; // tocco/mouse: gia' gestito dallo stage
   const h=HOTSPOTS.find(x=>x.id===btn.dataset.hotspot&&x.page===page);
   if(h) openSheet(h.id, hotspotRect(h));
@@ -2793,24 +2798,50 @@ async function penRecognizeStrokes(strokes,kind){
 let directTool=null, directGroups=[], directQueue=Promise.resolve();
 let directGroupSeq=0, directStrokeSeq=0, directActiveStroke=null;
 let directEraserGesture=null, directPenActive=false, directPenSeenAt=0;
+let directBarrelEraser=false, directBarrelPointerId=null;
+let directContactPointerId=null, directCanvasResizeTimer=null;
 let directRecognizeImpl=null; // solo test: sostituisce penRecognizeStrokes
 function directStatus(msg){
   const el=$('direct-status');
   if(el){ el.hidden=!msg; el.textContent=msg||''; }
   if(msg) announce(msg);
 }
+function effectiveDirectTool(){
+  return directBarrelEraser ? 'eraser' : directTool;
+}
+function updateDirectToolUI(){
+  const tool=effectiveDirectTool();
+  document.body.classList.toggle('direct-pen',tool==='pen');
+  document.body.classList.toggle('direct-eraser',tool==='eraser');
+  document.body.classList.toggle('direct-barrel-eraser',directBarrelEraser);
+  const bp=$('btn-direct-pen'), be=$('btn-direct-eraser');
+  if(bp) bp.setAttribute('aria-pressed',String(tool==='pen'));
+  if(be){
+    be.setAttribute('aria-pressed',String(tool==='eraser'));
+    be.classList.toggle('temporary',directBarrelEraser);
+    be.title=directBarrelEraser
+      ? 'Gomma temporanea: tasto della penna premuto'
+      : 'Gomma: cancella lettere e tratti sulla scheda';
+  }
+  return tool;
+}
+function directToolStatus(){
+  if(directBarrelEraser)
+    return 'Gomma temporanea dal tasto penna: rilascia il tasto per tornare indietro.';
+  if(directTool==='pen')
+    return 'Penna attiva: scrivi direttamente su una casella. Tocca Penna per uscire.';
+  if(directTool==='eraser')
+    return 'Gomma attiva: passa sopra lettere o tratti da cancellare. Tocca Gomma per uscire.';
+  return '';
+}
 function setDirectTool(tool){
   directTool = directTool===tool ? null : tool;
-  document.body.classList.toggle('direct-pen',directTool==='pen');
-  document.body.classList.toggle('direct-eraser',directTool==='eraser');
-  const bp=$('btn-direct-pen'), be=$('btn-direct-eraser');
-  if(bp) bp.setAttribute('aria-pressed',String(directTool==='pen'));
-  if(be) be.setAttribute('aria-pressed',String(directTool==='eraser'));
+  updateDirectToolUI();
   if(directTool==='pen'){
     prewarmPenEngine();
-    directStatus('Penna attiva: scrivi direttamente su una casella. Tocca Penna per uscire.');
+    directStatus(directToolStatus());
   } else if(directTool==='eraser'){
-    directStatus('Gomma attiva: passa sopra lettere o tratti da cancellare. Tocca Gomma per uscire.');
+    directStatus(directToolStatus());
   } else {
     // Bozze non rappresentabili (numero svuotato, scelta parziale)
     // scadono all'uscita, salvo quelle attese da tratti in coda.
@@ -2826,12 +2857,35 @@ function setDirectTool(tool){
 function directCanvas(){
   return typeof document!=='undefined' ? $('direct-ink') : null;
 }
+function directCanvasFactor(){
+  if(!sheetW||!sheetH) return 1;
+  const dpr=Math.max(1,(typeof window!=='undefined'&&window.devicePixelRatio)||1);
+  // Il canvas vive dentro la scheda trasformata: senza includere
+  // lo zoom, a 2-4x il browser stira una bitmap da scala 1 e
+  // l'inchiostro diventa pixellato. Tetti: fattore 3,25, lato
+  // 4096 e circa 12 MP, per non appesantire il Tab S9 FE.
+  const desired=Math.min(3.25,dpr*Math.max(1,scale||1));
+  const byPixels=Math.sqrt(12000000/(sheetW*sheetH));
+  return Math.max(1,Math.min(desired,byPixels,4096/sheetW,4096/sheetH));
+}
 function resizeDirectCanvas(){
   const canvas=directCanvas(); if(!canvas||!sheetW) return;
-  const dpr=Math.min(2,(typeof window!=='undefined'&&window.devicePixelRatio)||1);
-  const w=Math.max(1,Math.round(sheetW*dpr)), h=Math.max(1,Math.round(sheetH*dpr));
+  const factor=directCanvasFactor();
+  const w=Math.max(1,Math.round(sheetW*factor));
+  const h=Math.max(1,Math.round(sheetH*factor));
+  canvas._directFactor=factor;
   if(canvas.width!==w||canvas.height!==h){ canvas.width=w; canvas.height=h; }
   drawDirectInk();
+}
+function scheduleDirectCanvasResize(){
+  if(typeof directCanvas!=='function'||!directCanvas()) return;
+  clearTimeout(directCanvasResizeTimer);
+  directCanvasResizeTimer=setTimeout(()=>{
+    // Mai ridimensionare sotto la punta: a penna giù la bitmap
+    // resta ferma, al sollevamento si ridisegna dai tratti.
+    if(directContactPointerId!=null){ scheduleDirectCanvasResize(); return; }
+    resizeDirectCanvas();
+  },140);
 }
 function drawDirectInk(){
   const canvas=directCanvas(); if(!canvas||!canvas.getContext) return;
@@ -2850,11 +2904,17 @@ function drawDirectInk(){
         Math.max(1.2,(pts[0].width||3)*sy/2),0,0,Math.PI*2);
       ctx.fill(); return;
     }
+    // Curve quadratiche tra punti medi: solo resa visiva, i punti
+    // originali restano quelli passati all'OCR.
     for(let i=1;i<pts.length;i++){
-      ctx.lineWidth=Math.max(1.2,(pts[i].width||3)*sx);
+      const a=pts[i-1], b=pts[i];
+      const start=i===1?a:{x:(pts[i-2].x+a.x)/2,y:(pts[i-2].y+a.y)/2};
+      const end=i===pts.length-1?b:{x:(a.x+b.x)/2,y:(a.y+b.y)/2};
+      ctx.lineWidth=Math.max(1.2,(((a.width||3)+(b.width||3))/2)*sx);
       ctx.beginPath();
-      ctx.moveTo(pts[i-1].x*sx,pts[i-1].y*sy);
-      ctx.lineTo(pts[i].x*sx,pts[i].y*sy);
+      ctx.moveTo(start.x*sx,start.y*sy);
+      if(i===1||i===pts.length-1) ctx.lineTo(end.x*sx,end.y*sy);
+      else ctx.quadraticCurveTo(a.x*sx,a.y*sy,end.x*sx,end.y*sy);
       ctx.stroke();
     }
   };
@@ -2862,6 +2922,22 @@ function drawDirectInk(){
     g.strokes.forEach(s=>drawStroke(s,g.failed)));
   if(directActiveStroke&&directActiveStroke.page===page)
     drawStroke(directActiveStroke.stroke,false);
+  if(directEraserGesture){
+    // Evidenziazione soltanto: lettere e tratti restano al loro
+    // posto finché la penna non viene sollevata.
+    ctx.fillStyle='rgba(155,34,38,.28)';
+    ctx.strokeStyle='#9b2226'; ctx.lineWidth=Math.max(1.2,1.4*sx);
+    directEraserGesture.pendingRects.forEach(r=>{
+      ctx.fillRect(r.left*sx,r.top*sy,(r.right-r.left)*sx,(r.bottom-r.top)*sy);
+      ctx.strokeRect(r.left*sx,r.top*sy,(r.right-r.left)*sx,(r.bottom-r.top)*sy);
+    });
+    directGroups.filter(g=>g.page===page).forEach(g=>
+      g.strokes.filter(s=>directEraserGesture.pendingStrokeIds.has(s.id))
+        .forEach(s=>drawStroke(s,true)));
+    if(directEraserGesture.pendingActiveStroke&&directActiveStroke
+       &&directActiveStroke.page===page)
+      drawStroke(directActiveStroke.stroke,true);
+  }
   if(directEraserGesture&&directEraserGesture.cursor){
     const p=directEraserGesture.cursor;
     ctx.strokeStyle='#9b2226'; ctx.lineWidth=Math.max(1.5,1.8*sx);
@@ -2948,10 +3024,19 @@ function directGroupFor(found,firstPoint){
 }
 function scheduleDirectGroup(group,delay=550){
   clearTimeout(group.timer);
+  if(directContactPointerId!=null){
+    group.dueWhileContact=true;
+    if(group.status!=='processing') group.status='collecting';
+    return;
+  }
   group.timer=setTimeout(()=>enqueueDirectGroup(group),delay);
 }
 function enqueueDirectGroup(group){
   if(group.status==='processing'||group.status==='done') return directQueue;
+  if(directContactPointerId!=null){
+    group.dueWhileContact=true; group.status='collecting';
+    return directQueue;
+  }
   group.status='queued';
   directQueue=directQueue.then(()=>processDirectGroup(group))
     .catch(()=>{});
@@ -2963,6 +3048,11 @@ function directScaledStrokes(strokes){
       pressure:p.pressure}))}));
 }
 async function processDirectGroup(group){
+  if(directContactPointerId!=null){
+    group.dueWhileContact=true;
+    if(group.status!=='processing') group.status='collecting';
+    return;
+  }
   if(!group.strokes.length){ group.status='done'; cleanupDirectGroup(group); return; }
   group.status='processing'; group.dirty=false;
   const snapshot=group.strokes.slice();
@@ -2995,20 +3085,51 @@ async function processDirectGroup(group){
       +'»: scrivi più grande o cancella i tratti con la gomma.');
     drawDirectInk(); return;
   }
+  if(directContactPointerId!=null){
+    // OCR finito mentre si scrive ancora: testo pronto ma la
+    // scritta blu si sposta solo al sollevamento della penna.
+    group.pendingText=text;
+    group.pendingSnapshotIds=snapshotIds;
+    group.status='collecting';
+    drawDirectInk(); return;
+  }
   applyDirectRecognized(group,text);
   group.strokes=group.strokes.filter(s=>!snapshotIds.has(s.id));
   group.status='done';
   cleanupDirectGroup(group);
   drawDirectInk();
 }
+function resumeDirectAfterLift(){
+  directGroups.slice().forEach(group=>{
+    if(group.pendingText!=null){
+      const snapshotIds=group.pendingSnapshotIds||new Set();
+      const erased=group.dirty
+        ||[...snapshotIds].some(id=>!group.strokes.some(s=>s.id===id));
+      const text=group.pendingText;
+      group.pendingText=null; group.pendingSnapshotIds=null;
+      if(erased){
+        group.dirty=false; group.failed=false; group.status='collecting';
+        if(group.strokes.length) scheduleDirectGroup(group,120);
+        else { group.status='done'; cleanupDirectGroup(group); }
+      } else {
+        applyDirectRecognized(group,text);
+        group.strokes=group.strokes.filter(s=>!snapshotIds.has(s.id));
+        if(group.strokes.length){
+          group.status='collecting'; scheduleDirectGroup(group,550);
+        } else { group.status='done'; cleanupDirectGroup(group); }
+      }
+    } else if(group.dueWhileContact&&group.strokes.length
+              &&group.status!=='processing'){
+      group.dueWhileContact=false;
+      enqueueDirectGroup(group);
+    }
+  });
+  drawDirectInk();
+}
 function cleanupDirectGroup(group){
   clearTimeout(group.timer);
   directGroups=directGroups.filter(g=>g!==group);
-  if(directTool==='pen')
-    directStatus('Penna attiva: scrivi direttamente su una casella. Tocca Penna per uscire.');
-  else if(directTool==='eraser')
-    directStatus('Gomma attiva: passa sopra lettere o tratti da cancellare. Tocca Gomma per uscire.');
-  else directStatus('');
+  directStatus(directToolStatus());
 }
 function applyDirectRecognized(group,text){
   const ch=group.character, spec=group.spec;
@@ -3090,67 +3211,94 @@ function directEraseSegment(a,b,gesture){
   const radiusY=10/Math.max(sheetH*scale,1)*1000;
   const radius=Math.max(radiusX,radiusY);
   let changed=false;
-  // 1) Tratti d'inchiostro non ancora riconosciuti.
+  // Registra soltanto: nessuna cancellazione visiva, chiusura
+  // degli spazi o ricentraggio finché la penna è a contatto.
   directGroups.filter(g=>g.page===page).forEach(group=>{
-    const before=group.strokes.length;
-    group.strokes=group.strokes.filter(stroke=>{
+    group.strokes.forEach(stroke=>{
+      if(gesture.pendingStrokeIds.has(stroke.id)) return;
       const pts=stroke.points;
       for(let i=0;i<pts.length;i++){
         const p=pts[i], q=pts[Math.min(i+1,pts.length-1)];
         if(directSegmentRectDistance(a,b,
           {left:Math.min(p.x,q.x),top:Math.min(p.y,q.y),
-           right:Math.max(p.x,q.x),bottom:Math.max(p.y,q.y)})<=radius)
-          return false;
+           right:Math.max(p.x,q.x),bottom:Math.max(p.y,q.y)})<=radius){
+          gesture.pendingStrokeIds.add(stroke.id); changed=true; break;
+        }
       }
-      return true;
     });
+  });
+  if(directActiveStroke&&directActiveStroke.page===page
+     &&directActiveStroke.pointerId!==gesture.pointerId){
+    const pts=directActiveStroke.stroke.points;
+    if(pts.some(p=>Math.hypot(p.x-b.x,p.y-b.y)<=radius)
+       &&!gesture.pendingActiveStroke){
+      gesture.pendingActiveStroke=true; changed=true;
+    }
+  }
+  const letterRadius=Math.max(3/Math.max(sheetW*scale,1)*1000,
+    3/Math.max(sheetH*scale,1)*1000);
+  gesture.snapshot.forEach(item=>{
+    if(directSegmentRectDistance(a,b,item.rect)>letterRadius) return;
+    let hit=gesture.deletedByTarget.get(item.targetKey);
+    if(!hit){
+      hit={spec:item.spec,raw:item.raw,deleted:new Set()};
+      gesture.deletedByTarget.set(item.targetKey,hit);
+    }
+    if(!hit.deleted.has(item.rawIndex)){
+      hit.deleted.add(item.rawIndex);
+      gesture.pendingRects.push(item.rect);
+      changed=true;
+    }
+  });
+  if(changed){
+    gesture.changed=true;
+    directStatus('Gomma: lettere evidenziate, si cancellano quando sollevi la penna.');
+    drawDirectInk();
+  }
+  return changed;
+}
+function commitDirectErase(gesture){
+  if(!gesture||!gesture.changed) return false;
+  let changed=false;
+  directGroups.slice().filter(g=>g.page===page).forEach(group=>{
+    const before=group.strokes.length;
+    group.strokes=group.strokes.filter(
+      stroke=>!gesture.pendingStrokeIds.has(stroke.id));
     if(group.strokes.length!==before){
       changed=true; group.dirty=true; group.failed=false;
       clearTimeout(group.timer);
       if(group.status==='collecting'&&group.strokes.length)
         scheduleDirectGroup(group,550);
-      if(!group.strokes.length&&group.status!=='processing'){
+      if(!group.strokes.length&&group.status!=='processing'
+         &&group.pendingText==null){
         group.status='done'; cleanupDirectGroup(group);
       }
     }
   });
-  if(directActiveStroke&&directActiveStroke.page===page){
-    const pts=directActiveStroke.stroke.points;
-    if(pts.some(p=>Math.hypot(p.x-b.x,p.y-b.y)<=radius)){
-      directActiveStroke=null; changed=true;
-    }
+  if(gesture.pendingActiveStroke&&directActiveStroke
+     &&directActiveStroke.page===page){
+    directActiveStroke=null; changed=true;
   }
-  // 2) Lettere blu già scritte.
-  const hits=new Map();
-  const letterRadius=Math.max(3/Math.max(sheetW*scale,1)*1000,
-    3/Math.max(sheetH*scale,1)*1000);
-  gesture.snapshot.forEach(item=>{
-    if(directSegmentRectDistance(a,b,item.rect)>letterRadius) return;
-    if(!hits.has(item.targetKey))
-      hits.set(item.targetKey,{spec:item.spec,raw:item.raw,deleted:new Set()});
-    hits.get(item.targetKey).deleted.add(item.rawIndex);
-  });
-  hits.forEach((hit,key)=>{
-    const already=gesture.deletedByTarget.get(key)||new Set();
-    const fresh=[...hit.deleted].filter(i=>!already.has(i));
-    if(!fresh.length) return;
-    fresh.forEach(i=>already.add(i));
-    gesture.deletedByTarget.set(key,already);
+  let last=null;
+  gesture.deletedByTarget.forEach((hit,key)=>{
+    if(!hit.deleted.size) return;
     if(!gesture.undoPushed){
       pushUndo('cancellazione con gomma'); gesture.undoPushed=true;
     }
-    const remaining=directEraseRaw(hit.raw,already);
+    const remaining=directEraseRaw(hit.raw,hit.deleted);
     const represented=directApplyRaw(hit.spec,remaining,C());
     directSetDraft(key,represented?null:remaining,C());
-    changed=true;
-    directStatus('Gomma: «'+hit.spec.label+'» ora è '
-      +(remaining?('«'+remaining+'»'):'vuota')
-      +'. Con la Penna aggiungi alla fine.');
+    changed=true; last={spec:hit.spec,remaining};
   });
   if(changed){
-    charVersion++; save(); renderLabels(); drawDirectInk();
+    charVersion++; save(); renderLabels();
     if(currentSheet) renderSheet(currentSheet,true);
+    if(last) directStatus('Gomma: «'+last.spec.label+'» ora è '
+      +(last.remaining?('«'+last.remaining+'»'):'vuota')
+      +'. Con la Penna aggiungi alla fine.');
+    else directStatus(directToolStatus());
   }
+  drawDirectInk();
   return changed;
 }
 function directIsPalm(e){
@@ -3158,106 +3306,243 @@ function directIsPalm(e){
     &&(directPenActive||Date.now()-directPenSeenAt<900
       ||(e.width||0)>42||(e.height||0)>42);
 }
-function directPointerDown(e){
-  if(!directTool) return false;
-  if(e.pointerType==='touch'){
-    if(directIsPalm(e)) return true; // palmo: ingoia, niente pan/tap
-    return false; // dito: navigazione esistente (pan/pinch/swipe)
+function directPenButtonPressed(e){
+  if(!e||e.pointerType!=='pen') return false;
+  const buttons=e.buttons||0;
+  return (buttons&34)!==0 || e.button===2 || e.button===5;
+}
+function directTipContact(e){
+  if(!e) return false;
+  if(e.pointerType==='mouse') return ((e.buttons||0)&1)!==0||e.button===0;
+  if(e.pointerType!=='pen') return false;
+  return ((e.buttons||0)&1)!==0 || (e.pressure||0)>0
+    || (e.type==='pointerdown'&&e.button===0);
+}
+function setDirectBarrelEraser(on,e){
+  const next=!!on;
+  if(directBarrelEraser===next){
+    if(next&&e) directBarrelPointerId=e.pointerId;
+    return false;
   }
-  if(e.pointerType==='mouse'&&e.button>0) return true;
+  directBarrelEraser=next;
+  directBarrelPointerId=next&&e?e.pointerId:null;
+  updateDirectToolUI();
+  if(next) directStatus(directToolStatus());
+  else if(directContactPointerId==null) directStatus(directToolStatus());
+  drawDirectInk();
+  return true;
+}
+function startDirectEraserGesture(e,p){
+  if(directEraserGesture&&directEraserGesture.pointerId===e.pointerId){
+    directEraserGesture.last=p; directEraserGesture.cursor=p;
+    directEraseSegment(p,p,directEraserGesture);
+    return directEraserGesture;
+  }
+  directEraserGesture={pointerId:e.pointerId,last:p,cursor:p,
+    snapshot:directEraseSnapshot(),deletedByTarget:new Map(),
+    pendingRects:[],pendingStrokeIds:new Set(),
+    pendingActiveStroke:false,changed:false,undoPushed:false};
+  directEraseSegment(p,p,directEraserGesture);
+  return directEraserGesture;
+}
+function startDirectPenStroke(e,p){
+  const found=directTargetAt(p,page);
+  if(!found){
+    directStatus('Qui non c’è una casella modificabile: scrivi sopra un valore blu o in una casella vuota della scheda.');
+    return false;
+  }
+  const group=directGroupFor(found,p);
+  clearTimeout(group.timer); group.failed=false;
+  directActiveStroke={pointerId:e.pointerId,page,group,
+    stroke:{id:++directStrokeSeq,pointerType:e.pointerType,points:[p]}};
+  directStatus('Scrivo in «'+group.spec.label+'»…');
+  return true;
+}
+function finishDirectPenStroke(e,addPoint=true){
+  if(!directActiveStroke||directActiveStroke.pointerId!==e.pointerId)
+    return false;
+  if(addPoint) directActiveStroke.stroke.points.push(directPoint(e));
+  const group=directActiveStroke.group;
+  group.strokes.push(directActiveStroke.stroke);
+  directActiveStroke=null;
+  group.dueWhileContact=true;
+  return group;
+}
+function directPointerDown(e){
+  if(e.pointerType==='touch'){
+    if(!effectiveDirectTool()) return false;
+    if(directIsPalm(e)) return true;
+    return false;
+  }
+  if(e.pointerType==='mouse'&&e.button>0) return !!effectiveDirectTool();
   if(e.pointerType!=='pen'&&e.pointerType!=='mouse') return false;
+  const barrel=directPenButtonPressed(e);
+  const contact=directTipContact(e);
+  if(e.pointerType==='pen'&&barrel&&!contact){
+    // Tasto premuto prima del contatto (hover): solo indicatore.
+    e.preventDefault(); setDirectBarrelEraser(true,e); return true;
+  }
+  if(!effectiveDirectTool()&&!barrel) return false;
   e.preventDefault();
   try{ stage.setPointerCapture(e.pointerId); }catch(err){}
   pointers.clear(); gesturePinched=false; swipePreview=false;
   if(scale<=1.01&&(tx||ty)){ tx=0; ty=0; applyTransform(true); }
+  resizeDirectCanvas();
   const p=directPoint(e);
-  if(e.pointerType==='pen'){ directPenActive=true; directPenSeenAt=Date.now(); }
-  if(directTool==='pen'){
-    const found=directTargetAt(p,page);
-    if(!found){
-      directStatus('Qui non c’è una casella modificabile: scrivi sopra un valore blu o in una casella vuota della scheda.');
-      return true;
-    }
-    const group=directGroupFor(found,p);
-    clearTimeout(group.timer); group.failed=false;
-    directActiveStroke={pointerId:e.pointerId,page,group,
-      stroke:{id:++directStrokeSeq,pointerType:e.pointerType,points:[p]}};
-    directStatus('Scrivo in «'+group.spec.label+'»…');
-  } else {
-    directEraserGesture={pointerId:e.pointerId,last:p,cursor:p,
-      snapshot:directEraseSnapshot(),deletedByTarget:new Map(),
-      undoPushed:false};
-    directEraseSegment(p,p,directEraserGesture);
+  directContactPointerId=e.pointerId;
+  if(e.pointerType==='pen'){
+    directPenActive=true; directPenSeenAt=Date.now();
+    if(barrel) setDirectBarrelEraser(true,e);
   }
+  if(effectiveDirectTool()==='eraser') startDirectEraserGesture(e,p);
+  else startDirectPenStroke(e,p);
   drawDirectInk();
   return true;
 }
 function directPointerMove(e){
-  if(!directTool) return false;
-  if(e.pointerType==='touch') return directIsPalm(e);
-  if(directTool==='pen'&&directActiveStroke
-     &&directActiveStroke.pointerId===e.pointerId){
+  if(e.pointerType==='touch')
+    return effectiveDirectTool()?directIsPalm(e):false;
+  if(e.pointerType==='pen'){
+    const barrel=directPenButtonPressed(e);
+    const contact=directTipContact(e)
+      ||directContactPointerId===e.pointerId;
+    if(barrel&&!directBarrelEraser){
+      setDirectBarrelEraser(true,e);
+      if(contact&&directContactPointerId===e.pointerId){
+        // Tasto premuto a tratto iniziato: chiudi il tratto penna
+        // senza applicare nulla e passa alla gomma evidenziata.
+        finishDirectPenStroke(e,false);
+        const p=directPoint(e);
+        startDirectEraserGesture(e,p);
+        drawDirectInk(); return true;
+      }
+      if(!contact) return true;
+    }
+    if(!barrel&&directBarrelEraser
+       &&directBarrelPointerId===e.pointerId){
+      setDirectBarrelEraser(false,e);
+      if(contact&&directContactPointerId===e.pointerId){
+        // Punta ancora giù: la cancellazione resta in attesa del
+        // sollevamento; da qui si può già scrivere di nuovo.
+        if(directTool==='pen'&&!directActiveStroke)
+          startDirectPenStroke(e,directPoint(e));
+        drawDirectInk(); return true;
+      }
+      if(!contact) return true;
+    }
+  }
+  if(!effectiveDirectTool()&&directContactPointerId!==e.pointerId)
+    return false;
+  if(directActiveStroke&&directActiveStroke.pointerId===e.pointerId
+     &&effectiveDirectTool()==='pen'){
     e.preventDefault();
     const events=e.getCoalescedEvents?e.getCoalescedEvents():[e];
     (events.length?events:[e]).forEach(ev=>
       directActiveStroke.stroke.points.push(directPoint(ev)));
-    drawDirectInk();
-    return true;
+    drawDirectInk(); return true;
   }
-  if(directTool==='eraser'&&directEraserGesture
-     &&directEraserGesture.pointerId===e.pointerId){
+  if(directEraserGesture&&directEraserGesture.pointerId===e.pointerId
+     &&effectiveDirectTool()==='eraser'
+     &&directContactPointerId===e.pointerId){
     e.preventDefault();
-    const p=directPoint(e);
-    directEraseSegment(directEraserGesture.last,p,directEraserGesture);
-    directEraserGesture.last=p; directEraserGesture.cursor=p;
-    drawDirectInk();
-    return true;
+    const events=e.getCoalescedEvents?e.getCoalescedEvents():[e];
+    (events.length?events:[e]).forEach(ev=>{
+      const p=directPoint(ev);
+      directEraseSegment(directEraserGesture.last,p,directEraserGesture);
+      directEraserGesture.last=p; directEraserGesture.cursor=p;
+    });
+    drawDirectInk(); return true;
   }
-  return e.pointerType==='pen'||e.pointerType==='mouse';
+  return directContactPointerId===e.pointerId
+    ||(e.pointerType==='pen'&&directBarrelEraser);
 }
 function directPointerUp(e){
+  if(e.pointerType==='touch')
+    return effectiveDirectTool()?directIsPalm(e):false;
+  if(e.pointerType==='pen'){
+    const barrel=directPenButtonPressed(e);
+    const tipStillDown=((e.buttons||0)&1)!==0;
+    if((e.button===2||e.button===5)&&tipStillDown){
+      // Rilascio del solo tasto laterale, punta ancora a contatto.
+      setDirectBarrelEraser(false,e);
+      if(directTool==='pen'&&directContactPointerId===e.pointerId
+         &&!directActiveStroke)
+        startDirectPenStroke(e,directPoint(e));
+      drawDirectInk(); return true;
+    }
+    if(barrel&&directContactPointerId!==e.pointerId){
+      setDirectBarrelEraser(true,e); return true;
+    }
+    if(!barrel&&directBarrelEraser
+       &&directBarrelPointerId===e.pointerId
+       &&directContactPointerId!==e.pointerId){
+      setDirectBarrelEraser(false,e); return true;
+    }
+  }
+  if(directContactPointerId!==e.pointerId){
+    if(e.pointerType==='pen'){ directPenActive=false; directPenSeenAt=Date.now(); }
+    return !!effectiveDirectTool()&&(e.pointerType==='pen'||e.pointerType==='mouse');
+  }
+  e.preventDefault();
+  const p=directPoint(e);
+  let group=null;
+  if(directActiveStroke&&directActiveStroke.pointerId===e.pointerId)
+    group=finishDirectPenStroke(e,true);
+  if(directEraserGesture&&directEraserGesture.pointerId===e.pointerId
+     &&effectiveDirectTool()==='eraser')
+    directEraseSegment(directEraserGesture.last,p,directEraserGesture);
+  // Da qui la penna è sollevata: solo ora cancellazione,
+  // ricentraggio e riconoscimento possono aggiornare la scritta.
+  directContactPointerId=null;
   if(e.pointerType==='pen'){ directPenActive=false; directPenSeenAt=Date.now(); }
-  if(!directTool) return false;
-  if(e.pointerType==='touch') return directIsPalm(e);
-  if(directTool==='pen'&&directActiveStroke
-     &&directActiveStroke.pointerId===e.pointerId){
-    e.preventDefault();
-    directActiveStroke.stroke.points.push(directPoint(e));
-    const group=directActiveStroke.group;
-    group.strokes.push(directActiveStroke.stroke);
-    directActiveStroke=null;
+  if(directEraserGesture&&directEraserGesture.pointerId===e.pointerId){
+    const gesture=directEraserGesture;
+    directEraserGesture=null;
+    commitDirectErase(gesture);
+  }
+  if(group){
+    group.dueWhileContact=false;
     scheduleDirectGroup(group,550);
     directStatus('Scrivo in «'+group.spec.label+'»: riconoscimento tra un attimo, puoi continuare o cambiare casella.');
-    drawDirectInk();
-    return true;
   }
-  if(directTool==='eraser'&&directEraserGesture
-     &&directEraserGesture.pointerId===e.pointerId){
-    e.preventDefault();
-    const p=directPoint(e);
-    directEraseSegment(directEraserGesture.last,p,directEraserGesture);
-    directEraserGesture=null;
-    drawDirectInk();
-    return true;
-  }
-  return e.pointerType==='pen'||e.pointerType==='mouse';
+  resumeDirectAfterLift();
+  if(e.pointerType==='pen'&&!directPenButtonPressed(e)
+     &&directBarrelEraser&&directBarrelPointerId===e.pointerId)
+    setDirectBarrelEraser(false,e);
+  scheduleDirectCanvasResize();
+  drawDirectInk();
+  return true;
 }
 function directPointerCancel(e){
-  if(e.pointerType==='pen'){ directPenActive=false; directPenSeenAt=Date.now(); }
+  if(directContactPointerId===e.pointerId) directContactPointerId=null;
+  if(e.pointerType==='pen'){
+    directPenActive=false; directPenSeenAt=Date.now();
+    if(directBarrelPointerId===e.pointerId) setDirectBarrelEraser(false,e);
+  }
+  let handled=false;
   if(directActiveStroke&&directActiveStroke.pointerId===e.pointerId){
-    // Tratto interrotto dal sistema: si conserva ciò che c'è.
-    const group=directActiveStroke.group;
-    if(directActiveStroke.stroke.points.length>1){
-      group.strokes.push(directActiveStroke.stroke);
+    const group=finishDirectPenStroke(e,false);
+    if(group&&group.strokes[group.strokes.length-1].points.length>1){
+      group.dueWhileContact=false;
       scheduleDirectGroup(group,550);
+    } else if(group){
+      group.strokes.pop();
     }
-    directActiveStroke=null; drawDirectInk(); return true;
+    handled=true;
   }
   if(directEraserGesture&&directEraserGesture.pointerId===e.pointerId){
-    directEraserGesture=null; drawDirectInk(); return true;
+    // Cancel di sistema: evidenziazione scartata, valore intatto.
+    directEraserGesture=null; handled=true;
+    directStatus(directToolStatus());
   }
-  return false;
+  if(handled){ resumeDirectAfterLift(); drawDirectInk(); }
+  return handled;
 }
+stage.addEventListener('contextmenu',e=>{
+  if(e.pointerType==='pen'
+     &&(directBarrelEraser||directPenButtonPressed(e)||effectiveDirectTool()))
+    e.preventDefault();
+});
 bindClick('btn-direct-pen',()=>setDirectTool('pen'),'penna diretta');
 bindClick('btn-direct-eraser',()=>setDirectTool('eraser'),'gomma diretta');
 
@@ -3443,11 +3728,17 @@ function drawPen(){
       ctx.arc(pts[0].x,pts[0].y,2.2,0,Math.PI*2); ctx.fill(); return;
     }
     for(let i=1;i<pts.length;i++){
-      const p=pts[i],pressure=p.pressure==null?0.5:p.pressure;
+      const a=pts[i-1],p=pts[i];
+      const pressure=((a.pressure==null?0.5:a.pressure)
+        +(p.pressure==null?0.5:p.pressure))/2;
       const tilt=Math.min(1,Math.hypot(p.tiltX||0,p.tiltY||0)/60);
+      const start=i===1?a:{x:(pts[i-2].x+a.x)/2,y:(pts[i-2].y+a.y)/2};
+      const end=i===pts.length-1?p:{x:(a.x+p.x)/2,y:(a.y+p.y)/2};
       ctx.lineWidth=1.6+3.4*pressure+0.8*tilt;
-      ctx.beginPath(); ctx.moveTo(pts[i-1].x,pts[i-1].y);
-      ctx.lineTo(p.x,p.y); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(start.x,start.y);
+      if(i===1||i===pts.length-1) ctx.lineTo(end.x,end.y);
+      else ctx.quadraticCurveTo(a.x,a.y,end.x,end.y);
+      ctx.stroke();
     }
   };
   penState.session.strokes.forEach(drawStroke);
@@ -5352,7 +5643,11 @@ window.__scheda={openSheet,closeSheet,currentSheet:()=>currentSheet,setPage,shap
       ocrSimdSupported,penRecognizeStrokes,loadOcrEngine,engine:()=>ocrEngine,
       _setEngineForTest:e=>{ocrEngine=e;ocrEnginePromise=e?Promise.resolve(e):null;}},
     resetRecognizerCache:()=>{ocrLineCache.clear();}},
-  direct:{setTool:setDirectTool,tool:()=>directTool,labelsFor,
+  direct:{setTool:setDirectTool,tool:()=>directTool,
+    effectiveTool:effectiveDirectTool,barrel:()=>directBarrelEraser,
+    penButtonPressed:directPenButtonPressed,
+    canvasFactor:directCanvasFactor,resizeCanvas:resizeDirectCanvas,
+    contact:()=>directContactPointerId,labelsFor,
     targetAt:directTargetAt,targetSpec:directTargetSpec,
     joinText:directJoinText,eraseRaw:directEraseRaw,
     applyRaw:directApplyRaw,rawWithDraft:directRawWithDraft,
@@ -5360,6 +5655,7 @@ window.__scheda={openSheet,closeSheet,currentSheet:()=>currentSheet,setPage,shap
     pointerDown:directPointerDown,pointerMove:directPointerMove,
     pointerUp:directPointerUp,pointerCancel:directPointerCancel,
     eraseSnapshot:directEraseSnapshot,eraseSegment:directEraseSegment,
+    commitErase:commitDirectErase,eraserGesture:()=>directEraserGesture,
     setRecognizerForTest:fn=>{directRecognizeImpl=fn;},
     drafts:()=>directDrafts,view:()=>({scale,tx,ty,sheetW,sheetH,page}),toSheet}}
 init().catch(err=>{
