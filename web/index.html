@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#e7dfcf">
+<meta name="mobile-web-app-capable" content="yes">
 <title>Scheda D&amp;D interattiva</title>
 <link rel="stylesheet" href="app.css">
 <link rel="preload" as="image" href="pagina1.webp" fetchpriority="high">
@@ -32,17 +34,25 @@
 </script>
 </head>
 <body>
-<header id="bar">
-  <button id="btn-menu" title="Personaggi" aria-label="Personaggi">☰</button>
-  <button id="btn-p1" class="page-btn active" aria-label="Pagina 1" aria-current="page"><span class="page-full">Pagina 1</span><span class="page-short" aria-hidden="true">1</span></button>
-  <button id="btn-p2" class="page-btn" aria-label="Pagina 2"><span class="page-full">Pagina 2</span><span class="page-short" aria-hidden="true">2</span></button>
-  <span class="spacer"></span>
-  <button id="btn-direct-pen" class="direct-tool" title="Penna: scrivi direttamente sulla scheda; tasto penna premuto = gomma temporanea" aria-label="Penna: scrivi direttamente sulla scheda; tasto penna premuto, gomma temporanea" aria-pressed="false">✎ <span>Penna</span></button>
-  <button id="btn-direct-eraser" class="direct-tool" title="Gomma: evidenzia lettere e tratti, cancella quando sollevi la penna" aria-label="Gomma: evidenzia lettere e tratti, cancella quando sollevi la penna" aria-pressed="false">⌫ <span>Gomma</span></button>
-  <button id="btn-search" title="Cerca una voce" aria-label="Cerca una voce">⌕</button>
-  <button id="btn-highlight" title="Evidenzia le voci cliccabili" aria-label="Evidenzia le voci cliccabili" aria-pressed="false">Voci</button>
-  <button id="btn-log" title="Registro dei tiri" aria-label="Registro dei tiri">🎲</button>
-  <button id="btn-reset" title="Azzera zoom" aria-label="Azzera zoom">⤢</button>
+<header id="bar" aria-label="Controlli scheda">
+  <div class="glass-group glass-left" role="group" aria-label="Personaggi e pagina">
+    <button id="btn-menu" class="ctl-btn" title="Personaggi" aria-label="Personaggi"><svg class="ctl-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <span class="glass-sep" aria-hidden="true"></span>
+    <button id="btn-p1" class="ctl-btn page-btn active" aria-label="Pagina 1" aria-current="page"><span class="page-full">Pagina 1</span><span class="page-short" aria-hidden="true">1</span></button>
+    <button id="btn-p2" class="ctl-btn page-btn" aria-label="Pagina 2"><span class="page-full">Pagina 2</span><span class="page-short" aria-hidden="true">2</span></button>
+  </div>
+  <div class="glass-group glass-right" role="group" aria-label="Scrittura e schermo">
+    <button id="btn-direct-pen" class="ctl-btn direct-tool" title="Penna: scrivi direttamente sulla scheda, il testo va dove inizi a scrivere; tasto penna premuto = gomma temporanea" aria-label="Penna: scrivi direttamente sulla scheda, il testo va dove inizi a scrivere; tasto penna premuto, gomma temporanea" aria-pressed="false"><svg class="ctl-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16.8 3.8a2.1 2.1 0 0 1 3 0l.4.4a2.1 2.1 0 0 1 0 3L9.5 17.9 4 19.5l1.6-5.5Z"/><path d="m14.5 6 3.5 3.5"/></svg><span class="ctl-label">Penna</span></button>
+    <button id="btn-direct-eraser" class="ctl-btn direct-tool" title="Gomma: evidenzia lettere e tratti, cancella quando sollevi la penna. Tieni premuto per la diagnostica penna" aria-label="Gomma: evidenzia lettere e tratti, cancella quando sollevi la penna. Tieni premuto per la diagnostica penna" aria-pressed="false"><svg class="ctl-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7 20-3.2-3.2a2 2 0 0 1 0-2.8L13.6 4.2a2 2 0 0 1 2.8 0l3.4 3.4a2 2 0 0 1 0 2.8L12 18.2"/><path d="M7 20h13"/><path d="m8.5 11.5 4 4"/></svg><span class="ctl-label">Gomma</span></button>
+    <span class="glass-sep" aria-hidden="true"></span>
+    <button id="btn-fullscreen" class="ctl-btn" title="Schermo intero" aria-label="Schermo intero" aria-pressed="false"><span class="fs-enter"><svg class="ctl-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15"/></svg></span><span class="fs-exit"><svg class="ctl-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v3.5A1.5 1.5 0 0 1 7.5 9H4M20 9h-3.5A1.5 1.5 0 0 1 15 7.5V4M15 20v-3.5A1.5 1.5 0 0 1 16.5 15H20M4 15h3.5A1.5 1.5 0 0 1 9 16.5V20"/></svg></span><span class="ctl-label fs-label">Schermo intero</span></button>
+  </div>
+  <nav class="glass-group glass-dock" aria-label="Strumenti">
+    <button id="btn-search" class="ctl-btn" title="Cerca una voce" aria-label="Cerca una voce"><svg class="ctl-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.5 15.5 4.5 4.5"/></svg></button>
+    <button id="btn-highlight" class="ctl-btn" title="Evidenzia le voci cliccabili" aria-label="Evidenzia le voci cliccabili" aria-pressed="false"><svg class="ctl-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.8 12s3.4-5.2 9.2-5.2S21.2 12 21.2 12 17.8 17.2 12 17.2 2.8 12 2.8 12Z"/><circle cx="12" cy="12" r="3"/></svg><span class="ctl-label dock-label">Voci</span></button>
+    <button id="btn-log" class="ctl-btn" title="Registro dei tiri" aria-label="Registro dei tiri"><svg class="ctl-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="8.6" cy="8.6" r="1.15" fill="currentColor" stroke="none"/><circle cx="15.4" cy="8.6" r="1.15" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.15" fill="currentColor" stroke="none"/><circle cx="8.6" cy="15.4" r="1.15" fill="currentColor" stroke="none"/><circle cx="15.4" cy="15.4" r="1.15" fill="currentColor" stroke="none"/></svg></button>
+    <button id="btn-reset" class="ctl-btn" title="Azzera zoom" aria-label="Azzera zoom"><svg class="ctl-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15"/><circle cx="12" cy="12" r="2.4"/></svg></button>
+  </nav>
 </header>
 <main id="stage" aria-label="Scheda personaggio, pagina 1">
   <div id="sheet-wrap">
@@ -87,6 +97,12 @@
   in Chrome/Samsung Internet.</p></noscript>
 </div>
 <button id="sheet-close-bottom" hidden aria-label="Chiudi dettaglio">Chiudi</button>
+<section id="pen-debug" hidden aria-label="Diagnostica penna">
+  <div class="pen-debug-head"><strong>Diagnostica penna</strong>
+    <button id="pen-debug-close" aria-label="Chiudi diagnostica penna">✕</button></div>
+  <p>Premi e rilascia il tasto laterale S Pen in hover e a contatto, poi riferisci le righe qui sotto. Se non compare nessun evento nuovo, prova a disattivare <strong>Impostazioni → Funzioni avanzate → S Pen → Air command → Apri Air command con il tasto Penna</strong>.</p>
+  <pre id="pen-debug-log" tabindex="0">In attesa di eventi penna…</pre>
+</section>
 <div id="sr-live" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
 <script src="app.js"></script>
 </body>

@@ -555,8 +555,9 @@ function logRoll(r){ state.rollLog = [r, ...state.rollLog].slice(0,60); save(); 
    Penna/gomma immediate sulla scheda (richiesta Luca 2026-12-22).
    Ogni valore blu modificabile ha una destinazione stabile
    (meta nelle etichette): la penna scrive sopra la pagina e il
-   testo riconosciuto si aggiunge alla fine di ciò che resta;
-   la gomma cancella singole lettere dal valore vero. I valori
+   testo riconosciuto si inserisce dove Luca ha iniziato il
+   primo tratto della sessione; la gomma cancella singole
+   lettere dal valore vero. I valori
    derivati (modificatori, bonus abilità, CD, passiva, rombi)
    non hanno meta e non possono essere corrotti.
    ============================================================ */
@@ -779,6 +780,49 @@ function directJoinText(existing, recognized, kind, joinHint){
   if(/[-'’/]$/.test(cur)) return cur+add;
   if(joinHint==='space') return cur.replace(/\s+$/,'')+' '+add;
   return kind==='multiline' ? cur+'\n'+add : cur+' '+add;
+}
+function directInsertText(existing, recognized, kind, insertion){
+  const cur=String(existing||''), add=String(recognized||'').trim();
+  if(!add) return cur;
+  if(!cur) return add;
+  const at=Math.max(0,Math.min(cur.length,
+    insertion&&Number.isFinite(insertion.index)?insertion.index:cur.length));
+  const left=cur.slice(0,at), right=cur.slice(at);
+  if(kind==='number'){
+    const clean=cleanOcrNumber(add);
+    if(!clean) return cur;
+    if(clean.startsWith('-')&&at===0&&!/^-/.test(cur))
+      return '-'+cur.replace(/^\+/,'')+clean.slice(1);
+    const digits=clean.replace(/^[+-]/,'');
+    if(!digits) return cur;
+    if(cur==='0') return digits; // scrivere sopra lo zero lo sostituisce
+    if(left==='-'||left==='+') return left+digits+right;
+    if(at===0&&/^[+-]/.test(cur)) return cur[0]+digits+cur.slice(1);
+    return left+digits+right.replace(/^[+-]/,'');
+  }
+  const gapBefore=!!(insertion&&insertion.gapBefore);
+  const gapAfter=!!(insertion&&insertion.gapAfter);
+  const newlineBefore=!!(insertion&&insertion.newlineBefore);
+  const wordChar=/[\p{L}\p{N}]/u;
+  const leftChar=left.slice(-1), rightChar=right.slice(0,1);
+  const insideWord=wordChar.test(leftChar)&&wordChar.test(rightChar)
+    &&!gapBefore&&!gapAfter;
+  let before='', after='';
+  if(newlineBefore&&left&&!/\n\s*$/.test(left)) before='\n';
+  else if(left&&!/\s$/.test(left)&&!/^[,.;:!?%)\]}»]/.test(add)
+          &&!/[-'’/([{«]$/.test(left)
+          &&(gapBefore||(kind==='multiline'&&at===cur.length&&gapBefore)
+             ||(/[,.;:!?]$/.test(left)&&wordChar.test(add.slice(0,1)))))
+    before=' ';
+  if(right&&!/^\s/.test(right)&&!/[([{«]$/.test(add)
+     &&!/^[,.;:!?%)\]}»]/.test(right)
+     &&(gapAfter||(/[,.;:!?]$/.test(add)&&wordChar.test(rightChar))))
+    after=' ';
+  // In mezzo a una parola, senza vuoto visivo da una parte o
+  // dall'altra, la scrittura completa la parola: niente spazi
+  // inventati. Ai bordi conta la distanza reale dal punto iniziale.
+  if(insideWord){ before=''; after=''; }
+  return left+before+add+after+right;
 }
 function directEraseRaw(raw, deleted){
   return String(raw||'').split('').filter((_,i)=>!deleted.has(i)).join('');
@@ -1416,6 +1460,66 @@ bindClick('btn-highlight', () => {
     bh.setAttribute('aria-pressed', String(highlight)); }
   announce(highlight ? 'Voci cliccabili evidenziate' : 'Evidenziazione voci rimossa');
 }, 'controlli pagina');
+
+/* Schermo intero (richiesta Luca 2026-12-22): Fullscreen API sul
+   documento, stato sincronizzato da fullscreenchange (anche se
+   si esce con gesto/tasto di sistema), layout e canvas ricalcolati
+   dopo la transizione. Se il browser/iframe la nega, messaggio
+   onesto: niente finto fullscreen. */
+function fullscreenElement(){
+  return typeof document!=='undefined'
+    ? (document.fullscreenElement||document.webkitFullscreenElement||null)
+    : null;
+}
+function updateFullscreenUI(){
+  const on=!!fullscreenElement(), btn=$('btn-fullscreen');
+  if(btn){
+    btn.setAttribute('aria-pressed',String(on));
+    btn.setAttribute('aria-label',on?'Esci da schermo intero':'Schermo intero');
+    btn.title=on?'Esci da schermo intero':'Schermo intero';
+  }
+  if(document.body&&document.body.classList)
+    document.body.classList.toggle('is-fullscreen',on);
+  return on;
+}
+function afterFullscreenChange(){
+  updateFullscreenUI();
+  const relayout=()=>{ layout(); if(typeof drawDirectInk==='function') drawDirectInk(); };
+  if(typeof requestAnimationFrame==='function') requestAnimationFrame(relayout);
+  setTimeout(relayout,90);
+}
+async function toggleFullscreen(){
+  const root=typeof document!=='undefined'?document.documentElement:null;
+  try{
+    if(fullscreenElement()){
+      const exit=document.exitFullscreen||document.webkitExitFullscreen;
+      if(!exit) throw new Error('uscita fullscreen non supportata');
+      await exit.call(document);
+    } else {
+      if(!root||!(root.requestFullscreen||root.webkitRequestFullscreen))
+        throw new Error('fullscreen non supportato');
+      const request=root.requestFullscreen||root.webkitRequestFullscreen;
+      try{ await request.call(root,{navigationUI:'hide'}); }
+      catch(e){ await request.call(root); }
+    }
+    afterFullscreenChange();
+    return true;
+  }catch(e){
+    updateFullscreenUI();
+    showToast('Schermo intero non disponibile in questo contesto: prova dal link della web app in Chrome, oppure usa Aggiungi a schermata Home dal menu del browser.');
+    return false;
+  }
+}
+bindClick('btn-fullscreen',()=>{ toggleFullscreen(); },'schermo intero');
+if(document.addEventListener){
+  document.addEventListener('fullscreenchange',afterFullscreenChange);
+  document.addEventListener('webkitfullscreenchange',afterFullscreenChange);
+  document.addEventListener('fullscreenerror',()=>{
+    updateFullscreenUI();
+    showToast('Schermo intero negato dal browser: prova dal link della web app in Chrome, oppure Aggiungi a schermata Home.');
+  });
+}
+updateFullscreenUI();
 
 /* ============================================================
    Forma e colore della finestrella = casella da cui parte
@@ -2799,8 +2903,61 @@ let directTool=null, directGroups=[], directQueue=Promise.resolve();
 let directGroupSeq=0, directStrokeSeq=0, directActiveStroke=null;
 let directEraserGesture=null, directPenActive=false, directPenSeenAt=0;
 let directBarrelEraser=false, directBarrelPointerId=null;
+let directBarrelSource=null; // standard|hover1|contextmenu|mouse|key
 let directContactPointerId=null, directCanvasResizeTimer=null;
 let directRecognizeImpl=null; // solo test: sostituisce penRecognizeStrokes
+let penDebugEnabled=false, penDebugLogLines=[], penDebugLastMoveKey='';
+let penDebugLastMoveAt=0, directSuppressEraserClick=false;
+function directDebugTarget(e){
+  const t=e&&e.target;
+  if(!t) return '-';
+  return t.id?('#'+t.id):(t.className&&typeof t.className==='string'
+    ? '.'+t.className.split(' ')[0] : (t.tagName||'-'));
+}
+function directDebugLog(type,e){
+  if(!e) e={};
+  const now=Date.now();
+  if(type==='pointermove'){
+    const key=[e.pointerType,e.button,e.buttons,
+      Math.round((e.pressure||0)*10),directBarrelEraser,
+      directContactPointerId].join('|');
+    if(key===penDebugLastMoveKey&&now-penDebugLastMoveAt<350) return;
+    penDebugLastMoveKey=key; penDebugLastMoveAt=now;
+  }
+  const parts=[new Date(now).toLocaleTimeString('it-IT'),type];
+  if(e.pointerType) parts.push('type='+e.pointerType);
+  if(e.pointerId!=null) parts.push('id='+e.pointerId);
+  if(e.button!=null) parts.push('button='+e.button);
+  if(e.buttons!=null) parts.push('buttons='+e.buttons);
+  if(e.pressure!=null) parts.push('pressure='+Number(e.pressure).toFixed(2));
+  if(e.width!=null||e.height!=null)
+    parts.push('size='+Math.round(e.width||0)+'x'+Math.round(e.height||0));
+  if(e.tiltX!=null||e.tiltY!=null)
+    parts.push('tilt='+(e.tiltX||0)+','+(e.tiltY||0));
+  if(e.key) parts.push('key='+e.key);
+  if(e.code) parts.push('code='+e.code);
+  parts.push('target='+directDebugTarget(e));
+  parts.push('tool='+(effectiveDirectTool()||'normale'));
+  if(directBarrelSource) parts.push('gomma-da='+directBarrelSource);
+  penDebugLogLines.push(parts.join(' '));
+  if(penDebugLogLines.length>48)
+    penDebugLogLines=penDebugLogLines.slice(-48);
+  const el=$('pen-debug-log');
+  if(el){ el.textContent=penDebugLogLines.join('\n');
+    el.scrollTop=el.scrollHeight||0; }
+}
+function setPenDebug(on){
+  penDebugEnabled=!!on;
+  const panel=$('pen-debug');
+  if(panel) panel.hidden=!penDebugEnabled;
+  if(penDebugEnabled){
+    const el=$('pen-debug-log');
+    if(el&&penDebugLogLines.length) el.textContent=penDebugLogLines.join('\n');
+    directDebugLog('diagnostica-attiva',{});
+    announce('Diagnostica penna attiva: premi il tasto laterale S Pen e osserva gli eventi.');
+  }
+  return penDebugEnabled;
+}
 function directStatus(msg){
   const el=$('direct-status');
   if(el){ el.hidden=!msg; el.textContent=msg||''; }
@@ -2829,7 +2986,7 @@ function directToolStatus(){
   if(directBarrelEraser)
     return 'Gomma temporanea dal tasto penna: rilascia il tasto per tornare indietro.';
   if(directTool==='pen')
-    return 'Penna attiva: scrivi direttamente su una casella. Tocca Penna per uscire.';
+    return 'Penna attiva: il testo va dove inizi a scrivere. Tasto penna = gomma temporanea; se non reagisce, tieni premuto Gomma per la diagnostica.';
   if(directTool==='eraser')
     return 'Gomma attiva: passa sopra lettere o tratti da cancellare. Tocca Gomma per uscire.';
   return '';
@@ -2938,6 +3095,23 @@ function drawDirectInk(){
        &&directActiveStroke.page===page)
       drawStroke(directActiveStroke.stroke,true);
   }
+  // Cursore discreto nel punto ancorato dal primo tratto: mostra
+  // dove entrerà il testo senza spostare la scritta esistente.
+  directGroups.filter(g=>g.page===page&&g.insertion&&g.insertion.caret
+      &&(g.strokes.length||g.status==='processing'
+        ||(directActiveStroke&&directActiveStroke.group===g)))
+    .forEach(g=>{
+      const c=g.insertion.caret, half=Math.max(5,(c.height||14)/2);
+      ctx.strokeStyle='#1e3a8a'; ctx.lineWidth=Math.max(1.4,1.5*sx);
+      ctx.lineCap='round';
+      ctx.beginPath();
+      ctx.moveTo(c.x*sx,(c.y-half)*sy); ctx.lineTo(c.x*sx,(c.y+half)*sy);
+      ctx.moveTo((c.x-2.2)*sx,(c.y-half)*sy);
+      ctx.lineTo((c.x+2.2)*sx,(c.y-half)*sy);
+      ctx.moveTo((c.x-2.2)*sx,(c.y+half)*sy);
+      ctx.lineTo((c.x+2.2)*sx,(c.y+half)*sy);
+      ctx.stroke();
+    });
   if(directEraserGesture&&directEraserGesture.cursor){
     const p=directEraserGesture.cursor;
     ctx.strokeStyle='#9b2226'; ctx.lineWidth=Math.max(1.5,1.8*sx);
@@ -2998,14 +3172,187 @@ function directLabelTextRect(found){
   const top=l.cls&&l.cls.includes('block')?l.cy-l.h/2:l.cy-h/2;
   return {left:l.cx-w/2,top,right:l.cx+w/2,bottom:top+h,width:w,height:h};
 }
+function directCharGeometry(found,spec,raw,display){
+  const l=found.label, chars=[];
+  const map=spec.map(display,raw,C());
+  let usedRange=false;
+  if(found.index!=null&&typeof document!=='undefined'
+     &&document.querySelectorAll&&document.createRange){
+    const els=document.querySelectorAll('#labels .label');
+    const el=els&&els[found.index];
+    const node=el&&el.querySelector?el.querySelector('.label-text'):null;
+    const textNode=node&&node.firstChild;
+    if(textNode&&textNode.length>=display.length){
+      try{
+        for(let i=0;i<display.length;i++){
+          const range=document.createRange();
+          range.setStart(textNode,i); range.setEnd(textNode,i+1);
+          const r=range.getBoundingClientRect();
+          if(!r.width&&!r.height&&display[i]!==' ') throw new Error('range vuoto');
+          const a=toSheet(r.left,r.top), b=toSheet(r.right,r.bottom);
+          chars.push({displayIndex:i,rawIndex:map[i],
+            rect:{left:Math.min(a.x,b.x),top:Math.min(a.y,b.y),
+              right:Math.max(a.x,b.x),bottom:Math.max(a.y,b.y)}});
+        }
+        usedRange=chars.length===display.length;
+      }catch(e){ chars.length=0; usedRange=false; }
+    }
+  }
+  if(!usedRange&&display.length){
+    // Fallback stimato (test/Range assente): wrap per parole,
+    // righe centrate, blocco dall'alto, due colonne se previste,
+    // shrink approssimato per valori lunghi. In browser vero
+    // vince la geometria Range qui sopra, zoom/pan inclusi.
+    const block=!!(l.cls&&l.cls.includes('block'));
+    const cols=!!(l.cls&&l.cls.includes('cols'));
+    let size=l.size||14;
+    const lineH=()=>size*(block?1.3:1.16);
+    const charW=()=>Math.max(2.4,size*.52);
+    const wrapLines=maxW=>{
+      const lines=[]; let line=[], width=0;
+      const push=()=>{ if(line.length){lines.push(line);line=[];width=0;} };
+      display.split('').forEach((ch,i)=>{
+        if(ch==='\n'){ line.push(i); push(); return; }
+        const w=charW();
+        if(line.length&&width+w>maxW&&ch!==' '){
+          // Spezza all'ultimo spazio se possibile.
+          let cut=-1;
+          for(let j=line.length-1;j>0;j--)
+            if(display[line[j]]===' '){cut=j;break;}
+          if(cut>0){
+            const rest=line.splice(cut+1);
+            lines.push(line); line=rest;
+            width=line.length*charW();
+          } else push();
+        }
+        line.push(i); width+=w;
+      });
+      push(); return lines.length?lines:[[]];
+    };
+    const colW=cols?l.w*.455:l.w*.94;
+    let lines=wrapLines(colW);
+    const rowsPerCol=cols?Math.ceil(lines.length/2):lines.length;
+    if(rowsPerCol*lineH()>l.h&&rowsPerCol>0){
+      size=Math.max(6.5,size*(l.h/(rowsPerCol*lineH())));
+      lines=wrapLines(colW);
+    }
+    const totalH=(cols?Math.ceil(lines.length/2):lines.length)*lineH();
+    const startY=block?l.cy-l.h/2+1:l.cy-totalH/2;
+    lines.forEach((line,li)=>{
+      const col=cols?(li>=Math.ceil(lines.length/2)?1:0):0;
+      const row=cols?li-col*Math.ceil(lines.length/2):li;
+      const lineW=line.length*charW();
+      const colCx=cols?l.cx+(col?l.w*.25:-l.w*.25):l.cx;
+      let x=colCx-lineW/2;
+      const y=startY+row*lineH();
+      line.forEach(i=>{
+        chars.push({displayIndex:i,rawIndex:map[i],
+          rect:{left:x,top:y,right:x+charW(),bottom:y+lineH()}});
+        x+=charW();
+      });
+    });
+    chars.sort((a,b)=>a.displayIndex-b.displayIndex);
+  }
+  return {chars,map,usedRange};
+}
+function directInsertionAt(found,firstPoint,spec){
+  const l=found.label, ch=C();
+  const raw=directRawWithDraft(found.label.meta,spec.getRaw(ch),ch);
+  const draft=directDraftGet(found.label.meta,ch);
+  const display=draft!=null?draft:spec.display(raw,ch);
+  const emptyCaret={x:l.cx,
+    y:(l.cls&&l.cls.includes('block'))?l.cy-l.h/2+Math.max(7,l.size*.6):l.cy,
+    height:Math.max(10,l.size*1.15)};
+  if(!display)
+    return {index:0,displayIndex:0,gapBefore:false,gapAfter:false,
+      newlineBefore:false,caret:emptyCaret,baseRaw:raw,display};
+  const geo=directCharGeometry(found,spec,raw,display);
+  const chars=geo.chars;
+  if(!chars.length)
+    return {index:raw.length,displayIndex:display.length,
+      gapBefore:true,gapAfter:false,newlineBefore:false,
+      caret:emptyCaret,baseRaw:raw,display};
+  // Raggruppa in righe visive: nuova riga se cambia y o se x
+  // riparte a sinistra (seconda colonna / wrap).
+  const tolY=Math.max(3,(l.size||14)*.45), lines=[];
+  chars.slice().sort((a,b)=>a.rect.top-b.rect.top||a.rect.left-b.rect.left)
+    .forEach(c=>{
+      let line=lines[lines.length-1];
+      if(!line||Math.abs(c.rect.top-line.top)>tolY
+         ||c.rect.left<line.right-Math.max(3,(l.size||14)*.3)){
+        line={top:c.rect.top,bottom:c.rect.bottom,left:c.rect.left,
+          right:c.rect.right,chars:[]};
+        lines.push(line);
+      }
+      line.chars.push(c);
+      line.top=Math.min(line.top,c.rect.top);
+      line.bottom=Math.max(line.bottom,c.rect.bottom);
+      line.left=Math.min(line.left,c.rect.left);
+      line.right=Math.max(line.right,c.rect.right);
+    });
+  lines.forEach(line=>line.chars.sort((a,b)=>a.rect.left-b.rect.left));
+  const avgCharW=Math.max(3,chars.reduce((sum,c)=>
+    sum+Math.max(0,c.rect.right-c.rect.left),0)/chars.length);
+  const lastLine=lines[lines.length-1];
+  const lineH=Math.max(8,lastLine.bottom-lastLine.top);
+  if(spec.kind==='multiline'
+     &&firstPoint.y>lastLine.bottom+Math.max(6,lineH*.62)){
+    return {index:raw.length,displayIndex:display.length,
+      gapBefore:false,gapAfter:false,newlineBefore:true,
+      caret:{x:l.cx,y:Math.min(l.cy+l.h/2-lineH/2,
+        lastLine.bottom+lineH/2),height:lineH},
+      baseRaw:raw,display};
+  }
+  let line=lines[0], bestDy=Infinity;
+  lines.forEach(candidate=>{
+    const cy=(candidate.top+candidate.bottom)/2;
+    const dy=Math.abs(firstPoint.y-cy);
+    if(dy<bestDy){bestDy=dy;line=candidate;}
+  });
+  // Confini carattere della riga scelta: vince il più vicino al
+  // punto in cui Luca ha iniziato il primo tratto.
+  let boundary=line.chars.length, boundaryX=line.right, bestDx=Infinity;
+  line.chars.forEach((c,i)=>{
+    const dx=Math.abs(firstPoint.x-c.rect.left);
+    if(dx<bestDx){bestDx=dx;boundary=i;boundaryX=c.rect.left;}
+  });
+  if(Math.abs(firstPoint.x-line.right)<bestDx){
+    boundary=line.chars.length; boundaryX=line.right;
+  }
+  const prev=boundary>0?line.chars[boundary-1]:null;
+  const next=boundary<line.chars.length?line.chars[boundary]:null;
+  const displayIndex=next?next.displayIndex
+    :(prev?prev.displayIndex+1:display.length);
+  let index;
+  const mapped=geo.map;
+  if(displayIndex<display.length&&mapped[displayIndex]>=0)
+    index=mapped[displayIndex];
+  else if(displayIndex<display.length){
+    const later=mapped.slice(displayIndex).find(v=>v>=0);
+    index=later==null?raw.length:later;
+  } else {
+    const before=mapped.slice(0,displayIndex).filter(v=>v>=0);
+    index=before.length?before[before.length-1]+1:raw.length;
+  }
+  // Segnaposto non cancellabile (— per PF temporanei a 0):
+  // scrivere sopra equivale ad aggiungere dopo lo zero.
+  if(mapped.every(v=>v<0)) index=raw.length;
+  index=Math.max(0,Math.min(raw.length,index));
+  const gapBefore=!!prev
+    &&firstPoint.x-prev.rect.right>avgCharW*.72;
+  const gapAfter=!!next
+    &&next.rect.left-firstPoint.x>avgCharW*.72;
+  return {index,displayIndex,gapBefore,gapAfter,newlineBefore:false,
+    caret:{x:boundaryX,y:(line.top+line.bottom)/2,
+      height:Math.max(9,line.bottom-line.top)},
+    baseRaw:raw,display};
+}
 function directJoinHint(found,firstPoint,spec){
-  const l=found.label;
-  if(!l.text.trim()) return 'none';
-  const r=directLabelTextRect(found);
-  const charW=Math.max(5,l.size*0.52);
-  if(spec.kind==='multiline'&&firstPoint.y>r.bottom+Math.max(7,l.size*0.55))
-    return 'newline';
-  if(firstPoint.x-r.right>charW*1.45) return 'space';
+  // Compatibilità: l'ancora vera è directInsertionAt; questo
+  // resta solo come descrizione grossolana per vecchi chiamanti.
+  const ins=directInsertionAt(found,firstPoint,spec);
+  if(ins.newlineBefore) return 'newline';
+  if(ins.gapBefore) return 'space';
   return 'none';
 }
 function directGroupFor(found,firstPoint){
@@ -3017,8 +3364,19 @@ function directGroupFor(found,firstPoint){
     group={id:++directGroupSeq,character:ch,activeIndex:state.active,
       page,targetKey:key,label:found.label,spec,strokes:[],
       status:'collecting',timer:null,failed:false,dirty:false,
-      joinHint:directJoinHint(found,firstPoint,spec)};
+      insertion:directInsertionAt(found,firstPoint,spec)};
+    group.joinHint=group.insertion.newlineBefore?'newline'
+      :group.insertion.gapBefore?'space':'none';
     directGroups.push(group);
+  } else if(!group.strokes.length&&!directActiveStroke
+            &&group.pendingText==null){
+    // Sessione svuotata dalla gomma: il prossimo primo tratto
+    // ancora un nuovo punto. Con tratti presenti l'ancora resta
+    // quella iniziale, anche se i tratti successivi sono altrove.
+    group.label=found.label;
+    group.insertion=directInsertionAt(found,firstPoint,group.spec);
+    group.joinHint=group.insertion.newlineBefore?'newline'
+      :group.insertion.gapBefore?'space':'none';
   }
   return group;
 }
@@ -3135,7 +3493,9 @@ function applyDirectRecognized(group,text){
   const ch=group.character, spec=group.spec;
   if(!state.characters.includes(ch)) return false;
   const base=directRawWithDraft(group.targetKey,spec.getRaw(ch),ch);
-  const candidate=directJoinText(base,text,spec.kind,group.joinHint);
+  const insertion=group.insertion||{index:base.length,gapBefore:true};
+  const candidate=spec.kind==='choice' ? text.trim()
+    : directInsertText(base,text,spec.kind,insertion);
   const isActive=ch===C();
   if(isActive) pushUndo('scrittura diretta in '+spec.label);
   const represented=directApplyRaw(spec,candidate,ch);
@@ -3144,9 +3504,20 @@ function applyDirectRecognized(group,text){
     charVersion++; save(); renderLabels();
     if(currentSheet) renderSheet(currentSheet,true);
   } else save();
+  // Altre sessioni in coda sulla stessa casella: sposta la loro
+  // ancora della lunghezza inserita prima del loro punto.
+  const delta=candidate.length-base.length;
+  directGroups.forEach(other=>{
+    if(other!==group&&other.character===ch
+       &&other.targetKey===group.targetKey&&other.insertion){
+      if(insertion.index<=other.insertion.index)
+        other.insertion.index=Math.max(0,other.insertion.index+delta);
+      other.insertion.baseRaw=candidate;
+    }
+  });
   const shown=represented?spec.display(spec.getRaw(ch),ch):candidate;
-  directStatus('Aggiunto a «'+spec.label+'»: '+(shown||'—'));
-  announce('Aggiunto a '+spec.label+': '+(shown||'vuoto'));
+  directStatus('Inserito in «'+spec.label+'» nel punto scelto: '+(shown||'—'));
+  announce('Inserito in '+spec.label+' nel punto scelto: '+(shown||'vuoto'));
   return true;
 }
 function directSegmentRectDistance(a,b,r){
@@ -3286,6 +3657,14 @@ function commitDirectErase(gesture){
       pushUndo('cancellazione con gomma'); gesture.undoPushed=true;
     }
     const remaining=directEraseRaw(hit.raw,hit.deleted);
+    directGroups.forEach(group=>{
+      if(group.targetKey===key&&group.insertion){
+        const before=[...hit.deleted]
+          .filter(i=>i<group.insertion.index).length;
+        group.insertion.index=Math.max(0,group.insertion.index-before);
+        group.insertion.baseRaw=remaining;
+      }
+    });
     const represented=directApplyRaw(hit.spec,remaining,C());
     directSetDraft(key,represented?null:remaining,C());
     changed=true; last={spec:hit.spec,remaining};
@@ -3295,7 +3674,7 @@ function commitDirectErase(gesture){
     if(currentSheet) renderSheet(currentSheet,true);
     if(last) directStatus('Gomma: «'+last.spec.label+'» ora è '
       +(last.remaining?('«'+last.remaining+'»'):'vuota')
-      +'. Con la Penna aggiungi alla fine.');
+      +'. Con la Penna scrivi nel punto in cui vuoi inserire.');
     else directStatus(directToolStatus());
   }
   drawDirectInk();
@@ -3306,29 +3685,78 @@ function directIsPalm(e){
     &&(directPenActive||Date.now()-directPenSeenAt<900
       ||(e.width||0)>42||(e.height||0)>42);
 }
+/* Tasto laterale S Pen: segnale standard Pointer Events
+   (barrel button=2/buttons bit2, eraser button=5/bit32), ma su
+   Chrome Android il bit può perdersi prima della pagina:
+   segnalazioni Chromium descrivono hover con buttons=1 e
+   pressione 0, contextmenu come mouse al tocco col tasto già
+   premuto, e pointermove a contatto indistinguibili dal disegno.
+   Qui ascoltiamo tutti i segnali plausibili, tenendo traccia
+   della sorgente: una gomma attivata da hover/contextmenu non
+   si spegne ai move a contatto con buttons=1, si spegne quando
+   in hover torna buttons=0. Dito e tasto destro mouse fuori
+   contesto (niente penna recente, niente modalità Penna) non
+   attivano nulla. */
 function directPenButtonPressed(e){
   if(!e||e.pointerType!=='pen') return false;
   const buttons=e.buttons||0;
   return (buttons&34)!==0 || e.button===2 || e.button===5;
 }
+function directHoverButtonSignal(e){
+  return !!e&&e.pointerType==='pen'
+    &&(e.type==='pointermove'||e.type==='pointerover'
+      ||e.type==='pointerenter')
+    &&(e.pressure||0)===0&&(e.buttons||0)===1
+    &&directContactPointerId==null;
+}
 function directTipContact(e){
   if(!e) return false;
   if(e.pointerType==='mouse') return ((e.buttons||0)&1)!==0||e.button===0;
   if(e.pointerType!=='pen') return false;
-  return ((e.buttons||0)&1)!==0 || (e.pressure||0)>0
+  if(directContactPointerId===e.pointerId) return true;
+  return (e.pressure||0)>0
     || (e.type==='pointerdown'&&e.button===0);
 }
-function setDirectBarrelEraser(on,e){
+function directPenRecent(ms=2500){
+  return directPenActive||Date.now()-directPenSeenAt<ms;
+}
+function setDirectBarrelEraser(on,e,source){
   const next=!!on;
   if(directBarrelEraser===next){
-    if(next&&e) directBarrelPointerId=e.pointerId;
+    if(next){
+      if(e&&e.pointerId!=null) directBarrelPointerId=e.pointerId;
+      if(source==='standard'||!directBarrelSource)
+        directBarrelSource=source||directBarrelSource;
+    }
     return false;
   }
   directBarrelEraser=next;
-  directBarrelPointerId=next&&e?e.pointerId:null;
+  directBarrelPointerId=next&&e&&e.pointerId!=null?e.pointerId:null;
+  directBarrelSource=next?(source||'standard'):null;
   updateDirectToolUI();
   if(next) directStatus(directToolStatus());
   else if(directContactPointerId==null) directStatus(directToolStatus());
+  drawDirectInk();
+  return true;
+}
+function discardActivePenStroke(){
+  if(!directActiveStroke) return false;
+  const group=directActiveStroke.group;
+  directActiveStroke=null;
+  if(group&&!group.strokes.length&&group.pendingText==null
+     &&group.status==='collecting'){
+    group.status='done'; cleanupDirectGroup(group);
+  }
+  return true;
+}
+function convertContactToEraser(e){
+  if(directContactPointerId==null) return false;
+  discardActivePenStroke();
+  const p=directPoint(e);
+  // MouseEvent/contextmenu non hanno pointerId penna: il gesto
+  // deve restare legato al contatto penna già in corso.
+  startDirectEraserGesture(
+    Object.assign({},e,{pointerId:directContactPointerId}),p);
   drawDirectInk();
   return true;
 }
@@ -3355,7 +3783,8 @@ function startDirectPenStroke(e,p){
   clearTimeout(group.timer); group.failed=false;
   directActiveStroke={pointerId:e.pointerId,page,group,
     stroke:{id:++directStrokeSeq,pointerType:e.pointerType,points:[p]}};
-  directStatus('Scrivo in «'+group.spec.label+'»…');
+  directStatus('Scrivo in «'+group.spec.label+'» nel punto scelto…');
+  drawDirectInk();
   return true;
 }
 function finishDirectPenStroke(e,addPoint=true){
@@ -3369,6 +3798,7 @@ function finishDirectPenStroke(e,addPoint=true){
   return group;
 }
 function directPointerDown(e){
+  directDebugLog('pointerdown',e);
   if(e.pointerType==='touch'){
     if(!effectiveDirectTool()) return false;
     if(directIsPalm(e)) return true;
@@ -3378,9 +3808,13 @@ function directPointerDown(e){
   if(e.pointerType!=='pen'&&e.pointerType!=='mouse') return false;
   const barrel=directPenButtonPressed(e);
   const contact=directTipContact(e);
-  if(e.pointerType==='pen'&&barrel&&!contact){
-    // Tasto premuto prima del contatto (hover): solo indicatore.
-    e.preventDefault(); setDirectBarrelEraser(true,e); return true;
+  if(e.pointerType==='pen'){
+    directPenSeenAt=Date.now();
+    if(barrel&&!contact){
+      // Tasto premuto prima del contatto (hover): solo indicatore.
+      e.preventDefault(); setDirectBarrelEraser(true,e,'standard');
+      return true;
+    }
   }
   if(!effectiveDirectTool()&&!barrel) return false;
   e.preventDefault();
@@ -3392,7 +3826,7 @@ function directPointerDown(e){
   directContactPointerId=e.pointerId;
   if(e.pointerType==='pen'){
     directPenActive=true; directPenSeenAt=Date.now();
-    if(barrel) setDirectBarrelEraser(true,e);
+    if(barrel) setDirectBarrelEraser(true,e,'standard');
   }
   if(effectiveDirectTool()==='eraser') startDirectEraserGesture(e,p);
   else startDirectPenStroke(e,p);
@@ -3400,36 +3834,46 @@ function directPointerDown(e){
   return true;
 }
 function directPointerMove(e){
+  directDebugLog('pointermove',e);
   if(e.pointerType==='touch')
     return effectiveDirectTool()?directIsPalm(e):false;
   if(e.pointerType==='pen'){
+    directPenSeenAt=Date.now();
     const barrel=directPenButtonPressed(e);
     const contact=directTipContact(e)
       ||directContactPointerId===e.pointerId;
     if(barrel&&!directBarrelEraser){
-      setDirectBarrelEraser(true,e);
+      setDirectBarrelEraser(true,e,'standard');
       if(contact&&directContactPointerId===e.pointerId){
-        // Tasto premuto a tratto iniziato: chiudi il tratto penna
-        // senza applicare nulla e passa alla gomma evidenziata.
-        finishDirectPenStroke(e,false);
-        const p=directPoint(e);
-        startDirectEraserGesture(e,p);
-        drawDirectInk(); return true;
+        convertContactToEraser(e); return true;
       }
       if(!contact) return true;
     }
+    if(!barrel&&directHoverButtonSignal(e)&&!directBarrelEraser){
+      // Chrome Android: tasto tenuto in hover riportato come
+      // buttons=1, pressione 0. È il segnale che mancava.
+      setDirectBarrelEraser(true,e,'hover1');
+      return true;
+    }
+    if(!contact&&(e.buttons||0)===0&&(e.pressure||0)===0
+       &&directBarrelEraser){
+      // Hover pulito: tasto rilasciato, qualunque fosse la sorgente.
+      setDirectBarrelEraser(false,e);
+      return true;
+    }
     if(!barrel&&directBarrelEraser
+       &&directBarrelSource==='standard'
        &&directBarrelPointerId===e.pointerId){
       setDirectBarrelEraser(false,e);
       if(contact&&directContactPointerId===e.pointerId){
-        // Punta ancora giù: la cancellazione resta in attesa del
-        // sollevamento; da qui si può già scrivere di nuovo.
         if(directTool==='pen'&&!directActiveStroke)
           startDirectPenStroke(e,directPoint(e));
         drawDirectInk(); return true;
       }
       if(!contact) return true;
     }
+    // Sorgenti hover1/contextmenu/mouse a contatto: i move con
+    // buttons=1 sono indistinguibili dal disegno, non spegnere.
   }
   if(!effectiveDirectTool()&&directContactPointerId!==e.pointerId)
     return false;
@@ -3457,13 +3901,14 @@ function directPointerMove(e){
     ||(e.pointerType==='pen'&&directBarrelEraser);
 }
 function directPointerUp(e){
+  directDebugLog('pointerup',e);
   if(e.pointerType==='touch')
     return effectiveDirectTool()?directIsPalm(e):false;
   if(e.pointerType==='pen'){
+    directPenSeenAt=Date.now();
     const barrel=directPenButtonPressed(e);
-    const tipStillDown=((e.buttons||0)&1)!==0;
+    const tipStillDown=((e.buttons||0)&1)!==0&&(e.pressure||0)>0;
     if((e.button===2||e.button===5)&&tipStillDown){
-      // Rilascio del solo tasto laterale, punta ancora a contatto.
       setDirectBarrelEraser(false,e);
       if(directTool==='pen'&&directContactPointerId===e.pointerId
          &&!directActiveStroke)
@@ -3471,9 +3916,10 @@ function directPointerUp(e){
       drawDirectInk(); return true;
     }
     if(barrel&&directContactPointerId!==e.pointerId){
-      setDirectBarrelEraser(true,e); return true;
+      setDirectBarrelEraser(true,e,'standard'); return true;
     }
     if(!barrel&&directBarrelEraser
+       &&directBarrelSource==='standard'
        &&directBarrelPointerId===e.pointerId
        &&directContactPointerId!==e.pointerId){
       setDirectBarrelEraser(false,e); return true;
@@ -3506,14 +3952,25 @@ function directPointerUp(e){
     directStatus('Scrivo in «'+group.spec.label+'»: riconoscimento tra un attimo, puoi continuare o cambiare casella.');
   }
   resumeDirectAfterLift();
-  if(e.pointerType==='pen'&&!directPenButtonPressed(e)
-     &&directBarrelEraser&&directBarrelPointerId===e.pointerId)
-    setDirectBarrelEraser(false,e);
+  if(e.pointerType==='pen'&&directBarrelEraser){
+    if(directPenButtonPressed(e)){
+      setDirectBarrelEraser(true,e,'standard');
+    } else if((e.buttons||0)===1&&(e.pressure||0)===0
+              &&(directBarrelSource==='hover1'
+                ||directBarrelSource==='contextmenu'
+                ||directBarrelSource==='mouse')){
+      // Tasto ancora tenuto dopo il sollevamento: resta gomma
+      // finché in hover non arriva buttons=0.
+    } else if((e.buttons||0)===0){
+      setDirectBarrelEraser(false,e);
+    }
+  }
   scheduleDirectCanvasResize();
   drawDirectInk();
   return true;
 }
 function directPointerCancel(e){
+  directDebugLog('pointercancel',e);
   if(directContactPointerId===e.pointerId) directContactPointerId=null;
   if(e.pointerType==='pen'){
     directPenActive=false; directPenSeenAt=Date.now();
@@ -3531,20 +3988,173 @@ function directPointerCancel(e){
     handled=true;
   }
   if(directEraserGesture&&directEraserGesture.pointerId===e.pointerId){
-    // Cancel di sistema: evidenziazione scartata, valore intatto.
     directEraserGesture=null; handled=true;
     directStatus(directToolStatus());
   }
   if(handled){ resumeDirectAfterLift(); drawDirectInk(); }
   return handled;
 }
-stage.addEventListener('contextmenu',e=>{
-  if(e.pointerType==='pen'
-     &&(directBarrelEraser||directPenButtonPressed(e)||effectiveDirectTool()))
-    e.preventDefault();
-});
+function directEventInControls(e){
+  const t=e&&e.target;
+  if(!t||!t.closest) return true;
+  if(t.closest('#dialog-backdrop,#pen-backdrop,#bottom-sheet,input,textarea,select'))
+    return false;
+  return !!(t.closest('#stage,#bar')||t===document.body);
+}
+function directContextMenu(e){
+  directDebugLog('contextmenu',e);
+  const penContext=e.pointerType==='pen'||directBarrelEraser
+    ||directPenRecent()||directTool==='pen';
+  if(!penContext||!directEventInControls(e)) return false;
+  e.preventDefault();
+  if(currentSheet||penState||e.pointerType==='touch') return true;
+  const wasBarrel=directBarrelEraser;
+  setDirectBarrelEraser(true,e,'contextmenu');
+  if(directContactPointerId!=null&&!wasBarrel)
+    convertContactToEraser(e);
+  else if(directContactPointerId==null&&e.clientX!=null
+          &&directEventInControls(e)&&e.target
+          &&e.target.closest&&e.target.closest('#stage')){
+    // Chrome Android può non mandare pointerdown toccando col
+    // tasto già premuto: il contextmenu è l'unico segnale del
+    // contatto, quindi evidenzia da quel punto e segui i move
+    // mouse finché non arriva il rilascio.
+    const synthetic={pointerId:'contextmenu',pointerType:'pen',
+      clientX:e.clientX,clientY:e.clientY,pressure:.55,
+      timeStamp:e.timeStamp||Date.now()};
+    directContactPointerId='contextmenu';
+    directPenActive=true; directPenSeenAt=Date.now();
+    resizeDirectCanvas();
+    startDirectEraserGesture(synthetic,directPoint(synthetic));
+    drawDirectInk();
+  }
+  return true;
+}
+function directMouseButton(e){
+  directDebugLog(e.type,e);
+  const penContext=directBarrelEraser||directPenRecent()
+    ||directTool==='pen';
+  if(e.button!==2||!penContext||!directEventInControls(e)) return false;
+  e.preventDefault();
+  if(e.type==='mousedown'){
+    if(currentSheet||penState) return true;
+    const wasBarrel=directBarrelEraser;
+    setDirectBarrelEraser(true,e,'mouse');
+    if(directContactPointerId!=null&&!wasBarrel)
+      convertContactToEraser(e);
+  } else if(e.type==='mouseup'){
+    if(directContactPointerId==='contextmenu'){
+      const synthetic={pointerId:'contextmenu',pointerType:'pen',
+        clientX:e.clientX,clientY:e.clientY,pressure:0,buttons:0,
+        button:0,timeStamp:e.timeStamp||Date.now(),
+        preventDefault(){}};
+      directPointerUp(synthetic);
+    }
+    if(directContactPointerId==null
+       &&(directBarrelSource==='mouse'
+         ||directBarrelSource==='contextmenu'))
+      setDirectBarrelEraser(false,e);
+  }
+  return true;
+}
+function directMouseMove(e){
+  if(directContactPointerId!=='contextmenu'
+     ||!directEraserGesture) return false;
+  directDebugLog('mousemove',e);
+  const synthetic={pointerId:'contextmenu',pointerType:'pen',
+    clientX:e.clientX,clientY:e.clientY,pressure:.55,buttons:1,
+    button:-1,timeStamp:e.timeStamp||Date.now(),preventDefault(){}};
+  const p=directPoint(synthetic);
+  directEraseSegment(directEraserGesture.last,p,directEraserGesture);
+  directEraserGesture.last=p; directEraserGesture.cursor=p;
+  drawDirectInk();
+  return true;
+}
+function directKeyButton(e){
+  directDebugLog(e.type,e);
+  const target=e.target;
+  if(target&&/INPUT|TEXTAREA|SELECT/.test(target.tagName||'')) return false;
+  if(e.key!=='ContextMenu') return false;
+  if(!(directBarrelEraser||directPenRecent()||directTool==='pen'))
+    return false;
+  e.preventDefault();
+  if(e.type==='keydown'&&!e.repeat){
+    const wasBarrel=directBarrelEraser;
+    setDirectBarrelEraser(true,e,'key');
+    if(directContactPointerId!=null&&!wasBarrel){
+      const p=directEraserGesture?directEraserGesture.cursor
+        :directActiveStroke&&directActiveStroke.stroke.points.length
+          ?directActiveStroke.stroke.points[
+            directActiveStroke.stroke.points.length-1]:null;
+      if(p){ discardActivePenStroke();
+        startDirectEraserGesture({pointerId:directContactPointerId},p); }
+    }
+  } else if(e.type==='keyup'&&directBarrelSource==='key'
+            &&directContactPointerId==null){
+    setDirectBarrelEraser(false,e);
+  }
+  return true;
+}
+stage.addEventListener('contextmenu',e=>{ directContextMenu(e); });
+if(typeof window!=='undefined'&&window.addEventListener){
+  const outsideStage=e=>!(e.target&&e.target.closest
+    &&e.target.closest('#stage'));
+  window.addEventListener('pointermove',e=>{
+    if(e.pointerType==='pen'&&outsideStage(e)) directPointerMove(e);
+  },{passive:true});
+  window.addEventListener('pointerup',e=>{
+    if(e.pointerType==='pen'&&outsideStage(e)
+       &&directContactPointerId!==e.pointerId) directPointerUp(e);
+  },{passive:true});
+  window.addEventListener('pointercancel',e=>{
+    if(e.pointerType==='pen') directPointerCancel(e);
+  },{passive:true});
+  window.addEventListener('pointerout',e=>{
+    directDebugLog('pointerout',e);
+    if(e.pointerType==='pen'&&directContactPointerId==null
+       &&!e.relatedTarget) setDirectBarrelEraser(false,e);
+  },{passive:true});
+  window.addEventListener('contextmenu',e=>{
+    if(outsideStage(e)) directContextMenu(e);
+  });
+  window.addEventListener('mousedown',e=>{ directMouseButton(e); });
+  window.addEventListener('mouseup',e=>{ directMouseButton(e); });
+  window.addEventListener('mousemove',e=>{ directMouseMove(e); },{passive:true});
+  window.addEventListener('auxclick',e=>{
+    directDebugLog('auxclick',e);
+    if(e.button===2&&(directBarrelEraser||directPenRecent()
+       ||directTool==='pen')) e.preventDefault();
+  });
+  window.addEventListener('keydown',e=>{ directKeyButton(e); });
+  window.addEventListener('keyup',e=>{ directKeyButton(e); });
+}
 bindClick('btn-direct-pen',()=>setDirectTool('pen'),'penna diretta');
-bindClick('btn-direct-eraser',()=>setDirectTool('eraser'),'gomma diretta');
+bindClick('btn-direct-eraser',()=>{
+  if(directSuppressEraserClick){ directSuppressEraserClick=false; return; }
+  setDirectTool('eraser');
+},'gomma diretta');
+bindClick('pen-debug-close',()=>setPenDebug(false),'diagnostica penna');
+(function initPenDebug(){
+  try{
+    const params=new URLSearchParams(location.search);
+    if(params.get('pen-debug')==='1') setPenDebug(true);
+  }catch(e){}
+  const btn=$('btn-direct-eraser');
+  if(btn&&btn.addEventListener){
+    let timer=null;
+    const cancel=()=>{ if(timer){clearTimeout(timer);timer=null;} };
+    btn.addEventListener('pointerdown',e=>{
+      if(e.pointerType==='mouse'&&e.button>0) return;
+      cancel();
+      timer=setTimeout(()=>{
+        timer=null; directSuppressEraserClick=true;
+        setPenDebug(!penDebugEnabled);
+      },650);
+    });
+    ['pointerup','pointercancel','pointerleave'].forEach(type=>
+      btn.addEventListener(type,cancel));
+  }
+})();
 
 /* --- Overlay carta --- */
 function penSetInert(on){
@@ -5643,13 +6253,23 @@ window.__scheda={openSheet,closeSheet,currentSheet:()=>currentSheet,setPage,shap
       ocrSimdSupported,penRecognizeStrokes,loadOcrEngine,engine:()=>ocrEngine,
       _setEngineForTest:e=>{ocrEngine=e;ocrEnginePromise=e?Promise.resolve(e):null;}},
     resetRecognizerCache:()=>{ocrLineCache.clear();}},
+  ui:{toggleFullscreen,updateFullscreenUI,
+    isFullscreen:()=>!!fullscreenElement()},
   direct:{setTool:setDirectTool,tool:()=>directTool,
     effectiveTool:effectiveDirectTool,barrel:()=>directBarrelEraser,
+    barrelSource:()=>directBarrelSource,
     penButtonPressed:directPenButtonPressed,
+    hoverButtonSignal:directHoverButtonSignal,
+    contextMenu:directContextMenu,mouseButton:directMouseButton,
+    mouseMove:directMouseMove,keyButton:directKeyButton,
+    setPenDebug,penDebug:()=>penDebugEnabled,
+    debugLog:()=>penDebugLogLines.slice(),
     canvasFactor:directCanvasFactor,resizeCanvas:resizeDirectCanvas,
     contact:()=>directContactPointerId,labelsFor,
     targetAt:directTargetAt,targetSpec:directTargetSpec,
-    joinText:directJoinText,eraseRaw:directEraseRaw,
+    joinText:directJoinText,insertText:directInsertText,
+    insertionAt:directInsertionAt,charGeometry:directCharGeometry,
+    eraseRaw:directEraseRaw,
     applyRaw:directApplyRaw,rawWithDraft:directRawWithDraft,
     groups:()=>directGroups,queue:()=>directQueue,
     pointerDown:directPointerDown,pointerMove:directPointerMove,
