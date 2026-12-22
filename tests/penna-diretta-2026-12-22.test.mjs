@@ -35,6 +35,7 @@ class El{
   getBoundingClientRect(){return{left:0,top:0,width:1200,height:1400,right:1200,bottom:1400}}
   getClientRects(){return[{}]}
   getContext(){return{clearRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},
+    quadraticCurveTo(){},fillRect(){},strokeRect(){},
     ellipse(){},fill(){},strokeStyle:'',fillStyle:'',lineWidth:1,lineCap:'',lineJoin:''}}
   animate(){return{cancel(){},onfinish:null}} getAnimations(){return[]}
   focus(){if(this._doc)this._doc.activeElement=this} select(){} click(){if(this.onclick)this.onclick()}
@@ -347,6 +348,114 @@ async function boot(store=new Map()){
   ok('annulla disponibile dopo scrittura diretta',
      sheetHtml.includes('data-action="undo"'));
   api.closeSheet();
+}
+
+// ---------- H. Sollevamento, tasto S Pen, canvas nitido ----------
+{
+  ok('statico: gomma differita, barrel/eraser, canvas DPR×zoom',
+     js.includes('si cancellano quando sollevi la penna')
+     &&js.includes('(buttons&34)!==0')&&js.includes('e.button===5')
+     &&js.includes('dpr*Math.max(1,scale||1)')
+     &&js.includes('12000000')&&js.includes('quadraticCurveTo')
+     &&css.includes('.direct-tool.temporary'));
+  const app=await boot(); const {D,fire,pointer}=app;
+  app.C().name='Valombra'; app.refreshLabels();
+  D.setTool('eraser');
+  fire('pointerdown',pointer('pointerdown','pen',250,29,{buttons:1}));
+  fire('pointermove',pointer('pointermove','pen',264,29,{buttons:1}));
+  ok('gomma a contatto: scritta ferma, lettere solo evidenziate',
+     app.C().name==='Valombra'&&D.eraserGesture()?.pendingRects.length>0,
+     app.C().name);
+  fire('pointerup',pointer('pointerup','pen',264,29,{buttons:0,pressure:0}));
+  ok('gomma al sollevamento: cancella e ricentra una volta',
+     app.C().name==='Valom',app.C().name);
+  // Cancel: evidenziazione scartata.
+  app.refreshLabels();
+  fire('pointerdown',pointer('pointerdown','pen',250,29,{buttons:1}));
+  fire('pointermove',pointer('pointermove','pen',264,29,{buttons:1}));
+  fire('pointercancel',pointer('pointercancel','pen',264,29,{buttons:0,pressure:0}));
+  ok('pointercancel gomma: valore intatto',app.C().name==='Valom',app.C().name);
+  D.setTool('eraser'); // esci
+  // Tasto prima del contatto, da tocchi normali.
+  fire('pointermove',pointer('pointermove','pen',250,29,
+    {button:-1,buttons:2,pressure:0}));
+  ok('tasto penna in hover attiva gomma temporanea anche da normale',
+     D.effectiveTool()==='eraser'&&D.barrel()
+     &&app.el('btn-direct-eraser').getAttribute('aria-pressed')==='true');
+  fire('pointerdown',pointer('pointerdown','pen',250,29,{button:0,buttons:3}));
+  fire('pointermove',pointer('pointermove','pen',264,29,{button:-1,buttons:3}));
+  ok('gomma da tasto a contatto non sposta ancora la scritta',
+     app.C().name==='Valom');
+  fire('pointerup',pointer('pointerup','pen',264,29,
+    {button:0,buttons:2,pressure:0}));
+  ok('sollevamento punta cancella, tasto ancora premuto resta gomma',
+     app.C().name!=='Valom'&&D.effectiveTool()==='eraser',app.C().name);
+  fire('pointermove',pointer('pointermove','pen',264,29,
+    {button:-1,buttons:0,pressure:0}));
+  ok('rilascio tasto torna ai tocchi normali',
+     D.effectiveTool()===null&&!D.barrel());
+  // Tasto durante tratto Penna, rilascio con punta ancora giù.
+  app.C().name='Valombra'; app.refreshLabels(); D.setTool('pen');
+  fire('pointerdown',pointer('pointerdown','pen',230,29,{button:0,buttons:1}));
+  fire('pointermove',pointer('pointermove','pen',250,29,{button:2,buttons:3}));
+  fire('pointermove',pointer('pointermove','pen',264,29,{button:-1,buttons:3}));
+  ok('tasto durante tratto: gomma temporanea, scritta ancora ferma',
+     D.effectiveTool()==='eraser'&&app.C().name==='Valombra');
+  fire('pointermove',pointer('pointermove','pen',264,29,{button:-1,buttons:1}));
+  ok('rilascio tasto a punta giù torna Penna senza cancellare ancora',
+     D.effectiveTool()==='pen'&&app.C().name==='Valombra');
+  fire('pointerup',pointer('pointerup','pen',264,29,{button:0,buttons:0,pressure:0}));
+  ok('cancellazione in attesa applicata solo al sollevamento finale',
+     app.C().name==='Valom',app.C().name);
+  // Segnale eraser 32 e dito che non attiva.
+  fire('pointermove',pointer('pointermove','pen',250,29,
+    {button:5,buttons:32,pressure:0}));
+  ok('buttons eraser 32 attiva gomma temporanea',D.effectiveTool()==='eraser');
+  fire('pointermove',pointer('pointermove','pen',250,29,
+    {button:-1,buttons:0,pressure:0}));
+  fire('pointermove',pointer('pointermove','touch',250,29,
+    {button:2,buttons:2,pressure:0.5}));
+  ok('dito con buttons 2 non attiva gomma da tasto',
+     D.effectiveTool()==='pen'&&!D.barrel());
+  let prevented=false;
+  const stage=app.els.get('stage');
+  (stage.listeners.contextmenu||[]).forEach(fn=>fn(
+    {pointerType:'pen',button:2,buttons:3,preventDefault(){prevented=true}}));
+  ok('contextmenu penna col tasto soppresso',prevented);
+  D.setTool('pen');
+  // Canvas: DPR e zoom aumentano backing store, con tetto pixel.
+  app.sandbox.devicePixelRatio=2; D.resizeCanvas();
+  const canvas=app.el('direct-ink'), v=D.view();
+  const w1=canvas.width,h1=canvas.height;
+  ok('canvas backing store a DPR 2, non CSS 1x',
+     Math.abs(w1-v.sheetW*2)<2&&Math.abs(h1-v.sheetH*2)<2,
+     `${w1}x${h1} sheet ${v.sheetW}x${v.sheetH}`);
+  (stage.listeners.wheel||[]).forEach(fn=>fn(
+    {clientX:600,clientY:700,deltaY:-700,deltaMode:0,ctrlKey:false,preventDefault(){}}));
+  D.resizeCanvas();
+  ok('zoom scheda aumenta risoluzione canvas entro 12 MP',
+     canvas.width>w1&&canvas.width*canvas.height<=12100000
+     &&D.canvasFactor()>2&&D.canvasFactor()<=3.25,
+     `${canvas.width}x${canvas.height} factor ${D.canvasFactor()}`);
+}
+{
+  const app=await boot(); const {D,fire,pointer}=app;
+  const texts=['il Bravo','Nobile'];
+  D.setRecognizerForTest(async()=>({text:texts.shift()||''}));
+  const nameBefore=app.C().name, bgBefore=app.C().background;
+  D.setTool('pen');
+  app.stroke('pen',330,29,390,29,{buttons:1});
+  fire('pointerdown',pointer('pointerdown','pen',175,57,{buttons:1}));
+  fire('pointermove',pointer('pointermove','pen',200,57,{buttons:1}));
+  await sleep(750);
+  ok('OCR in scadenza mentre penna giù: nessuna scritta si sposta',
+     app.C().name===nameBefore&&app.C().background===bgBefore);
+  fire('pointerup',pointer('pointerup','pen',225,57,{buttons:0,pressure:0}));
+  await sleep(1000);
+  ok('dopo sollevamento OCR applica entrambe le caselle',
+     app.C().name.endsWith('il Bravo')&&app.C().background.includes('Nobile'),
+     app.C().name+' / '+app.C().background);
+  D.setTool('pen');
 }
 
 console.log(fail?`\nFAIL ${fail}/${total}`:`\nALL PASS (${total})`);
