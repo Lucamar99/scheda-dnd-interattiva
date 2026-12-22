@@ -60,7 +60,12 @@ ok('Escape/back/fuori/X', js.includes("e.key === 'Escape'") && js.includes('pops
 ok('generazione anti-race tocchi rapidi', js.includes('sheetGen') && js.includes('gen!==sheetGen'));
 
 // 4) Backdrop/ombre/will-change CSS
-ok('backdrop niente blur', !css.includes('backdrop-filter'));
+ok('backdrop scheda niente blur, glass blur solo capsule piccole',
+   !/#sheet-backdrop\s*\{[^}]*backdrop-filter/.test(css)
+   && !/#bottom-sheet\s*\{[^}]*backdrop-filter/.test(css)
+   && (css.match(/backdrop-filter:blur\((\d+)px/g)||[])
+      .every(x=>+x.match(/\d+/)[0]<=14)
+   && (css.match(/backdrop-filter:blur/g)||[]).length<=10);
 ok('backdrop solo opacity', /#sheet-backdrop \{[^}]*transition: opacity/.test(css));
 ok('will-change niente left/top/width/height', !/will-change:[^;}]*\b(left|top|width|height)\b/.test(css));
 ok('will-change non permanente su sheet/pannello', !/#sheet \{[^}]*will-change/.test(css)

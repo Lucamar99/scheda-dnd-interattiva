@@ -1,6 +1,6 @@
 // Penna/gomma immediate sulla pagina (richiesta Luca 2026-12-22):
-// scrivere sopra la scheda senza finestrella, append automatico
-// alla fine della parola rimasta, gomma che cancella lettere blu
+// scrivere sopra la scheda senza finestrella, inserimento nel
+// punto in cui inizia il primo tratto, gomma che cancella lettere blu
 // anche in mezzo e tratti non riconosciuti. Riconoscitore OCR
 // sostituito da stub deterministico (motore vero coperto da
 // ocr-locale-2026-12-21); geometria/DOM minimi come gli altri cicli.
@@ -86,7 +86,7 @@ async function boot(store=new Map()){
   const stage=els.get('stage');
   const fire=(type,ev)=>{(stage.listeners[type]||[]).forEach(fn=>fn(ev));};
   const pointer=(type,pointerType,x,y,extra={})=>Object.assign(
-    {pointerType,pointerId:pointerType==='pen'?7:pointerType==='touch'?3:9,
+    {type,pointerType,pointerId:pointerType==='pen'?7:pointerType==='touch'?3:9,
      button:0,pressure:0.6,timeStamp:Date.now(),width:1,height:1,
      preventDefault(){}},client(x,y),extra);
   const stroke=(pointerType,x1,y1,x2,y2,extra={})=>{
@@ -102,10 +102,21 @@ async function boot(store=new Map()){
 
 // ---------- A. Statico: pulsanti, canvas, stati ----------
 {
-  ok('pulsanti Penna/Gomma in barra con aria-pressed',
-     html.includes('id="btn-direct-pen"')&&html.includes('✎ <span>Penna</span>')
-     &&html.includes('id="btn-direct-eraser"')&&html.includes('⌫ <span>Gomma</span>')
-     &&(html.match(/aria-pressed="false"/g)||[]).length>=2);
+  ok('pulsanti Penna/Gomma liquid glass con icone SVG e aria-pressed',
+     html.includes('id="btn-direct-pen"')&&html.includes('<span class="ctl-label">Penna</span>')
+     &&html.includes('id="btn-direct-eraser"')&&html.includes('<span class="ctl-label">Gomma</span>')
+     &&html.includes('glass-group glass-left')&&html.includes('glass-dock')
+     &&(html.match(/aria-pressed="false"/g)||[]).length>=4);
+  ok('schermo intero e diagnostica penna in markup',
+     html.includes('id="btn-fullscreen"')&&html.includes('Schermo intero')
+     &&html.includes('id="pen-debug"')&&html.includes('pen-debug-log')
+     &&html.includes('Apri Air command con il tasto Penna'));
+  ok('liquid glass solo controlli: capsule, blur limitato, fallback',
+     css.includes('.glass-group')&&css.includes('backdrop-filter:blur(14px) saturate(165%)')
+     &&css.includes('prefers-reduced-transparency')
+     &&css.includes('@supports not ((backdrop-filter:blur(1px))')
+     &&(css.match(/backdrop-filter:blur/g)||[]).length<=10
+     &&!css.includes('#bottom-sheet{backdrop-filter'));
   ok('canvas inchiostro sulla scheda + stato modalità',
      html.includes('id="direct-ink"')&&html.includes('id="direct-status"')
      &&css.includes('#direct-ink')&&css.includes('pointer-events:none'));
@@ -113,12 +124,13 @@ async function boot(store=new Map()){
      css.includes('min-height:48px')&&css.includes('[aria-pressed="true"]')
      &&css.includes('prefers-reduced-motion')&&css.includes('forced-colors'));
   ok('percorso immediato senza Aggiungi/Sostituisci',
-     js.includes('Penna attiva: scrivi direttamente su una casella')
+     js.includes('Penna attiva: il testo va dove inizi a scrivere')
      &&js.includes('Gomma attiva: passa sopra lettere o tratti')
      &&js.includes('scheduleDirectGroup(group,550)'));
-  ok('file unico rigenerato con penna/gomma immediate',
+  ok('file unico rigenerato con penna/gomma, glass e fullscreen',
      single.includes('btn-direct-pen')&&single.includes('btn-direct-eraser')
-     &&single.includes('direct-ink'));
+     &&single.includes('btn-fullscreen')&&single.includes('glass-dock')
+     &&single.includes('pen-debug')&&single.includes('direct-ink'));
   ok('109 hotspot invariati',hotspots.length===109);
 }
 
@@ -142,7 +154,15 @@ async function boot(store=new Map()){
   ok('hit-test nome e casella arma vuota',
      D.targetAt({x:230,y:29},1)?.label.meta==='text:name'
      &&D.targetAt({x:465,y:388},1)?.label.meta.startsWith('weapon:'));
-  ok('join: parola/saluto/a capo/punteggiatura',
+  ok('insert: inizio/metà/fine/tra parole/punteggiatura/numero',
+     D.insertText('Valombra','Mira','text',{index:0,gapAfter:true})==='Mira Valombra'
+     &&D.insertText('Valombra','XX','text',{index:4})==='ValoXXmbra'
+     &&D.insertText('Mira Bravo','il','text',{index:5,gapAfter:true})==='Mira il Bravo'
+     &&D.insertText('Ciao mondo',',','text',{index:4,gapAfter:true})==='Ciao, mondo'
+     &&D.insertText('Riga uno','Riga due','multiline',{index:8,newlineBefore:true})==='Riga uno\nRiga due'
+     &&D.insertText('38','5','number',{index:1})==='358'
+     &&D.insertText('+3','1','number',{index:0})==='+13');
+  ok('join legacy: parola/saluto/a capo/punteggiatura',
      D.joinText('Valom','bra','text','none')==='Valombra'
      &&D.joinText('Mira','il Bravo','text','space')==='Mira il Bravo'
      &&D.joinText('Riga uno','Riga due','multiline','newline')==='Riga uno\nRiga due'
@@ -175,7 +195,7 @@ async function boot(store=new Map()){
   ok('inchiostro in attesa, nessuna finestrella aperta',
      D.groups().length===1&&app.api.currentSheet()===null);
   await sleep(750);
-  ok('append vicino alla parola rimasta: Valombra senza spazio',
+  ok('inserimento vicino alla parola rimasta: Valombra senza spazio',
      app.C().name==='Valombra',app.C().name);
   // Gomma lettera centrale: via la «l» (indice 2).
   D.setTool('eraser'); app.refreshLabels();
@@ -186,7 +206,7 @@ async function boot(store=new Map()){
   D.setTool('pen'); texts.push('il Bravo');
   app.stroke('pen',330,29,390,29);
   await sleep(750);
-  ok('append lontano con spazio intelligente',
+  ok('inserimento lontano con spazio intelligente',
      app.C().name==='Vaombra il Bravo',app.C().name);
   D.setTool('pen');
   ok('toccare Penna attiva esce dalla modalità',
@@ -217,7 +237,7 @@ async function boot(store=new Map()){
   texts.push('Allerta: +5 iniziativa.');
   app.stroke('pen',flabel.cx-120,flabel.cy+flabel.h/2-8,flabel.cx+60,flabel.cy+flabel.h/2-8);
   await sleep(750);
-  ok('blocco multilinea: append in fondo senza perdere testo',
+  ok('blocco multilinea: inserimento sotto in fondo senza perdere testo',
      app.C().feats.startsWith(before)&&app.C().feats.includes('Allerta'),
      app.C().feats.slice(-40));
   // Pagina 2: monete a zero e riga incantesimo vuota.
@@ -299,10 +319,10 @@ async function boot(store=new Map()){
   api.closeSheet();
   api.flushSave(true);
   const saved=JSON.parse(store.get('scheda-interattiva-v1'));
-  ok('salvataggio contiene append diretto',
+  ok('salvataggio contiene inserimento diretto',
      saved.characters[0].name.endsWith('il Bravo'));
   const app2=await boot(store);
-  ok('reload: personaggio con append preservato',
+  ok('reload: personaggio con inserimento preservato',
      app2.C().name.endsWith('il Bravo'),app2.C().name);
 }
 
@@ -337,7 +357,7 @@ async function boot(store=new Map()){
   ok('scelta incantatore mai corrotta da completamento ambiguo',
      [0,1,2,3,4,5].includes(app.C().spellAbility));
   D.setTool('pen');
-  // Annulla dopo append: finestrella nome mostra Annulla.
+  // Annulla dopo inserimento: finestrella nome mostra Annulla.
   api.setPage(1);
   D.setTool('pen'); texts.push('il Bravo');
   app.stroke('pen',330,29,390,29);
@@ -456,6 +476,113 @@ async function boot(store=new Map()){
      app.C().name.endsWith('il Bravo')&&app.C().background.includes('Nobile'),
      app.C().name+' / '+app.C().background);
   D.setTool('pen');
+}
+
+// ---------- I. Inserimento ancorato, tasto Chrome Android, glass ----------
+{
+  const app=await boot(); const {D,api,fire,pointer}=app;
+  const texts=[]; D.setRecognizerForTest(async()=>({text:texts.shift()||''}));
+  app.C().name='Valombra'; app.refreshLabels();
+  const nameLabel=D.labelsFor(app.C(),1).find(l=>l.meta==='text:name');
+  const spec=D.targetSpec('text:name');
+  const left=D.insertionAt({label:nameLabel,index:undefined},
+    {x:nameLabel.cx-220,y:nameLabel.cy},spec);
+  const mid=D.insertionAt({label:nameLabel,index:undefined},
+    {x:nameLabel.cx,y:nameLabel.cy},spec);
+  const right=D.insertionAt({label:nameLabel,index:undefined},
+    {x:nameLabel.cx+220,y:nameLabel.cy},spec);
+  ok('geometria inserimento inizio/metà/fine',
+     left.index===0&&left.gapAfter&&mid.index>0&&mid.index<8
+     &&right.index===8&&right.gapBefore,
+     JSON.stringify({left,mid,right}));
+  // Sessione multi-tratto: ancora al primo inizio (inizio nome),
+  // secondo tratto lontano non la sposta.
+  D.setTool('pen'); texts.push('Mira');
+  app.stroke('pen',nameLabel.cx-150,nameLabel.cy,nameLabel.cx-110,nameLabel.cy,{buttons:1});
+  const anchored=D.groups()[0]?.insertion?.index;
+  app.stroke('pen',nameLabel.cx+120,nameLabel.cy,nameLabel.cx+170,nameLabel.cy,{buttons:1});
+  ok('ancora multi-tratto resta al primo inizio',
+     anchored===0&&D.groups()[0]?.insertion?.index===0
+     &&D.groups()[0]?.strokes.length===2);
+  await sleep(800);
+  ok('testo inserito a inizio, non alla fine',
+     app.C().name==='Mira Valombra',app.C().name);
+  // Zoom: stessa ancora logica con scala cambiata.
+  const stage=app.els.get('stage');
+  (stage.listeners.wheel||[]).forEach(fn=>fn(
+    {clientX:600,clientY:700,deltaY:-500,deltaMode:0,ctrlKey:false,preventDefault(){}}));
+  app.refreshLabels();
+  const zoomLabel=D.labelsFor(app.C(),1).find(l=>l.meta==='text:name');
+  const zoomIns=D.insertionAt({label:zoomLabel,index:undefined},
+    {x:zoomLabel.cx,y:zoomLabel.cy},spec);
+  ok('inserimento coerente anche zoomando',
+     zoomIns.index>0&&zoomIns.index<app.C().name.length,
+     JSON.stringify(zoomIns));
+  D.setTool('pen');
+}
+{
+  const app=await boot(); const {D,fire,pointer}=app;
+  app.C().name='Valombra'; app.refreshLabels(); D.setTool('pen');
+  // Hover buttons=1 pressione 0 = tasto tenuto su Chrome Android.
+  fire('pointermove',pointer('pointermove','pen',250,29,
+    {button:-1,buttons:1,pressure:0}));
+  ok('hover penna buttons=1 attiva gomma temporanea',
+     D.barrel()&&D.barrelSource()==='hover1'&&D.effectiveTool()==='eraser',
+     D.barrelSource()+' '+D.effectiveTool()+' '+D.debugLog().slice(-3).join(' | '));
+  fire('pointerdown',pointer('pointerdown','pen',250,29,
+    {button:0,buttons:1,pressure:.6}));
+  fire('pointermove',pointer('pointermove','pen',264,29,
+    {button:-1,buttons:1,pressure:.6}));
+  ok('contatto buttons=1 non spegne gomma da hover, scritta ferma',
+     D.barrel()&&app.C().name==='Valombra');
+  fire('pointerup',pointer('pointerup','pen',264,29,
+    {button:0,buttons:1,pressure:0}));
+  ok('sollevamento cancella, tasto ancora tenuto resta gomma',
+     app.C().name!=='Valombra'&&D.barrel(),app.C().name);
+  fire('pointermove',pointer('pointermove','pen',264,29,
+    {button:-1,buttons:0,pressure:0}));
+  ok('hover buttons=0 rilascia gomma temporanea',
+     !D.barrel()&&D.effectiveTool()==='pen');
+  // Contextmenu dopo penna recente; mouse destro fuori contesto no.
+  let prevented=false;
+  const handled=D.contextMenu({pointerType:'mouse',button:2,buttons:2,
+    clientX:600,clientY:100,preventDefault(){prevented=true}});
+  ok('contextmenu con penna recente attiva ripiego gomma',
+     handled&&prevented&&D.barrel()&&D.barrelSource()==='contextmenu');
+  D.mouseButton({type:'mouseup',button:2,buttons:0,clientX:600,clientY:100,
+    preventDefault(){}});
+  ok('mouseup destro rilascia ripiego contextmenu',!D.barrel());
+  D.setPenDebug(true);
+  ok('diagnostica penna mostra eventi registrati',
+     D.penDebug()&&D.debugLog().some(x=>x.includes('contextmenu'))
+     &&app.el('pen-debug').hidden===false);
+  D.setPenDebug(false); D.setTool('pen');
+}
+{
+  const app=await boot(); const {D}=app;
+  // Nessuna penna recente, nessun tool: tasto destro normale libero.
+  let prevented=false;
+  const handled=D.contextMenu({pointerType:'mouse',button:2,buttons:2,
+    clientX:600,clientY:100,preventDefault(){prevented=true}});
+  ok('mouse destro fuori contesto non attiva gomma né viene bloccato',
+     !handled&&!prevented&&!D.barrel());
+  // Fullscreen mock: entra, stato, esce.
+  const doc=app.sandbox.document;
+  doc.fullscreenElement=null; doc.fullscreenEnabled=true;
+  doc.documentElement={requestFullscreen:async()=>{doc.fullscreenElement=doc.documentElement;}};
+  doc.exitFullscreen=async()=>{doc.fullscreenElement=null;};
+  ok('fullscreen entra e aggiorna pulsante',
+     await app.api.ui.toggleFullscreen()
+     &&app.api.ui.isFullscreen()
+     &&app.el('btn-fullscreen').getAttribute('aria-pressed')==='true');
+  ok('fullscreen esce e aggiorna pulsante',
+     await app.api.ui.toggleFullscreen()
+     &&!app.api.ui.isFullscreen()
+     &&app.el('btn-fullscreen').getAttribute('aria-pressed')==='false');
+  doc.documentElement={requestFullscreen:async()=>{throw new Error('negato')}};
+  ok('fullscreen negato: false onesto, stato coerente',
+     !(await app.api.ui.toggleFullscreen())
+     &&app.el('btn-fullscreen').getAttribute('aria-pressed')==='false');
 }
 
 console.log(fail?`\nFAIL ${fail}/${total}`:`\nALL PASS (${total})`);
