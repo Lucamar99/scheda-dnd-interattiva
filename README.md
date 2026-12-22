@@ -512,14 +512,24 @@ rimasta»), il percorso principale non è più la casella ingrandita:
   parola = nessun separatore), senza Aggiungi/Sostituisci.
   Più caselle in sequenza: coda OCR senza perdere tratti.
   Dito naviga/zooma/cambia pagina, palmo ignorato, mouse ok.
-- **Gomma**: passando sopra le lettere blu le cancella davvero
-  dal valore, anche singole in mezzo; il testo rimasto si
-  richiude e ricentra. Cancella anche tratti non riconosciuti.
+- **Gomma**: passando sopra le lettere blu le evidenzia soltanto;
+  cancellazione, chiusura degli spazi e ricentraggio avvengono
+  solo quando la penna viene sollevata, così la scritta non si
+  sposta sotto la punta. Cancella anche tratti non riconosciuti.
   Poi la Penna aggiunge alla fine della parola rimasta.
+- **Tasto laterale S Pen**: se il browser espone il segnale
+  Pointer Events standard (barrel `buttons` bit 2 o eraser bit
+  32), tenerlo premuto attiva la Gomma temporanea anche da
+  Penna o tocchi normali; al rilascio torna lo strumento
+  precedente. Da confermare sul Tab S9 FE/Chrome.
+- **Inchiostro nitido**: canvas diretto dimensionato per
+  DPR × zoom scheda (tetti fattore 3,25 / 4096 px / ~12 MP) e
+  ridisegnato dai tratti vettoriali a resize/zoom, con curve
+  quadratiche di sola resa; OCR invariato.
 - Solo valori modificabili cambiano (testi, numeri validati,
   armi/incantesimi/slot totali/monete/sintonia…); modificatori,
   bonus derivati, rombi e toggle sono protetti. Annulla resta
   disponibile nella finestrella. La vecchia penna nella casella
   ingrandita resta alternativa secondaria.
-- Test dedicati `tests/penna-diretta-2026-12-22.test.mjs` 42/42;
+- Test dedicati `tests/penna-diretta-2026-12-22.test.mjs` 60/60;
   prova vera S Pen su Galaxy Tab S9 FE ancora da confermare.
