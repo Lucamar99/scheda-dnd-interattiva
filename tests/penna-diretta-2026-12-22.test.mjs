@@ -544,6 +544,10 @@ async function boot(store=new Map()){
     {button:-1,buttons:1,pressure:.6}));
   ok('contatto buttons=1 non spegne gomma da hover, scritta ferma',
      D.barrel()&&app.C().name==='Valombra');
+  D.mouseButton({type:'mouseup',button:2,buttons:0,clientX:264,clientY:29,
+    preventDefault(){}});
+  ok('mouseup destro di compatibilità a punta giù non spegne la gomma',
+     D.barrel()&&D.barrelHeld());
   fire('pointerup',pointer('pointerup','pen',264,29,
     {button:0,buttons:1,pressure:0}));
   ok('sollevamento cancella e spegne gomma, tasto ancora tenuto',
@@ -552,6 +556,20 @@ async function boot(store=new Map()){
     {button:-1,buttons:0,pressure:0}));
   ok('hover buttons=0 rilascia il tasto tenuto',
      !D.barrel()&&!D.barrelHeld()&&D.effectiveTool()==='pen');
+  // Nessun pointerdown punta: primo move a pressione = contatto.
+  app.C().name='Valombra'; app.refreshLabels();
+  fire('pointermove',pointer('pointermove','pen',250,29,
+    {button:-1,buttons:1,pressure:0}));
+  fire('pointermove',pointer('pointermove','pen',256,29,
+    {button:-1,buttons:1,pressure:.6}));
+  ok('contatto da solo move a pressione attiva gomma da tasto',
+     D.barrel()&&app.C().name==='Valombra');
+  fire('pointerup',pointer('pointerup','pen',256,29,
+    {button:0,buttons:1,pressure:0}));
+  ok('sollevamento dopo contatto-move cancella e spegne gomma',
+     app.C().name!=='Valombra'&&!D.barrel()&&D.barrelHeld(),app.C().name);
+  fire('pointermove',pointer('pointermove','pen',256,29,
+    {button:-1,buttons:0,pressure:0}));
   // Contextmenu dopo penna recente; mouse destro fuori contesto no.
   let prevented=false;
   const handled=D.contextMenu({pointerType:'mouse',button:2,buttons:2,
