@@ -442,7 +442,7 @@ necessari e release HTML unico. Poiché il caricamento via connettore Muse
 accetta snapshot UTF-8 fino a 16 MiB per commit, gli asset binari essenziali
 (immagini scheda/screenshot, modello OCR e runtime WASM) sono conservati in
 `binary-assets/` come gzip+base64 a chunk con manifest SHA-256, e la release
-HTML da 18775164 byte è divisa in `release/*.part*`. Dopo il clone:
+HTML da 18848212 byte è divisa in `release/*.part*`. Dopo il clone:
 
 ```bash
 python3 scripts/restore-binaries.py
@@ -501,27 +501,27 @@ cancellare lettere di ogni scritta e ogni cosa che scrivo su una
 determinata casella viene aggiunta alla fine della parola
 rimasta»), il percorso principale non è più la casella ingrandita:
 
-- Barra con **✎ Penna** e **⌫ Gomma** (48px, `aria-pressed`,
+- Barra con **Penna** e **Gomma** (48px, `aria-pressed`,
   stato attivo visibile); toccare il pulsante attivo esce dalla
   modalità e torna ai tocchi normali sulle caselle. Escape esce.
 - **Penna**: si scrive direttamente sopra la scheda, entrambe le
   pagine, anche con zoom/pan. I tratti vanno alla casella
   modificabile sottostante (incluse caselle vuote); dopo ~0,55 s
-  il riconoscimento locale PP-OCRv5 aggiunge il testo alla fine
-  del valore rimasto, con spaziatura intelligente (vicino alla
-  parola = nessun separatore), senza Aggiungi/Sostituisci.
+  il riconoscimento locale PP-OCRv5 inserisce il testo nel punto
+  in cui è iniziato il primo tratto della sessione, con
+  spaziatura intelligente, senza Aggiungi/Sostituisci.
   Più caselle in sequenza: coda OCR senza perdere tratti.
   Dito naviga/zooma/cambia pagina, palmo ignorato, mouse ok.
 - **Gomma**: passando sopra le lettere blu le evidenzia soltanto;
   cancellazione, chiusura degli spazi e ricentraggio avvengono
   solo quando la penna viene sollevata, così la scritta non si
   sposta sotto la punta. Cancella anche tratti non riconosciuti.
-  Poi la Penna aggiunge alla fine della parola rimasta.
-- **Tasto laterale S Pen**: se il browser espone il segnale
-  Pointer Events standard (barrel `buttons` bit 2 o eraser bit
-  32), tenerlo premuto attiva la Gomma temporanea anche da
-  Penna o tocchi normali; al rilascio torna lo strumento
-  precedente. Da confermare sul Tab S9 FE/Chrome.
+  Poi la Penna inserisce dove si inizia a scrivere.
+- **Tasto laterale S Pen**: segnale Pointer Events standard
+  (barrel `buttons` bit 2 o eraser bit 32) più ripieghi per
+  Chrome Android (hover `buttons=1`/pressione 0, `contextmenu`,
+  mouse destro con penna recente, tasto ContextMenu). Vedi
+  sezione successiva; prova sul Tab S9 FE ancora da confermare.
 - **Inchiostro nitido**: canvas diretto dimensionato per
   DPR × zoom scheda (tetti fattore 3,25 / 4096 px / ~12 MP) e
   ridisegnato dai tratti vettoriali a resize/zoom, con curve
@@ -531,5 +531,82 @@ rimasta»), il percorso principale non è più la casella ingrandita:
   bonus derivati, rombi e toggle sono protetti. Annulla resta
   disponibile nella finestrella. La vecchia penna nella casella
   ingrandita resta alternativa secondaria.
-- Test dedicati `tests/penna-diretta-2026-12-22.test.mjs` 60/60;
+- Test dedicati `tests/penna-diretta-2026-12-22.test.mjs` 78/78;
   prova vera S Pen su Galaxy Tab S9 FE ancora da confermare.
+
+
+## Inserimento nel punto iniziale, tasto S Pen, liquid glass — 2026-12-22 sera
+
+Feedback Luca: «il tasto laterale della penna non fa niente»,
+«ciò che scrivo venisse aggiunto nel punto in cui inizio a
+scrivere», pulsante schermo intero e «rinnovamento totale
+dell'interfaccia dei pulsanti… molto più minimal e leggera…
+effetto liquid glass».
+
+- **Inserimento ancorato**: il primo tratto di una sessione
+  ancora l'indice carattere usando la geometria reale delle
+  lettere (Range DOM; fallback stimato con wrap/colonne/shrink
+  per i test). Tratti successivi nella stessa casella non
+  spostano l'ancora; altra casella = nuova ancora. Inizio/metà/
+  fine, tra lettere/parole, multilinea (sotto l'ultima riga =
+  nuova riga), numeri con prefissi/suffissi (`+3`, `5°`, `—`,
+  `T`), casella vuota, entrambe le pagine, zoom/pan. Spaziatura
+  dalla distanza reale dal confine carattere: attaccato completa
+  la parola, lontano aggiunge spazio, niente doppi spazi.
+  Cursore blu discreto nel punto scelto mentre si scrive;
+  scritta ferma a penna giù e aggiornamento solo al
+  sollevamento/pausa restano. Annulla coerente; cancellazioni e
+  inserimenti in coda sulla stessa casella aggiustano l'ancora.
+- **Tasto S Pen**: causa probabile su Chrome Android è la
+  perdita del bit barrel prima della pagina (segnalazioni
+  Chromium: hover con `buttons=1`/pressione 0, `contextmenu`
+  come mouse al tocco col tasto già premuto, move a contatto
+  indistinguibili dal disegno). Ora la web app ascolta segnale
+  standard, hover `buttons=1`, `contextmenu`, mouse destro con
+  penna recente/modalità Penna e tasto ContextMenu, a livello
+  stage e window, con sorgente tracciata: la gomma da
+  hover/contextmenu non si spegne a contatto e si rilascia a
+  hover `buttons=0`. Dito e tasto destro fuori contesto non
+  attivano nulla. Diagnostica discreta con `?pen-debug=1` o
+  pressione lunga su Gomma: ultimi eventi penna (tipo,
+  button/buttons, pressione, tilt, key/contextmenu). Se nessun
+  evento arriva, provare a disattivare **Impostazioni →
+  Funzioni avanzate → S Pen → Air command → Apri Air command
+  con il tasto Penna**. Limite residuo: se Samsung/Chrome non
+  espongono alcun segnale, la web app non può inventarlo;
+  pulsante Gomma resta il percorso certo.
+- **Liquid glass minimale**: rinnovati solo i controlli esterni
+  (menu/pagine, Penna/Gomma, schermo intero, dock
+  cerca/voci/registro/zoom, stato, chiusura flottante, dialoghi
+  esterni). Due capsule superiori + dock inferiore (verticale
+  in landscape), icone SVG lineari coerenti, etichette solo dove
+  c'è spazio, target ≥48px, safe-area, stati attivi evidenti
+  (Penna blu, Gomma rossa, temporanea con anello tratteggiato e
+  punto), blur 12–14px + saturazione su poche superfici piccole,
+  bordo luce/specular highlight, ombra morbida, fallback opaco
+  senza `backdrop-filter`/trasparenza ridotta, forced-colors,
+  reduced-motion. Scheda cartacea esatta, valori centrati,
+  finestrelle stessa forma/colore e contenuti approvati intatti:
+  niente vetro dentro le caselle.
+- **Schermo intero**: pulsante dedicato con Fullscreen API,
+  icona/stato da `fullscreenchange`, layout/canvas ricalcolati
+  dopo la transizione; se browser/iframe nega, messaggio onesto
+  con alternativa link web app / Aggiungi a schermata Home.
+- Skill/riferimenti usati: `web_interface_design` (fedeltà
+  scheda, controlli esterni minimi), `frontend_design`
+  (direzione intenzionale, restraint), `ui_ux_pro_max` (liquid
+  glass solo navigazione/controlli, target 48dp, safe-area,
+  contrasto/reduced-motion), riferimenti Liquid Glass attuali
+  (capsule galleggianti, specular rim, concentrici) e
+  prestazioni `backdrop-filter` Android (blur contenuto, poche
+  superfici). Scartati: rifrazione/lensing pesante via SVG/WebGL,
+  blur su tutta la scheda/finestrelle, librerie animate esterne,
+  sistema landing-page di `taste_skill` (non pertinente a una
+  web app strumento già approvata).
+- Test: `penna-diretta-2026-12-22` 78/78 (inserimento,
+  multi-tratto, zoom, hover/contextmenu, diagnostica,
+  fullscreen mock/negato, glass statico); suite completa verde
+  eccetto `forma-2026-12-21` bloccato da policy Chromium/WebGL
+  locale nota. Render prima/dopo telefono e tablet landscape
+  dichiarati (non catture browser) generati da
+  `screenshots/render-liquid-glass.py`.
