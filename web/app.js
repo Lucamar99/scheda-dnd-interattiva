@@ -911,10 +911,12 @@ function labelsFor(c, pg){
     block(183,961,316,34,toolLines.join('\n'),10.5,'block','training:tools');
     c.weapons.forEach((w,i)=>{
       const cy=i===0?265.1:288+25.12*(i-1);
-      add(464.5,cy,185,22,w.name,12.5,'','weapon:'+i+':name');
-      add(594.5,cy,74,22,w.bonus,13,'','weapon:'+i+':bonus');
-      add(698.5,cy,120,22,w.damage,11.5,'','weapon:'+i+':damage');
-      add(868.5,cy,190,22,w.notes,10.5,'','weapon:'+i+':notes');
+      // Colonne misurate sui divisori stampati (581/673/819):
+      // centri reali + margine interno, mai a cavallo dei divisori.
+      add(478,cy,190,22,w.name,12.5,'weapon-cell','weapon:'+i+':name');
+      add(627,cy,78,22,w.bonus,13,'weapon-cell','weapon:'+i+':bonus');
+      add(746,cy,132,22,w.damage,11.5,'weapon-cell','weapon:'+i+':damage');
+      add(897,cy,142,22,w.notes,10.5,'weapon-cell','weapon:'+i+':notes');
     });
     // Privilegi: due colonne stampate, testo in due colonne con vuoto
     // centrale sulla linea divisoria (mai attraversata).
@@ -1059,7 +1061,10 @@ let scale = 1, tx = 0, ty = 0, sheetW = 0, sheetH = 0;
 
 function layout(){
   const r = stage.getBoundingClientRect();
-  sheetW = Math.min(r.width, r.height * 1843/2365);
+  // Inquadratura iniziale: scheda intera sul tavolo, margini
+  // visibili su tutti i lati (niente bordi tagliati a filo).
+  const mx = r.width<600 ? 14 : 30, my = r.height<600 ? 16 : 30;
+  sheetW = Math.min(r.width-2*mx, (r.height-2*my) * 1843/2365);
   sheetH = sheetW * 2365/1843;
   sheet.style.width = sheetW + 'px';
   sheet.style.height = sheetH + 'px';
@@ -1159,7 +1164,7 @@ function renderLabels(){
   for(const el of els){
     const m=measure(el);
     if(m.w<=m.bw+1 && m.h<=m.bh+2) continue;
-    const size=parseFloat(el.dataset.size)*fs, min=7.5*fs;
+    const size=parseFloat(el.dataset.size)*fs, min=(el.classList.contains('weapon-cell')?5.6:7.5)*fs;
     const k=Math.min(m.bw/Math.max(m.w,1), m.bh/Math.max(m.h,1));
     const next=Math.max(min, size*k*0.985);
     if(next<size){ el.style.fontSize=next+'px'; shrunk.push([el,next,min]); }
@@ -6181,8 +6186,8 @@ function diceCanvasSize(){
   return{cv,w,h,dpr};
 }
 function diceRadius(w,h,qty){
-  const base=Math.min(w,h)*(qty>6?0.075:qty>3?0.09:0.11);
-  return Math.max(38,Math.min(68,base*1.18));
+  const base=Math.min(w,h)*(qty>6?0.066:qty>3?0.080:0.098);
+  return Math.max(34,Math.min(60,base*1.12));
 }
 function diceExclusions(R){
   const rects=[];
@@ -6396,8 +6401,12 @@ function diceAtlas(geom){
     ctx.font=`800 ${fs}px system-ui,Roboto,Arial,sans-serif`;
     ctx.fillText(f.label,cx,cy+2);
     if(f.label==='6'||f.label==='9'){
+      // Segno orientamento evidente: barra sotto la cifra.
+      const bw=fs*0.66,bh=Math.max(10,fs*0.14),by=cy+fs*0.58;
       ctx.beginPath();
-      ctx.arc(cx,cy+fs*0.60,Math.max(7,fs*0.11),0,Math.PI*2);ctx.fill();}
+      if(ctx.roundRect)ctx.roundRect(cx-bw/2,by,bw,bh,bh/2);
+      else ctx.rect(cx-bw/2,by,bw,bh);
+      ctx.fill();}
   });
   return{cv,cols,rows,cell,w:cv.width,h:cv.height};
 }
