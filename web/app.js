@@ -1203,8 +1203,15 @@ function renderLabels(){
   $('labels').innerHTML = labels.map(l => {
     if((l.cls||'').includes('weapon-cell')){
       const fit=fitWeaponCell(l, fs);
-      return `<div class="label ${l.cls}" data-size="${l.size}" data-shrink="1"${l.meta?` data-direct-target="${esc(l.meta)}"`:''} style="left:${(l.cx-l.w/2)/10}%;top:${(l.cy-l.h/2)/10}%;` +
-      `width:${l.w/10}%;height:${l.h/10}%;font-size:${fit.px}px"><span class="label-text">${esc(fit.text)}</span></div>`;
+      /* Font base 16px + transform scale: il font-size calcolato
+         (~5px a scheda 512px) sta sotto la dimensione minima che
+         i browser impongono, quindi veniva reso piu' grande del
+         previsto e l'ellipsis tagliava le note («Rallent. · 4…»)
+         nonostante le metriche canvas dicessero che stava. Lo
+         scale via transform non e' soggetto al minimo. */
+      const k=fit.px/16;
+      return `<div class="label ${l.cls}" data-size="${l.size}" data-shrink="1" data-wscale="${k}"${l.meta?` data-direct-target="${esc(l.meta)}"`:''} style="left:${(l.cx-l.w/2)/10}%;top:${(l.cy-l.h/2)/10}%;` +
+      `width:${l.w/10}%;height:${l.h/10}%;font-size:16px"><span class="label-text" style="transform:scale(${k})">${esc(fit.text)}</span></div>`;
     }
     const cached = shrinkCache.get(shrinkKey(l));
     return `<div class="label ${l.cls}" data-size="${l.size}" data-shrink="${cached==null?'':'1'}"${l.meta?` data-direct-target="${esc(l.meta)}"`:''} style="left:${(l.cx-l.w/2)/10}%;top:${(l.cy-l.h/2)/10}%;` +
@@ -1213,6 +1220,18 @@ function renderLabels(){
   // Riduzione automatica: valori lunghi restano centrati nella casella.
   // Batch: prima tutte le letture, poi le scritture (niente layout
   // thrash lettura/scrittura alternata per etichetta).
+  /* Verifica DOM reale celle Armi: se il font vero (fallback
+     largo, autosizing) supera la cella, riduci lo scale finche'
+     il testo intero sta in una riga. Misura non scalata
+     (offsetWidth) x scale corrente contro clientWidth. */
+  for(const el of document.querySelectorAll('#labels .label.weapon-cell')){
+    const span=el.querySelector('.label-text'); if(!span) continue;
+    let k=parseFloat(el.dataset.wscale)||1;
+    const w=span.offsetWidth, h=span.offsetHeight;
+    if(w*k>el.clientWidth*0.97) k=el.clientWidth*0.97/Math.max(w,1);
+    if(h*k>el.clientHeight*0.98) k=Math.min(k,el.clientHeight*0.98/Math.max(h,1));
+    span.style.transform=`scale(${k})`;
+  }
   const els=[...document.querySelectorAll('#labels .label')]
     .filter(el => !el.dataset || !el.dataset.shrink);
   const range=document.createRange();

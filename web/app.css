@@ -1349,8 +1349,8 @@ body{
 /* Tabella Armi: una riga per cella, centrata nella riga stampata,
    mai wrap. Ellipsis solo ultima risorsa. */
 .label.weapon-cell{letter-spacing:-.01em;line-height:1;white-space:nowrap;overflow:hidden}
-.label.weapon-cell .label-text{display:block;max-width:100%;overflow:hidden;
-  white-space:nowrap;text-overflow:ellipsis;text-align:center}
+.label.weapon-cell .label-text{display:block;flex:0 0 auto;overflow:visible;
+  white-space:nowrap;text-align:center;transform-origin:center center}
 /* Pillole superiori: vetro più traslucido come il dock inferiore
    (sopra la carta chiara sembravano opache). Testo resta leggibile
    con inchiostro scuro e alone chiaro. */
