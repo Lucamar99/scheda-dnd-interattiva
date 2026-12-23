@@ -19523,7 +19523,13 @@ function openCards(){
    +(sp?'<p>'+escH(String(sp.description||'').slice(0,220))+'…</p>':'')
    +'<button type="button" class="act" data-pg="cast" data-arg="'+x.i+'">Lancia</button></article>';}).join('')+'</div>'
   :'<p>Nessun incantesimo sulla scheda. Aggiungili da Pagina 2 o dal Compendio.</p>'));
- if(typeof loadSpells==='function'&&(!window.SPELLS||!SPELLS.length))loadSpells().then(function(){var d=document.getElementById('dialog');if(d&&d.querySelector('.pg-cards'))openCards();}).catch(function(){});
+ /* SPELLS è un let globale, NON window.SPELLS: controllare
+    window.SPELLS dava sempre vero e openCards si richiamava in
+    un loop infinito di microtask (pagina congelata). Riapri
+    solo se gli incantesimi mancavano e ora sono arrivati. */
+ if(typeof loadSpells==='function'&&typeof SPELLS!=='undefined'&&!SPELLS.length)
+  loadSpells().then(function(){var d=document.getElementById('dialog');
+   if(SPELLS.length&&d&&d.querySelector('.pg-cards'))openCards();}).catch(function(){});
 }
 function openAttacks(){
  var c=ch();
@@ -19951,7 +19957,9 @@ function openSlots(){
     :slotsFree(c).map(function(n,l){return n>0&&l+1>=x.r.level?'<button class="ghost" data-pg2="cast-slot" data-arg="'+x.i+':'+(l+1)+'">Slot '+(l+1)+'°</button>':'';}).join('');
    return '<div class="pg-row"><div class="grow"><strong>'+escH(x.r.name)+'</strong><div class="small">'+escH(slotAdvice(x.r,c))+'</div></div>'+btns+'</div>';}).join('')
   :'<p>Nessun incantesimo sulla scheda.</p>'));
- if(typeof loadSpells==='function'&&(!window.SPELLS||!SPELLS.length))loadSpells().then(function(){var d=document.getElementById('dialog');if(d&&/Slot consigliati/.test(d.textContent))openSlots();}).catch(function(){});
+ if(typeof loadSpells==='function'&&typeof SPELLS!=='undefined'&&!SPELLS.length)
+  loadSpells().then(function(){var d=document.getElementById('dialog');
+   if(SPELLS.length&&d&&/Slot consigliati/.test(d.textContent))openSlots();}).catch(function(){});
 }
 /* 5 Resistenze */
 function dmgAfter(amount,type){
