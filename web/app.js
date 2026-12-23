@@ -550,11 +550,41 @@ function announce(msg){
   el.textContent=String(msg)+(announceFlip?'\u00a0':'');
 }
 let toastUntil=0;
-function showToast(msg){ const h=$('hint'); announce(msg); if(!h) return;
-  toastUntil=Date.now()+4200;
-  const short=String(msg).length>96?String(msg).slice(0,93).trimEnd()+'…':String(msg);
-  h.textContent=short; h.title=String(msg); h.classList.add('toast'); h.style.display=''; h.style.opacity='1';
-  clearTimeout(showToast.t); showToast.t=setTimeout(()=>{h.style.opacity='0';h.classList.remove('toast');},4200); }
+const toastQueue=[]; let toastActive=null, toastDefault=null;
+function toastCleanup(h){
+  clearTimeout(showToast.t); clearTimeout(showToast.t2);
+  h.classList.remove('toast'); h.style.opacity=''; h.removeAttribute('title');
+  if(toastDefault!=null) h.textContent=toastDefault;
+  toastUntil=0; toastActive=null;
+  if(typeof scale!=='undefined' && scale>1.01) h.style.display='none';
+  else h.style.display='';
+  if(typeof hintShown!=='undefined') hintShown = h.style.display!=='none';
+}
+function toastNext(){
+  const h=$('hint'); if(!h){toastQueue.length=0;return;}
+  const msg=toastQueue.shift();
+  if(msg==null){ toastCleanup(h); return; }
+  toastActive=msg; toastUntil=Date.now()+3000;
+  const short=msg.length>96?msg.slice(0,93).trimEnd()+'…':msg;
+  h.textContent=short; h.title=msg; h.classList.add('toast');
+  h.style.display=''; h.style.opacity='1';
+  clearTimeout(showToast.t); clearTimeout(showToast.t2);
+  showToast.t=setTimeout(()=>{
+    h.style.opacity='0';
+    showToast.t2=setTimeout(()=>{ if(toastQueue.length) toastNext(); else toastCleanup(h); },260);
+  },3000);
+}
+function showToast(msg){ const h=$('hint'); if(!h) return;
+  const text=String(msg==null?'':msg).trim(); if(!text) return;
+  announce(text);
+  if(toastDefault==null && !h.classList.contains('toast')) toastDefault=h.textContent;
+  /* Niente duplicati consecutivi, coda corta: un toast nuovo
+     non resta bloccato dietro uno vecchio infinito. */
+  if(text===toastActive || toastQueue[toastQueue.length-1]===text) return;
+  if(toastQueue.length>=2) toastQueue.shift();
+  toastQueue.push(text);
+  if(toastActive==null) toastNext();
+}
 function focusSignature(el){
   if(!el||el===document.body) return null;
   if(el.id) return {id:el.id};
@@ -19650,7 +19680,9 @@ function remindersCheck(){
 }
 function renderQuick(){
  var el=document.getElementById('pg-quickbar');if(!el)return;
- var c=ch();el.innerHTML='<button type="button" data-pg="hub" aria-label="Giocatore facile">⚡</button>'
+ var c=ch();var sig=c.hpCurrent+'/'+c.hpMax+'|'+!!G().simple;
+ if(el._sig===sig&&el.children.length){el.hidden=G().simple;return;}
+ el._sig=sig;el.innerHTML='<button type="button" data-pg="hub" aria-label="Giocatore facile">⚡</button>'
   +'<button type="button" data-pg="hp" data-arg="-1">PF−</button><span>'+c.hpCurrent+'/'+c.hpMax+'</span><button type="button" data-pg="hp" data-arg="1">PF+</button>'
   +'<button type="button" data-pg="cards" aria-label="Carte incantesimo">🃏</button>'
   +'<button type="button" data-pg2="now" title="Cosa posso fare ora?" aria-label="Cosa posso fare ora?">❓</button>'
@@ -19659,7 +19691,7 @@ function renderQuick(){
 }
 function renderSimple(){
  var el=document.getElementById('pg-simple');if(!el)return;var c=ch(),g=G();
- el.hidden=!g.simple;document.body.classList.toggle('pg-simple-on',!!g.simple);
+ el.hidden=!g.simple;el.style.display=g.simple?'grid':'none';el.setAttribute('aria-hidden',g.simple?'false':'true');document.body.classList.toggle('pg-simple-on',!!g.simple);
  if(!g.simple)return;
  el.innerHTML='<div class="pg-simple-card"><h2>'+escH(c.name||'Personaggio')+'</h2>'
  +'<div class="pg-big">PF '+c.hpCurrent+'/'+c.hpMax+' · CA '+(c.armorClass+(c.shield?2:0))+'</div>'
@@ -19695,7 +19727,23 @@ function handle(act,arg){
  else if(act==='photo')openPhoto();
  else if(act==='compare')openCompare();
  else if(act==='diary')openDiary();
- else if(act==='simple'){G().simple=!G().simple;if(G().simple&&typeof closeDialog==='function')closeDialog();persist();refresh();renderSimple();toast(G().simple?'Modalità semplicissima attiva':'Modalità semplicissima chiusa');if(G().simple){var ex=document.querySelector('#pg-simple [data-pg="simple"]');if(ex)ex.focus({preventScroll:true});}}
+ else if(act==='simple'){
+   var now=Date.now();
+   if(handle._simpleAt&&now-handle._simpleAt<450)return;
+   handle._simpleAt=now;
+   var g=G(); g.simple=!g.simple;
+   var el=document.getElementById('pg-simple');
+   if(!el){el=document.createElement('div');el.id='pg-simple';el.className='pg-simple';document.body.appendChild(el);}
+   if(g.simple&&typeof closeDialog==='function')closeDialog();
+   persist(); refresh(); renderSimple();
+   el=document.getElementById('pg-simple');
+   if(el){el.hidden=!g.simple; el.style.display=g.simple?'grid':'none'; el.setAttribute('aria-hidden',g.simple?'false':'true');}
+   document.body.classList.toggle('pg-simple-on',!!g.simple);
+   var qb=document.querySelector('#pg-quickbar [data-pg="simple"]');
+   if(qb)qb.setAttribute('aria-pressed',g.simple?'true':'false');
+   toast(g.simple?'Modalità semplicissima attiva':'Modalità semplicissima chiusa');
+   if(g.simple){var ex=document.querySelector('#pg-simple [data-pg="simple"]');if(ex)ex.focus({preventScroll:true});}
+ }
  else if(act==='reminders'){G().reminders=!G().reminders;persist();openHub();if(G().reminders)remindersCheck();}
  else if(act==='hp')hpDelta(+arg);
  else if(act==='init'){var r=rollD20('Iniziativa',D.initiative(c),0);logRoll(r);diary('Iniziativa: '+r.total);toast('Iniziativa: '+r.total);persist();}
@@ -19755,9 +19803,11 @@ function snapshotWatch(){
  p.lastSnap=snap;
 }
 function init(){
+ if(window.__pgInit)return; window.__pgInit=true;
  hydrate();
+ document.querySelectorAll('#pg-quickbar,#pg-simple').forEach(function(x){x.remove();});
  var bar=document.createElement('div');bar.id='pg-quickbar';bar.className='pg-quickbar';document.body.appendChild(bar);
- var simple=document.createElement('div');simple.id='pg-simple';simple.className='pg-simple';simple.hidden=true;document.body.appendChild(simple);
+ var simple=document.createElement('div');simple.id='pg-simple';simple.className='pg-simple';simple.hidden=true;simple.style.display='none';document.body.appendChild(simple);
  document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-pg]');if(b)handle(b.getAttribute('data-pg'),b.getAttribute('data-arg'));});
  var dlg=document.getElementById('dialog');
  if(dlg&&window.MutationObserver)new MutationObserver(function(){try{inject();}catch(e){}}).observe(dlg,{childList:true});

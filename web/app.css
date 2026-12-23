@@ -2993,3 +2993,46 @@ body.pg2-left .pg-quickbar,body.pg2-right .pg-quickbar{max-width:calc(100vw - 20
   .pg-quickbar{bottom:calc(14px + env(safe-area-inset-bottom))}
   #gna-pinbar{bottom:calc(80px + env(safe-area-inset-bottom))}
 }
+
+/* ===== Fix live 2: semplice, toast, barre compatte, penna ===== */
+.pg-simple{z-index:120}
+.pg-simple[hidden]{display:none!important}
+/* Toast transitorio sopra dock/barre, mai sopra CA/PF in alto,
+   mai intercetta tocchi. */
+#hint.toast{top:auto;bottom:calc(132px + env(safe-area-inset-bottom));
+  z-index:200;pointer-events:none;max-width:min(92vw,480px);
+  transition:opacity .25s ease}
+/* Barre ai lati in basso: fondo scheda/Addestramento libero al centro. */
+.pg-quickbar{left:auto;right:calc(8px + env(safe-area-inset-right));
+  transform:none;bottom:calc(76px + env(safe-area-inset-bottom));
+  gap:4px;padding:4px 6px;font-size:13px;max-width:62vw}
+.pg-quickbar button{min-width:40px;min-height:40px;padding:4px 8px}
+body.pg2-left .pg-quickbar{left:calc(8px + env(safe-area-inset-left));right:auto}
+body.pg2-right .pg-quickbar{right:calc(8px + env(safe-area-inset-right));left:auto}
+#gna-pinbar{left:calc(8px + env(safe-area-inset-left));transform:none;
+  bottom:calc(76px + env(safe-area-inset-bottom));
+  max-width:min(38vw,340px);padding:4px;gap:4px}
+#gna-pinbar .gna-pin{min-height:36px;padding:5px 9px;font-size:12.5px}
+@media (max-width:700px){
+  #gna-pinbar{max-width:34vw}
+  .pg-quickbar{max-width:64vw}
+  #hint.toast{bottom:calc(128px + env(safe-area-inset-bottom))}
+}
+@media (orientation:landscape) and (max-height:560px),
+       (orientation:landscape) and (min-width:900px) and (min-height:561px){
+  .pg-quickbar{bottom:calc(14px + env(safe-area-inset-bottom))}
+  #gna-pinbar{bottom:calc(14px + env(safe-area-inset-bottom));max-width:30vw}
+  #hint.toast{bottom:calc(70px + env(safe-area-inset-bottom))}
+}
+/* Scrivi a mano: mai schiacciato, testo mai spezzato. */
+.pen-btn{flex:0 0 auto!important;width:auto;min-width:48px;
+  white-space:nowrap;overflow:visible;text-overflow:clip;
+  border-radius:999px;padding:10px 14px;line-height:1.15}
+.pen-btn-text{white-space:nowrap}
+.row>.pen-btn,.pen-field>.pen-btn{flex:0 0 auto!important}
+.row>input,.row>textarea{flex:1 1 auto;min-width:0}
+.pen-field>input,.pen-field>textarea{flex:1 1 auto;min-width:0}
+@media (max-width:560px){
+  .pen-btn{padding:10px 12px}
+  .pen-btn-text{display:none!important}
+}
