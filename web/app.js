@@ -1644,6 +1644,8 @@ function updateFullscreenUI(){
     btn.setAttribute('aria-pressed',String(on));
     btn.setAttribute('aria-label',on?'Esci da schermo intero':'Schermo intero');
     btn.title=on?'Esci da schermo intero':'Schermo intero';
+    const label=btn.querySelector?btn.querySelector('.fs-label'):null;
+    if(label) label.textContent=on?'Esci':'Schermo intero';
   }
   if(document.body&&document.body.classList)
     document.body.classList.toggle('is-fullscreen',on);
@@ -5628,6 +5630,7 @@ function showDialog(html){
     if(currentSheet) $('bottom-sheet').inert=true;
   }
   $('dialog').innerHTML = html;
+  $('dialog').scrollTop = 0;
   enhancePenButtons($('dialog'));
   const heading=$('dialog').querySelector?$('dialog').querySelector('h2'):null;
   if(heading) heading.id='dialog-title';
@@ -7807,8 +7810,7 @@ function showSync(){
        <div class="row"><button class="act" data-tools="sync-offer">Crea codice di collegamento</button></div>
        <textarea id="sync-code-out" rows="3" readonly placeholder="Qui comparirà il codice da mandare all’altro dispositivo" aria-label="Codice di collegamento"></textarea>
        <h3>2 · Sull’altro dispositivo</h3>
-       <p class="small">Apri Strumenti → Sync, incolla il codice qui sotto e tocca «Rispondi»: '
-       +'ti darà un codice di risposta da incollare sul primo dispositivo.</p>
+       <p class="small">Apri Strumenti → Sync, incolla il codice qui sotto e tocca «Rispondi»: ti darà un codice di risposta da incollare sul primo dispositivo.</p>
        <textarea id="sync-code-in" rows="3" placeholder="Incolla qui il codice ricevuto" aria-label="Codice ricevuto"></textarea>
        <div class="row">
          <button class="ghost" data-tools="sync-answer">Rispondi a un codice</button>
@@ -9096,9 +9098,11 @@ function vtARenderMaster(){
     + '</div></div>';
 }
 
+var vtAResetScroll = false;
 function vtAShow(html){
   var dlg = document.getElementById('dialog');
-  var scroll = dlg ? dlg.scrollTop : 0;
+  var scroll = (dlg && !vtAResetScroll) ? dlg.scrollTop : 0;
+  vtAResetScroll = false;
   var ae = document.activeElement;
   var sig = ae && ae.dataset && ae.dataset.vta
     ? {a: ae.dataset.vta, arg: ae.dataset.arg || '', id: ae.dataset.id || ''}
@@ -9128,6 +9132,7 @@ function vtARerender(){
     : vtAView === 'portrait' ? vtARenderPortrait() : vtARenderTable());
 }
 function vtAOpen(section){
+  vtAResetScroll = true;
   vtAEnsureStore();
   vtAApplyUi();
   vtAPersist(); /* ancora subito store, chiavi PG e mirror */
@@ -10701,7 +10706,7 @@ function vtBMarginBar(){
   bar.addEventListener('click',function(e){
     var b=e.target.closest&&e.target.closest('[data-vtB-margin]');
     if(!b) return;
-    var act=b.dataset.vtBMargin;
+    var act=b.getAttribute('data-vtb-margin');
     if(act==='pen') vtBMargin.erase=false;
     if(act==='erase') vtBMargin.erase=true;
     if(act==='undo'){
@@ -10721,9 +10726,9 @@ function vtBMarginBarSync(){
   var bar=vtBEl('vtB-margin-bar'); if(!bar) return;
   bar.hidden=!vtBMargin.on;
   bar.querySelectorAll('[data-vtB-margin]').forEach(function(b){
-    if(b.dataset.vtBMargin==='pen')
+    if(b.getAttribute('data-vtb-margin')==='pen')
       b.setAttribute('aria-pressed',String(!vtBMargin.erase));
-    if(b.dataset.vtBMargin==='erase')
+    if(b.getAttribute('data-vtb-margin')==='erase')
       b.setAttribute('aria-pressed',String(vtBMargin.erase));
   });
 }
@@ -11259,6 +11264,7 @@ function vtBOpen(tab){
   backdrop.hidden=false;
   document.body.classList.add('vtB-open');
   vtBRender();
+  var vtBDlg=vtBEl('vtB-dialog'); if(vtBDlg) vtBDlg.scrollTop=0;
   var first=backdrop.querySelector('.vtB-tab.vtB-on')||vtBEl('vtB-close');
   if(first) first.focus({preventScroll:true});
 }
@@ -11329,10 +11335,10 @@ function vtBPenWordAlts(index){
 }
 function vtBClick(e){
   var tab=e.target.closest&&e.target.closest('[data-vtB-tab]');
-  if(tab){ vtBTab=tab.dataset.vtBTab; vtBMsg=''; vtBRender(); return; }
+  if(tab){ vtBTab=tab.getAttribute('data-vtb-tab'); vtBMsg=''; vtBRender(); return; }
   var b=e.target.closest&&e.target.closest('[data-vtB-action]');
   if(!b) return;
-  var act=b.dataset.vtBAction,arg=b.dataset.vtBArg||'';
+  var act=b.getAttribute('data-vtb-action'),arg=b.getAttribute('data-vtb-arg')||'';
   var x=vtBExtras();
   if(act==='toggle-cursive'){
     x.cursive=!x.cursive; vtBSave(); vtBSyncPenHighlight(); vtBRender();
@@ -11353,7 +11359,7 @@ function vtBClick(e){
   else if(act==='pen-analyze') vtBPenAnalyze();
   else if(act==='pen-word') vtBPenWordAlts(parseInt(arg,10));
   else if(act==='pen-replace'){
-    var idx=parseInt(arg,10),replacement=b.dataset.vtBWord||'';
+    var idx=parseInt(arg,10),replacement=b.getAttribute('data-vtb-word')||'';
     var words=vtBVal('vtB-pen-text').split(/\s+/).filter(Boolean);
     var original=words[idx]||'';
     var clean=original.replace(/^[^A-Za-z\u00C0-\u00FF']+|[^A-Za-z\u00C0-\u00FF']+$/g,'');
@@ -11411,8 +11417,8 @@ function vtBClick(e){
   else if(act==='margin-undo'||act==='margin-clear'){
     var cx=vtBCharExtras(),pageNo=vtBCurrentPage();
     if(act==='margin-clear'){
-      if(b.dataset.vtBConfirm!=='1'){
-        b.dataset.vtBConfirm='1';
+      if(b.dataset.vtbConfirm!=='1'){
+        b.dataset.vtbConfirm='1';
         b.textContent='Tocca di nuovo: cancello pagina '+pageNo;
         return;
       }
@@ -11596,8 +11602,8 @@ function vtBChange(e){
 }
 function vtBWireBody(){
   var preview=vtBEl('vtB-note-preview');
-  if(preview&&!preview.dataset.vtBWired){
-    preview.dataset.vtBWired='1';
+  if(preview&&!preview.dataset.vtbWired){
+    preview.dataset.vtbWired='1';
     var drawing=null;
     preview.addEventListener('pointerdown',function(e){
       e.preventDefault();
@@ -11648,7 +11654,7 @@ function vtBInjectRelated(){
   box.addEventListener('click',function(e){
     var b=e.target.closest&&e.target.closest('[data-vtB-rel]');
     if(!b) return;
-    var item=(typeof compById!=='undefined')?compById[b.dataset.vtBRel]:null;
+    var item=(typeof compById!=='undefined')?compById[b.getAttribute('data-vtb-rel')]:null;
     if(item) vtBOpenCompItem(item);
   });
   article.appendChild(box);
@@ -11663,7 +11669,7 @@ function vtBInjectCompBar(){
   bar.addEventListener('click',function(e){
     var b=e.target.closest&&e.target.closest('[data-vtB-compbar]');
     if(!b) return;
-    if(b.dataset.vtBCompbar==='filters') vtBOpen('compendio');
+    if(b.getAttribute('data-vtb-compbar')==='filters') vtBOpen('compendio');
     else{
       var x=vtBExtras(),baseCat='Tutte',baseSub='',baseQuery='';
       try{
@@ -11693,7 +11699,7 @@ function vtBInjectDiceSets(){
     var b=e.target.closest&&e.target.closest('[data-vtB-diceset]');
     if(!b) return;
     var set=(vtBCharExtras().diceSets||[]).filter(function(s){
-      return s.id===b.dataset.vtBDiceset;})[0];
+      return s.id===b.getAttribute('data-vtb-diceset');})[0];
     if(set) vtBRollSet(set);
   });
   vtBRefreshDiceSets();
@@ -13197,6 +13203,8 @@ function vtCOpen(tab){
   vtCUi.restoreArmed = false;
   vtCWatchBackdrop();
   vtCMount();
+  var vtCDlg=vtCEl('dialog'); if(vtCDlg) vtCDlg.scrollTop=0;
+  if(vtCFallbackOverlay){var vtCP=vtCFallbackOverlay.querySelector('.vtC-panel'); if(vtCP) vtCP.scrollTop=0;}
   return true;
 }
 
