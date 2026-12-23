@@ -52,6 +52,7 @@
     <button id="btn-fullscreen" class="ctl-btn" title="Schermo intero" aria-label="Schermo intero" aria-pressed="false"><span class="fs-enter"><svg class="ctl-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15"/></svg></span><span class="fs-exit"><svg class="ctl-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v3.5A1.5 1.5 0 0 1 7.5 9H4M20 9h-3.5A1.5 1.5 0 0 1 15 7.5V4M15 20v-3.5A1.5 1.5 0 0 1 16.5 15H20M4 15h3.5A1.5 1.5 0 0 1 9 16.5V20"/></svg></span><span class="ctl-label fs-label">Schermo intero</span></button>
   </div>
   <nav class="glass-group glass-dock" aria-label="Strumenti">
+    <button id="btn-dice" class="ctl-btn" title="Tira dadi 3D" aria-label="Tira dadi 3D"><svg class="ctl-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 20.5 8v8L12 21.2 3.5 16V8Z"/><path d="M12 7.2 16.8 15H7.2Z"/><path d="M12 2.8v4.4M20.5 8l-3.7 7M3.5 8l3.7 7M12 21.2V15"/></svg><span class="ctl-label dock-label">Dadi</span></button>
     <button id="btn-compendio" class="ctl-btn" title="Compendio" aria-label="Apri il Compendio"><svg class="ctl-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6c-1.8-1.6-4.2-2.4-8-2.4v14.8c3.8 0 6.2.8 8 2.4 1.8-1.6 4.2-2.4 8-2.4V3.6c-3.8 0-6.2.8-8 2.4Z"/><path d="M12 6v14.8"/></svg><span class="ctl-label dock-label">Compendio</span></button>
     <button id="btn-search" class="ctl-btn" title="Cerca una voce" aria-label="Cerca una voce"><svg class="ctl-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.5 15.5 4.5 4.5"/></svg></button>
     <button id="btn-highlight" class="ctl-btn" title="Evidenzia le voci cliccabili" aria-label="Evidenzia le voci cliccabili" aria-pressed="false"><svg class="ctl-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.8 12s3.4-5.2 9.2-5.2S21.2 12 21.2 12 17.8 17.2 12 17.2 2.8 12 2.8 12Z"/><circle cx="12" cy="12" r="3"/></svg><span class="ctl-label dock-label">Voci</span></button>
@@ -98,6 +99,26 @@
       <div id="comp-filters"></div>
     </div>
     <div id="comp-body" tabindex="-1"></div>
+  </div>
+</section>
+<section id="dice3d" hidden role="dialog" aria-modal="true" aria-label="Tiro dadi 3D">
+  <canvas id="dice-canvas" aria-hidden="true"></canvas>
+  <div id="dice-result" hidden role="status"></div>
+  <div class="dice-panel">
+    <div class="dice-head"><strong>Dadi</strong><span id="dice-formula">1d20</span>
+      <button id="dice-close" class="dice-icon-btn" aria-label="Chiudi i dadi">✕</button></div>
+    <div id="dice-types" role="group" aria-label="Tipo di dado"></div>
+    <div class="dice-controls">
+      <div class="dice-stepper" aria-label="Quantità">
+        <span>Quantità</span><button data-dice-step="qty:-1" aria-label="Meno dadi">−</button>
+        <output id="dice-qty">1</output><button data-dice-step="qty:1" aria-label="Più dadi">+</button>
+      </div>
+      <div class="dice-stepper" aria-label="Modificatore">
+        <span>Mod.</span><button data-dice-step="mod:-1" aria-label="Modificatore meno">−</button>
+        <output id="dice-mod">0</output><button data-dice-step="mod:1" aria-label="Modificatore più">+</button>
+      </div>
+      <button id="dice-roll">Tira</button>
+    </div>
   </div>
 </section>
 <div id="boot-help" role="alert">
