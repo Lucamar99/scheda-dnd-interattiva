@@ -1108,7 +1108,7 @@ body.direct-eraser #direct-status{color:var(--glass-red)}
 body.dice-open .glass-dock,body.dice-open #hint,body.dice-open #direct-status{display:none!important}
 #dice-result{position:absolute;left:50%;transform:translateX(-50%);
   bottom:calc(128px + env(safe-area-inset-bottom));
-  max-width:calc(100vw - 24px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  width:max-content;max-width:calc(100vw - 24px);white-space:normal;overflow-wrap:anywhere;
   text-align:center;padding:7px 16px;border-radius:999px;pointer-events:none;
   background:rgba(253,253,250,.86);border:1px solid rgba(255,255,255,.75);
   box-shadow:0 10px 28px rgba(20,28,24,.22),inset 0 1px 0 rgba(255,255,255,.9);color:#172033;
@@ -1118,7 +1118,8 @@ body.dice-open .glass-dock,body.dice-open #hint,body.dice-open #direct-status{di
 #dice-result .fumble{color:#5b6472;font-weight:800}
 .dice-panel{position:absolute;left:50%;transform:translateX(-50%);
   bottom:calc(10px + env(safe-area-inset-bottom));pointer-events:auto;
-  width:min(520px,calc(100vw - 16px));padding:8px;border-radius:26px;color:#172033;
+  width:min(520px,calc(100vw - 24px));max-width:calc(100vw - 24px);
+  padding:8px;border-radius:26px;color:#172033;
   background:linear-gradient(150deg,rgba(255,255,255,.78),rgba(255,255,255,.55));
   border:1px solid rgba(255,255,255,.72);
   box-shadow:0 16px 40px rgba(20,28,24,.26),inset 0 1px 0 rgba(255,255,255,.95);
@@ -1128,27 +1129,30 @@ body.dice-open .glass-dock,body.dice-open #hint,body.dice-open #direct-status{di
   border:1px solid rgba(23,32,51,.10);background:rgba(255,255,255,.45);color:#172033;
   font:750 14.5px system-ui,Roboto,Arial,sans-serif;white-space:nowrap}
 #dice-types button.on{background:linear-gradient(160deg,#2b3550,#172033);color:#fff}
-.dice-controls{display:flex;gap:5px;min-width:0;width:100%;align-items:center;margin-top:6px}
+.dice-controls{display:grid;grid-template-columns:auto auto minmax(104px,1fr) 44px;
+  gap:5px;min-width:0;width:100%;align-items:center;margin-top:6px}
 .dice-stepper{display:flex;align-items:center;padding:2px;border-radius:999px;flex:0 0 auto;
   background:rgba(255,255,255,.45);border:1px solid rgba(23,32,51,.08);
   font:650 13px system-ui,Roboto,Arial,sans-serif}
 .dice-stepper button{width:34px;height:38px;border:0;border-radius:999px;cursor:pointer;
   background:transparent;color:#172033;font-size:18px;padding:0}
 .dice-stepper output{min-width:26px;text-align:center;font-weight:800;font-size:15px}
-#dice-roll{flex:1 1 0;min-width:0;min-height:44px;border:0;border-radius:999px;cursor:pointer;
-  background:linear-gradient(160deg,#b03a3f,#8f1f24);color:#fff;white-space:nowrap;padding:0 14px;
+#dice-roll{min-width:0;min-height:44px;border:0;border-radius:999px;cursor:pointer;
+  overflow:hidden;text-overflow:ellipsis;
+  background:linear-gradient(160deg,#b03a3f,#8f1f24);color:#fff;white-space:nowrap;padding:0 10px;
   font:800 16px system-ui,Roboto,Arial,sans-serif;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 8px 18px rgba(143,31,36,.32)}
 #dice-roll:active{transform:scale(.97)}
-.dice-icon-btn{width:44px;height:44px;flex:0 0 44px;margin-left:2px;border:0;border-radius:999px;
+.dice-icon-btn{width:44px;height:44px;margin:0;border:0;border-radius:999px;
   background:rgba(23,32,51,.08);color:#172033;font-size:15px;cursor:pointer;padding:0}
-@media (max-width:380px){
+@media (max-width:430px){
   .dice-panel{padding:7px;border-radius:22px}
   #dice-types button{font-size:13.5px;min-height:40px}
-  .dice-stepper button{width:30px;height:36px}
-  .dice-stepper output{min-width:22px;font-size:14px}
-  #dice-roll{min-width:0;font-size:15px;padding:0 8px}
-  .dice-icon-btn{width:40px;height:40px;flex-basis:40px}
+  .dice-controls{grid-template-columns:auto auto minmax(92px,1fr) 40px;gap:4px}
+  .dice-stepper button{width:28px;height:36px}
+  .dice-stepper output{min-width:20px;font-size:14px}
+  #dice-roll{min-width:0;font-size:14.5px;padding:0 6px}
+  .dice-icon-btn{width:40px;height:40px}
 }
 @media (orientation:landscape) and (max-height:560px){
   .dice-panel{width:min(560px,calc(100vw - 110px))}

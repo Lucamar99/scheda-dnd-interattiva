@@ -6372,8 +6372,11 @@ function diceAtlas(geom){
     rows=Math.ceil(faces.length/cols),cell=256;
   const cv=document.createElement('canvas');
   // WebGL1: texture NPOT con mipmap = incompleta (alpha 1 ovunque,
-  // dado crema senza numeri). Atlante sempre potenza di due.
-  cv.width=1024;cv.height=1024;
+  // dado crema senza numeri). Atlante potenza di due E abbastanza
+  // grande da contenere tutte le celle: il d20 ha 5 colonne da
+  // 256px, in 1024px la quinta (5, 10, 13, 20) restava tagliata.
+  const pot=n=>{let p=256;while(p<n)p*=2;return p;};
+  cv.width=pot(cols*cell);cv.height=pot(rows*cell);
   const ctx=cv.getContext('2d');ctx.clearRect(0,0,cv.width,cv.height);
   ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';
   faces.forEach((f,i)=>{
@@ -6395,7 +6398,7 @@ function diceAtlas(geom){
       ctx.beginPath();
       ctx.arc(cx,cy+fs*0.60,Math.max(7,fs*0.11),0,Math.PI*2);ctx.fill();}
   });
-  return{cv,cols,rows,cell};
+  return{cv,cols,rows,cell,w:cv.width,h:cv.height};
 }
 function diceGLBuffer(type,geom){
   if(diceGL.bufs[type])return diceGL.bufs[type];
@@ -6413,7 +6416,7 @@ function diceGLBuffer(type,geom){
     const uvOf=i=>{
       const p=DV.sub(geom.verts[i],f.c);
       const uu=0.5+DV.dot(p,f.u)/(2.05*fr),vv=0.5-DV.dot(p,f.v)/(2.05*fr);
-      return[(col+uu)*atlas.cell/1024,(row+vv)*atlas.cell/1024];};
+      return[(col+uu)*atlas.cell/atlas.w,(row+vv)*atlas.cell/atlas.h];};
     for(let k=1;k<idx.length-1;k++){
       for(const i of[idx[0],idx[k],idx[k+1]]){
         pos.push(...geom.verts[i]);nor.push(...f.n);uv.push(...uvOf(i));
