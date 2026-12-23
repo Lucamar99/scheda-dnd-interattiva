@@ -610,3 +610,13 @@ effetto liquid glass».
   locale nota. Render prima/dopo telefono e tablet landscape
   dichiarati (non catture browser) generati da
   `screenshots/render-liquid-glass.py`.
+
+## Slider Mano/Penna/Gomma, controlli fluttuanti — 2026-12-23
+
+Su richiesta di Luca rimossa del tutto la gomma col pulsante
+laterale S Pen (segnali hover/contextmenu/mouse/key e diagnostica
+penna): resta solo la gomma manuale. Rimossi anche le fasce
+riservate in alto/basso: capsule liquid glass fluttuanti sopra la
+scheda a tutto schermo. Penna/Gomma diventano uno slider
+segmentato a 3 posizioni Mano → Penna → Gomma con indicatore
+scorrevole, tocco diretto e trascinamento; Mano = tocchi normali.
