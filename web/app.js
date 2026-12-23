@@ -539,8 +539,8 @@ function announce(msg){
 let toastUntil=0;
 function showToast(msg){ const h=$('hint'); announce(msg); if(!h) return;
   toastUntil=Date.now()+4200;
-  h.textContent=msg; h.style.display=''; h.style.opacity='1';
-  clearTimeout(showToast.t); showToast.t=setTimeout(()=>{h.style.opacity='0';},4200); }
+  h.textContent=msg; h.classList.add('toast'); h.style.display=''; h.style.opacity='1';
+  clearTimeout(showToast.t); showToast.t=setTimeout(()=>{h.style.opacity='0';h.classList.remove('toast');},4200); }
 function focusSignature(el){
   if(!el||el===document.body) return null;
   if(el.id) return {id:el.id};
@@ -5651,7 +5651,6 @@ bindClick('btn-menu', () => {
        <button class="ghost" data-menu="create">Crea guidato</button>
        <button class="ghost" data-menu="duplicate">Duplica</button>
        <button class="ghost" data-menu="new">Nuovo vuoto</button>
-       <button class="ghost" data-menu="demo">Nuova demo</button>
      </div>` +
     (lastDeleted
       ? `<div class="row"><button class="ghost" data-menu="restore-deleted">Annulla eliminazione di ${esc(lastDeleted.char.name||'Senza nome')}</button></div>` : '') +
@@ -5659,7 +5658,6 @@ bindClick('btn-menu', () => {
       ? `<button class="link" data-menu="delete">Elimina personaggio attivo (${esc(C().name||'Senza nome')})</button>` : '') +
     `<div class="row">
        <button class="ghost" data-menu="tools">Strumenti e aggiunte</button>
-       <button class="ghost" data-menu="combat">Combattimento</button>
      </div>
      <div class="row">
        <button class="ghost" data-menu="export">Esporta backup</button>
@@ -7808,9 +7806,7 @@ function showTools(){
     +'<h3>Al tavolo</h3>'
     +tog('wake','Schermo sempre acceso in sessione')
     +tog('vibrate','Vibrazione su dadi e PF')
-    +tog('sound','Suono dei dadi')
-    +'<div class="row"><button class="ghost" data-tools="combat">Modalità combattimento</button>'
-    +'<button class="ghost" data-tools="master">Vista master</button>'
+    +'<div class="row"><button class="ghost" data-tools="master">Vista master</button>'
     +'<button class="ghost" data-tools="sync">Sync telefono ↔ tablet</button></div>'
     +'<h3>Note di sessione</h3>'
     +'<textarea id="session-notes" rows="4" aria-label="Note di sessione" '
@@ -7819,10 +7815,10 @@ function showTools(){
     +'<div class="row"><button class="ghost" data-tools="notes-save">Salva note</button>'
     +'<button class="ghost" data-tools="notes-stamp">Aggiungi data e ora</button></div>'
     +'<h3>Homebrew nel compendio</h3>'
-    +'<input id="hb-name" placeholder="Nome (es. Spada del crepuscolo)" aria-label="Nome homebrew">'
-    +'<input id="hb-sub" placeholder="Tipo (es. Oggetto magico, Talento, Incantesimo)" aria-label="Tipo homebrew">'
+    +'<input type="text" id="hb-name" placeholder="Nome (es. Spada del crepuscolo)" aria-label="Nome homebrew">'
+    +'<input type="text" id="hb-sub" placeholder="Tipo (es. Oggetto magico, Talento, Incantesimo)" aria-label="Tipo homebrew">'
     +'<textarea id="hb-desc" rows="3" placeholder="Descrizione completa…" aria-label="Descrizione homebrew"></textarea>'
-    +'<div class="row"><button class="ghost" data-tools="hb-add">Aggiungi al compendio</button></div>'
+    +'<div class="row hb-add-row"><button class="ghost" data-tools="hb-add">Aggiungi al compendio</button></div>'
     +((state.homebrew||[]).map(i=>`<div class="row"><span class="grow">${esc(i.name)} <small>${esc(i.sub)}</small></span>
        <button class="link" data-tools="hb-del" data-arg="${esc(i.id)}">Elimina</button></div>`).join(''))
     +'<h3>Sicurezza dei personaggi</h3>'

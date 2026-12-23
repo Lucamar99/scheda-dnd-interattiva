@@ -1511,3 +1511,45 @@ body.moving #combat-hud{-webkit-backdrop-filter:none;backdrop-filter:none}
   #combat-hud,#update-banner{background:Canvas;color:CanvasText;
     -webkit-backdrop-filter:none;backdrop-filter:none}
 }
+
+/* ===== Correzioni test live 2026-12-23 =====
+   Dock: .glass-group{transform:translateZ(0)} (fluidità) aveva
+   sovrascritto translateX(-50%) del dock: partiva dal centro e
+   usciva a destra, 3 icone tagliate. Ripristinato il centraggio
+   e larghezza contenuta nel viewport a ogni misura. */
+.glass-dock{transform:translateX(-50%);max-width:calc(100vw - 12px -
+  env(safe-area-inset-left) - env(safe-area-inset-right))}
+@media (orientation:landscape) and (max-height:560px){
+  .glass-dock{transform:translateY(-50%)}}
+@media (orientation:landscape) and (min-width:900px) and (min-height:561px){
+  .glass-dock{transform:translateY(-50%)}}
+@media (max-width:430px){
+  .glass-dock{gap:0;padding:3px}
+  .glass-dock button.ctl-btn{min-width:44px;min-height:48px;padding:8px 4px}
+  .glass-dock button.ctl-btn .ctl-icon{width:22px;height:22px}
+}
+@media (max-width:340px){
+  .glass-dock button.ctl-btn{min-width:41px;padding:8px 2px}
+}
+/* Homebrew Strumenti: campi a tutta larghezza, allineati,
+   pulsante collegato al modulo. */
+#hb-name,#hb-sub,#hb-desc{display:block;width:100%;box-sizing:border-box;
+  margin:0 0 8px;text-align:left}
+#hb-name,#hb-sub{min-height:48px}
+#hb-desc{min-height:96px}
+.hb-add-row{justify-content:stretch}
+.hb-add-row .ghost{flex:1;min-height:48px}
+/* Toast: pillola scura leggibile in alto, sopra la scheda e
+   lontana dal risultato dadi in basso. */
+#hint.toast{top:calc(76px + env(safe-area-inset-top));bottom:auto;z-index:80;
+  max-width:min(92vw,560px);padding:11px 18px;border-radius:999px;
+  background:linear-gradient(160deg,rgba(43,33,24,.94),rgba(29,25,21,.92));
+  color:#fdf6e3;border:1px solid rgba(255,240,214,.35);
+  box-shadow:0 16px 38px rgba(8,6,4,.5),inset 0 1px 0 rgba(255,255,255,.18);
+  font-weight:700;text-shadow:none;
+  -webkit-backdrop-filter:none;backdrop-filter:none}
+body.moving #hint.toast{background:linear-gradient(160deg,rgba(43,33,24,.94),rgba(29,25,21,.92))}
+@media (forced-colors:active){#hint.toast{background:Canvas;color:CanvasText;border:1.5px solid ButtonText}}
+/* Dock: etichette solo da 900px (sotto, 7 icone pulite e tutte
+   visibili; con etichette a 768px il dock sbordava). */
+@media (max-width:899px){.glass-dock .dock-label{display:none!important}}
