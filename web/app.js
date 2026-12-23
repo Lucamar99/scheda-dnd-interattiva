@@ -6191,12 +6191,24 @@ function diceExclusions(R){
   document.querySelectorAll('#bar .glass-group,#bar .glass-dock').forEach(el=>add(el,R));
   add(document.querySelector('.dice-panel'),R);
   add($('dice-result'),R*0.8);
+  // La pillola risultato è nascosta durante il tiro: riserva
+  // comunque la sua zona sopra la capsula.
+  const pw=Math.min(520,window.innerWidth-24);
+  rects.push({x1:(window.innerWidth-pw)/2-R*0.6,
+    y1:window.innerHeight-176-R*0.6,
+    x2:(window.innerWidth+pw)/2+R*0.6,
+    y2:window.innerHeight-118+R*0.6});
   return rects;
 }
 function diceTargets(n,w,h,R){
   // Posizioni finali casuali sulla scheda, mai sotto controlli o capsula.
   const rects=diceExclusions(R);
-  const top=R+14,bottom=h-R-14,left=R+14,right=w-R-14;
+  let top=R+14,bottom=h-R-14,left=R+14,right=w-R-14;
+  const sheet=document.getElementById('sheet');
+  if(sheet){const sr=sheet.getBoundingClientRect();
+    if(sr.width>R*2.4&&sr.height>R*2.4){
+      left=Math.max(left,sr.left+R*0.8);right=Math.min(right,sr.right-R*0.8);
+      top=Math.max(top,sr.top+R*0.8);bottom=Math.min(bottom,sr.bottom-R*0.8);}}
   const free=(x,y)=>rects.every(r=>x<r.x1||x>r.x2||y<r.y1||y>r.y2);
   const out=[];let guard=0;
   while(out.length<n&&guard++<1200){
@@ -6366,11 +6378,22 @@ function diceAtlas(geom){
   ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';
   faces.forEach((f,i)=>{
     const cx=(i%cols)*cell+cell/2,cy=Math.floor(i/cols)*cell+cell/2;
-    const fs=f.label.length>1?92:118;
+    // Numero dimensionato sull'inraggio della faccia: sulle facce
+    // triangolari (d20/d8/d4) il font fisso veniva tagliato dai
+    // bordi e il punto sotto 6/9 spariva fuori dalla faccia.
+    const fr=Math.max(...f.idx.map(j=>DV.len(DV.sub(geom.verts[j],f.c))))||1;
+    let inr=fr;
+    for(let k=0;k<f.idx.length;k++){
+      const a=geom.verts[f.idx[k]],b=geom.verts[f.idx[(k+1)%f.idx.length]];
+      const e=DV.sub(b,a),el=DV.len(e)||1;
+      inr=Math.min(inr,DV.len(DV.cross(DV.sub(f.c,a),e))/el);}
+    const avail=cell*0.488*(inr/fr); // semilato utile nella cella UV
+    const fs=Math.round(Math.min(118,avail*1.30/(f.label.length>1?1.18:1)));
     ctx.font=`800 ${fs}px system-ui,Roboto,Arial,sans-serif`;
     ctx.fillText(f.label,cx,cy+2);
     if(f.label==='6'||f.label==='9'){
-      ctx.beginPath();ctx.arc(cx,cy+fs*0.66,10,0,Math.PI*2);ctx.fill();}
+      ctx.beginPath();
+      ctx.arc(cx,cy+fs*0.60,Math.max(7,fs*0.11),0,Math.PI*2);ctx.fill();}
   });
   return{cv,cols,rows,cell};
 }
@@ -6464,13 +6487,16 @@ function diceDraw(){
     const rot=[1-2*(qy*qy+qz*qz),2*(qx*qy+qz*qw),2*(qx*qz-qy*qw),
       2*(qx*qy-qz*qw),1-2*(qx*qx+qz*qz),2*(qy*qz+qx*qw),
       2*(qx*qz+qy*qw),2*(qy*qz-qx*qw),1-2*(qx*qx+qy*qy)];
+    // rot è già in ordine column-major: le colonne vanno passate
+    // così come sono. Trasporle rendeva l'orientamento inverso
+    // (faccia dominante diversa dal risultato).
     const model=new Float32Array([
-      rot[0]*rad,rot[3]*rad,rot[6]*rad,0,
-      rot[1]*rad,rot[4]*rad,rot[7]*rad,0,
-      rot[2]*rad,rot[5]*rad,rot[8]*rad,0,
+      rot[0]*rad,rot[1]*rad,rot[2]*rad,0,
+      rot[3]*rad,rot[4]*rad,rot[5]*rad,0,
+      rot[6]*rad,rot[7]*rad,rot[8]*rad,0,
       xw,yw,zw,1]);
     gl.uniformMatrix4fv(diceGL.loc.uMvp,false,diceMatMul(proj,model));
-    gl.uniformMatrix3fv(diceGL.loc.uRot,false,new Float32Array([rot[0],rot[3],rot[6],rot[1],rot[4],rot[7],rot[2],rot[5],rot[8]]));
+    gl.uniformMatrix3fv(diceGL.loc.uRot,false,new Float32Array(rot));
     gl.uniform3fv(diceGL.loc.uColor,diceHslRgb(d.type.hue,0.80,0.34));
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,buf.tex);
     gl.uniform1i(diceGL.loc.uTex,0);
