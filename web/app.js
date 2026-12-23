@@ -1009,12 +1009,14 @@ function labelsFor(c, pg){
     block(183,961,316,34,toolLines.join('\n'),10.5,'block','training:tools');
     c.weapons.forEach((w,i)=>{
       const cy=i===0?265.1:288+25.12*(i-1);
-      // Colonne misurate sui divisori stampati (581/673/819):
-      // centri reali + margine interno, mai a cavallo dei divisori.
-      add(478,cy,190,22,w.name,12.5,'weapon-cell','weapon:'+i+':name');
-      add(627,cy,78,22,w.bonus,13,'weapon-cell','weapon:'+i+':bonus');
-      add(746,cy,132,22,w.damage,11.5,'weapon-cell','weapon:'+i+':damage');
-      add(897,cy,142,22,w.notes,10.5,'weapon-cell','weapon:'+i+':notes');
+      // Colonne ridistribuite su richiesta: Nome piu' stretto,
+      // Note molto piu' lunghe; Bonus/Danno restano leggibili.
+      // Intervalli senza sovrapposizioni: 383-533 / 540-610 /
+      // 615-740 / 748-968, valori centrati in ciascuna casella.
+      add(458,cy,150,22,w.name,12,'weapon-cell','weapon:'+i+':name');
+      add(575,cy,70,22,w.bonus,13,'weapon-cell','weapon:'+i+':bonus');
+      add(677.5,cy,125,22,w.damage,11.5,'weapon-cell','weapon:'+i+':damage');
+      add(858,cy,220,22,w.notes,11,'weapon-cell','weapon:'+i+':notes');
     });
     // Privilegi: due colonne stampate, testo in due colonne con vuoto
     // centrale sulla linea divisoria (mai attraversata).
@@ -1944,7 +1946,7 @@ function replicaFor(id){
   } else if(fam==='riga-arma'){
     const w=c.weapons[+id.split('-')[1]];
     inner=L('Armi & trucchetti da combattimento')
-      +`<div class="rep-table" style="grid-template-columns:1.5fr .8fr 1.2fr 1.5fr">
+      +`<div class="rep-table" style="grid-template-columns:1.15fr .55fr 1fr 1.7fr">
         <div class="th">Nome</div><div class="th">Bonus att. / CD</div>
         <div class="th">Danno &amp; Tipo</div><div class="th">Note</div>
         <div class="td">${esc(w.name||'—')}</div><div class="td">${esc(w.bonus||'—')}</div>
