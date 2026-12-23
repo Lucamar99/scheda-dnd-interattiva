@@ -57,7 +57,7 @@ function blankCharacter() {
     appearance:'', story:'', alignment:'', languages:'', equipment:'', attunement:'',
     coins:[0,0,0,0,0], concentration:'', conditions:[], exhaustion:0,
     portrait:'', sessionNotes:'', effects:[],
-    economy:{action:false,bonus:false,reaction:false,move:false}
+    economy:{action:false,bonus:false,reaction:false,move:false}, vaiTuttoA:{}, vaiTuttoB:{}
   };
 }
 function demoCharacter() {
@@ -243,6 +243,13 @@ function sanitizeCharacter(raw, repairs){
   const eco=(src.economy&&typeof src.economy==='object')?src.economy:{};
   c.economy={action:!!eco.action,bonus:!!eco.bonus,
     reaction:!!eco.reaction,move:!!eco.move};
+  c.vaiTuttoA={}; c.vaiTuttoB={};
+  for(const f of ['vaiTuttoA','vaiTuttoB'])
+  if(src[f]&&typeof src[f]==='object'&&!Array.isArray(src[f])){
+    try{const s=JSON.stringify(src[f]);
+      if(s.length<=400000)c[f]=JSON.parse(s);
+      else repairNote(repairs,'dati aggiuntivi troppo grandi non importati');}catch(e){}
+  }
   return c;
 }
 function sanitizeRollLog(raw, repairs){
@@ -263,7 +270,7 @@ function sanitizeRollLog(raw, repairs){
    singolo personaggio. Restituisce null se non c'è nulla di valido. */
 function defaultExtras(){return{settings:{vibrate:true,sound:false,wake:false},
   compFav:[],compRecent:[],homebrew:[],snapshots:[],personalDict:{},
-  lastBackupAt:0,savedAt:0,combatRound:0};}
+  lastBackupAt:0,savedAt:0,combatRound:0,extrasVaiTuttoA:{},extrasVaiTuttoB:{}};}
 function sanitizeExtras(parsed,repairs){
   const x=defaultExtras(); if(!parsed||typeof parsed!=='object')return x;
   const st=(parsed.settings&&typeof parsed.settings==='object')?parsed.settings:{};
@@ -288,6 +295,12 @@ function sanitizeExtras(parsed,repairs){
       if(typeof v==='string'&&v.trim())x.personalDict[k.slice(0,60)]=v.slice(0,60);
   x.lastBackupAt=+parsed.lastBackupAt||0; x.savedAt=+parsed.savedAt||0;
   x.combatRound=Math.max(0,Math.min(9999,Math.round(+parsed.combatRound)||0));
+  x.extrasVaiTuttoA={}; x.extrasVaiTuttoB={};
+  for(const f of ['extrasVaiTuttoA','extrasVaiTuttoB'])
+  if(parsed[f]&&typeof parsed[f]==='object'&&!Array.isArray(parsed[f])){
+    try{const s=JSON.stringify(parsed[f]);
+      if(s.length<=600000)x[f]=JSON.parse(s);}catch(e){}
+  }
   return x;
 }
 function sanitizeState(parsed, repairs){
@@ -512,7 +525,7 @@ function flushSave(force=false){
       return true;
     } catch(e2) {
       savePending=true;
-      if(Date.now()-saveFailToastAt > 15000){
+      if(!loadNotice && Date.now()-saveFailToastAt > 15000){
         saveFailToastAt=Date.now();
         showToast('Salvataggio non riuscito: spazio del browser pieno o negato. Le modifiche restano in memoria: esporta un backup.');
       }
@@ -5387,6 +5400,7 @@ document.addEventListener('click', e => {
         ch.exhaustion = Math.max(0, (ch.exhaustion||0)-1);
         ch.hitDiceSpent = Math.max(0, ch.hitDiceSpent - Math.max(1, Math.floor(ch.hitDiceMax/2)));
       });
+      if(typeof vtAOnRest==='function')vtAOnRest('lungo');
       renderSheet(currentSheet, true);
       break;
     case 'hit-die': {
@@ -5848,7 +5862,7 @@ document.addEventListener('click', e => {
          active:single?0:state.active, rollLog:single?[]:state.rollLog,
          settings:state.settings,compFav:state.compFav,compRecent:state.compRecent,
          homebrew:state.homebrew,personalDict:state.personalDict,
-         combatRound:state.combatRound}, null, 2)],
+         combatRound:state.combatRound,extrasVaiTuttoA:state.extrasVaiTuttoA||{},extrasVaiTuttoB:state.extrasVaiTuttoB||{}}, null, 2)],
         {type:'application/json'});
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
@@ -6929,9 +6943,9 @@ function diceDraw(){
     gl.uniformMatrix3fv(diceGL.loc.uRot,false,new Float32Array(rot));
     gl.uniform3fv(diceGL.loc.uColor,
       diceState.material==='ossidiana'?diceHslRgb(260,0.25,0.10)
-      :diceState.material==='perla'?diceHslRgb(d.type.hue,0.35,0.78)
+      :diceState.material==='perla'?diceHslRgb(diceState.customHue??d.type.hue,0.35,0.78)
       :diceState.material==='oro'?diceHslRgb(44,0.85,0.42)
-      :diceHslRgb(d.type.hue,0.82,0.36));
+      :diceHslRgb(diceState.customHue??d.type.hue,0.82,0.36));
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,buf.tex);
     gl.uniform1i(diceGL.loc.uTex,0);
     const bind=(loc,b,size)=>{gl.bindBuffer(gl.ARRAY_BUFFER,b);
@@ -6970,9 +6984,9 @@ function diceDrawFallback(cv,w,h,dpr){
       pts.forEach((pt,i)=>i?ctx.lineTo(pt[0],pt[1]):ctx.moveTo(pt[0],pt[1]));
       ctx.closePath();
       ctx.fillStyle=diceState.material==='ossidiana'?`hsl(260 25% ${8+shade*14}%)`
-        :diceState.material==='perla'?`hsl(${d.type.hue} 35% ${62+shade*24}%)`
+        :diceState.material==='perla'?`hsl(${diceState.customHue??d.type.hue} 35% ${62+shade*24}%)`
         :diceState.material==='oro'?`hsl(44 85% ${30+shade*26}%)`
-        :`hsl(${d.type.hue} 58% ${20+shade*28}%)`;ctx.fill();
+        :`hsl(${diceState.customHue??d.type.hue} 58% ${20+shade*28}%)`;ctx.fill();
       ctx.lineJoin='round';ctx.lineWidth=1.3;
       ctx.strokeStyle='rgba(255,255,255,.45)';ctx.stroke();
       if(vis>0.55){
@@ -7704,7 +7718,8 @@ function syncCodeDecode(code){
 function syncPayload(){
   return {type:'scheda-sync',at:Date.now(),active:state.active,
     combatRound:state.combatRound,
-    characters:JSON.parse(JSON.stringify(state.characters))};
+    characters:JSON.parse(JSON.stringify(state.characters)),
+    extrasVaiTuttoA:JSON.parse(JSON.stringify(state.extrasVaiTuttoA||{})),extrasVaiTuttoB:JSON.parse(JSON.stringify(state.extrasVaiTuttoB||{}))};
 }
 function syncSendState(){
   if(!peerChannel||peerChannel.readyState!=='open')return;
@@ -7725,7 +7740,7 @@ function syncWireChannel(ch){
       const msg=JSON.parse(ev.data);
       if(msg.type!=='scheda-sync')return;
       const clean=sanitizeState({characters:msg.characters,
-        active:msg.active,rollLog:[]},[]);
+        active:msg.active,rollLog:[],extrasVaiTuttoA:msg.extrasVaiTuttoA,extrasVaiTuttoB:msg.extrasVaiTuttoB},[]);
       if(!clean)return;
       peerGroup={characters:clean.characters,at:msg.at||Date.now()};
       announce('Gruppo aggiornato via sync: '
@@ -7800,6 +7815,9 @@ function showSync(){
          <button class="ghost" data-tools="sync-complete">Completa con la risposta</button>
        </div>
        <div id="sync-msg" role="alert"></div>`)
+    +'<div class="row"><button class="ghost" data-tools="vt-a">Tavolo e interfaccia</button>'
+    +'<button class="ghost" data-tools="vt-b">Penna, dadi e compendio</button>'
+    +'<button class="ghost" data-tools="vt-c">Cloud, Drive, QR e storico</button></div>'
     +'<div class="row"><button class="ghost" data-tools="master">Vista master</button>'
     +'<button class="act" data-tools="back">Torna agli Strumenti</button></div>');
 }
@@ -7867,6 +7885,9 @@ document.addEventListener('click',async e=>{
   const act=b.dataset.tools,arg=b.dataset.arg;
   if(act==='back')showTools();
   else if(act==='combat'){closeDialog();toggleHud(true);}
+  else if(act==='vt-a'&&typeof vtAOpen==='function')vtAOpen();
+  else if(act==='vt-b'&&typeof vtBOpen==='function')vtBOpen();
+  else if(act==='vt-c'&&typeof vtCOpen==='function')vtCOpen();
   else if(act==='master')showMaster();
   else if(act==='sync')showSync();
   else if(act==='pdf')exportPdf();
@@ -7933,6 +7954,5800 @@ function tuttoInit(params){
   if(state.lastBackupAt&&Date.now()-state.lastBackupAt>14*24*3600*1000)
     setTimeout(()=>showToast('Ultimo backup oltre due settimane fa: esportane uno dal menu Personaggi.'),6000);
 }
+
+/* ===== Vai tutto: a-interface-table.js ===== */
+'use strict';
+/* ============================================================
+   Vai-tutto A — Tavolo e interfaccia (snippet autonomo).
+   NON modifica la base: si carica DOPO app.js e usa solo i
+   globali esistenti (state, C, update, pushUndo, save,
+   showDialog, closeDialog, showToast, esc, renderHud,
+   toggleHud, diceState) con fallback difensivi se mancano.
+   Apri con vtAOpen(). Nessun account, nessun costo, nessuna
+   rete: tutto resta in questo browser.
+
+   Persistenza: state.extrasVaiTuttoA + character.vaiTuttoA.
+   ATTENZIONE integrazione: sanitizeExtras/sanitizeCharacter
+   della base oggi SCARTANO i campi sconosciuti, quindi al
+   ricaricamento quei due campi spariscono. Perciò lo snippet
+   tiene anche un mirror in localStorage ('scheda-vta-v1') e
+   lo riusa come fallback: così funziona già senza toccare
+   la base. Integrazione pulita = far conservare i due campi
+   ai sanitize e includerli nell'export (vedi report).
+   Il master può sempre correggere ogni valore a mano:
+   niente blocchi rigidi, solo avvisi.
+   ============================================================ */
+
+/* ---------- Costanti e logica pura (testabile in Node) ---------- */
+var VTA_DAMAGE_TYPES = ['Acido','Contundenti','Freddo','Fuoco','Forza',
+  'Fulmine','Necrotici','Perforanti','Veleno','Psichici','Radiosi',
+  'Taglienti','Tuono'];
+var VTA_COIN_NAMES = ['MR','MA','ME','MO','MP'];
+var VTA_COIN_IN_MR = [1,10,50,100,1000]; /* come la base: totale in MR */
+var VTA_LS_KEY = 'scheda-vta-v1';
+
+function vtAClamp(v, min, max, def){
+  var n = Number(v);
+  if(!Number.isFinite(n)) return def;
+  return Math.max(min, Math.min(max, n));
+}
+function vtAInt(v, min, max, def){ return Math.round(vtAClamp(v, min, max, def)); }
+function vtAStr(v, cap){
+  return typeof v === 'string' ? v.slice(0, cap || 200) : '';
+}
+function vtANorm(s){
+  return String(s || '').toLowerCase().normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '').trim();
+}
+function vtAId(prefix){
+  return (prefix || 'vta') + '-' + Math.random().toString(36).slice(2, 9);
+}
+function vtAEsc(s){
+  try {
+    if(typeof esc === 'function') return esc(s);
+  } catch(e) { /* base assente: escape locale */ }
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function(ch){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch];
+  });
+}
+function vtAFmt(n, dec){
+  var v = Number(n) || 0;
+  return v.toLocaleString('it-IT', {maximumFractionDigits: dec == null ? 2 : dec});
+}
+
+/* --- Sanitizzazione difensiva: qualsiasi dato sporco diventa
+       un valore sicuro, mai un crash. --- */
+function vtADefaultUi(){
+  return {theme:'chiaro', diceHue:null, anim:'suave', dock:'basso',
+    lefty:false, oneHand:false};
+}
+function vtASanitizeUi(raw){
+  var u = vtADefaultUi(), r = (raw && typeof raw === 'object') ? raw : {};
+  if(['chiaro','scuro','sistema'].indexOf(r.theme) >= 0) u.theme = r.theme;
+  if(r.diceHue != null && Number.isFinite(Number(r.diceHue)))
+    u.diceHue = ((Math.round(Number(r.diceHue)) % 360) + 360) % 360;
+  if(['off','suave','vivace'].indexOf(r.anim) >= 0) u.anim = r.anim;
+  if(['basso','sinistra','destra'].indexOf(r.dock) >= 0) u.dock = r.dock;
+  u.lefty = !!r.lefty; u.oneHand = !!r.oneHand;
+  return u;
+}
+function vtASanitizeInitiative(raw){
+  if(!Array.isArray(raw)) return [];
+  return raw.slice(0, 60).filter(function(e){
+    return e && typeof e === 'object' && typeof e.name === 'string' && e.name.trim();
+  }).map(function(e){
+    return {
+      id: vtAStr(e.id, 60) || vtAId('ini'),
+      name: e.name.slice(0, 80),
+      init: vtAInt(e.init, -20, 60, 0),
+      dex: vtAInt(e.dex, -10, 20, 0),
+      side: ['pg','alleato','nemico'].indexOf(e.side) >= 0 ? e.side : 'nemico',
+      hp: vtAInt(e.hp, 0, 9999, 0),
+      hpMax: vtAInt(e.hpMax, 0, 9999, 0),
+      charIndex: vtAInt(e.charIndex, -1, 999, -1),
+      note: vtAStr(e.note, 200)
+    };
+  });
+}
+function vtADefaultCharData(key, name, index){
+  return {
+    key: key || vtAId('pg'), name: vtAStr(name, 120),
+    index: vtAInt(index, -1, 999, -1),
+    timedEffects: [], resources: [],
+    prepared: {limit: 0, selected: []},
+    attacks: {multiMax: 1, multiUsed: 0, legendaryMax: 3,
+      legendaryUsed: 0, note: ''},
+    damageProfile: {resist: [], vulnerable: [], immune: []},
+    carry: {items: [], capacityKg: 0, coinWeight: true}
+  };
+}
+function vtASanitizeCharData(raw, key, name, index){
+  var d = vtADefaultCharData(key, name, index);
+  if(!raw || typeof raw !== 'object' || Array.isArray(raw)) return d;
+  if(typeof raw.key === 'string' && raw.key) d.key = raw.key.slice(0, 60);
+  if(typeof raw.name === 'string') d.name = raw.name.slice(0, 120);
+  d.index = vtAInt(raw.index, -1, 999, d.index);
+  if(Array.isArray(raw.timedEffects))
+    d.timedEffects = raw.timedEffects.slice(0, 30).filter(function(e){
+      return e && typeof e === 'object' && typeof e.name === 'string' && e.name.trim();
+    }).map(function(e){
+      return {id: vtAStr(e.id, 60) || vtAId('eff'), name: e.name.slice(0, 120),
+        rounds: vtAInt(e.rounds, 0, 999, 0),
+        expiry: e.expiry === 'fine' ? 'fine' : 'inizio',
+        note: vtAStr(e.note, 300)};
+    });
+  if(Array.isArray(raw.resources))
+    d.resources = raw.resources.slice(0, 30).filter(function(r){
+      return r && typeof r === 'object' && typeof r.name === 'string' && r.name.trim();
+    }).map(function(r){
+      var max = vtAInt(r.max, 0, 999, 0);
+      return {id: vtAStr(r.id, 60) || vtAId('ris'), name: r.name.slice(0, 80),
+        max: max, spent: vtAInt(r.spent, 0, Math.max(max, 999), 0),
+        recover: ['breve','lungo','turno','manuale'].indexOf(r.recover) >= 0
+          ? r.recover : 'lungo',
+        note: vtAStr(r.note, 200)};
+    });
+  if(raw.prepared && typeof raw.prepared === 'object'){
+    d.prepared.limit = vtAInt(raw.prepared.limit, 0, 60, 0);
+    if(Array.isArray(raw.prepared.selected))
+      d.prepared.selected = Array.from(new Set(
+        raw.prepared.selected.filter(function(s){ return typeof s === 'string'; })
+          .map(function(s){ return s.slice(0, 160); }))).slice(0, 60);
+  }
+  if(raw.attacks && typeof raw.attacks === 'object'){
+    var a = raw.attacks;
+    d.attacks.multiMax = vtAInt(a.multiMax, 1, 20, 1);
+    d.attacks.multiUsed = vtAInt(a.multiUsed, 0, 99, 0);
+    d.attacks.legendaryMax = vtAInt(a.legendaryMax, 0, 20, 3);
+    d.attacks.legendaryUsed = vtAInt(a.legendaryUsed, 0, 99, 0);
+    d.attacks.note = vtAStr(a.note, 300);
+  }
+  if(raw.damageProfile && typeof raw.damageProfile === 'object'){
+    ['resist','vulnerable','immune'].forEach(function(k){
+      var list = raw.damageProfile[k];
+      d.damageProfile[k] = Array.isArray(list)
+        ? VTA_DAMAGE_TYPES.filter(function(t){
+            return list.some(function(x){ return vtANorm(x) === vtANorm(t); });
+          })
+        : [];
+    });
+    /* Un tipo in più liste: vince immunità > resistenza > vulnerabilità. */
+    d.damageProfile.resist = d.damageProfile.resist.filter(function(t){
+      return d.damageProfile.immune.indexOf(t) < 0; });
+    d.damageProfile.vulnerable = d.damageProfile.vulnerable.filter(function(t){
+      return d.damageProfile.immune.indexOf(t) < 0
+        && d.damageProfile.resist.indexOf(t) < 0; });
+  }
+  if(raw.carry && typeof raw.carry === 'object'){
+    d.carry.capacityKg = vtAClamp(raw.carry.capacityKg, 0, 9999, 0);
+    d.carry.coinWeight = raw.carry.coinWeight !== false;
+    if(Array.isArray(raw.carry.items))
+      d.carry.items = raw.carry.items.slice(0, 80).filter(function(i){
+        return i && typeof i === 'object' && typeof i.name === 'string' && i.name.trim();
+      }).map(function(i){
+        return {id: vtAStr(i.id, 60) || vtAId('ogg'), name: i.name.slice(0, 120),
+          kg: vtAClamp(i.kg, 0, 9999, 0), qty: vtAInt(i.qty, 1, 9999, 1)};
+      });
+  }
+  return d;
+}
+function vtASanitizeStore(raw){
+  var s = {v: 1, ui: vtADefaultUi(), initiativeGroup: [],
+    turnIndex: 0, round: 1, chars: {}};
+  if(!raw || typeof raw !== 'object' || Array.isArray(raw)) return s;
+  s.ui = vtASanitizeUi(raw.ui);
+  s.initiativeGroup = vtASanitizeInitiative(raw.initiativeGroup);
+  s.turnIndex = s.initiativeGroup.length
+    ? vtAInt(raw.turnIndex, 0, s.initiativeGroup.length - 1, 0) : 0;
+  s.round = vtAInt(raw.round, 1, 9999, 1);
+  if(raw.chars && typeof raw.chars === 'object' && !Array.isArray(raw.chars)){
+    Object.keys(raw.chars).slice(0, 100).forEach(function(k){
+      var d = vtASanitizeCharData(raw.chars[k], k);
+      s.chars[d.key] = d;
+    });
+  }
+  return s;
+}
+
+/* --- Danno con resistenze/vulnerabilità/immunità.
+       override: 'auto' usa il profilo; gli altri valori sono
+       la correzione del master e vincono sempre. --- */
+function vtADamageCalc(amount, type, profile, override){
+  var amt = Math.max(0, Math.round(Number(amount) || 0));
+  var p = profile || {};
+  var has = function(list){
+    return Array.isArray(list) && list.some(function(t){
+      return vtANorm(t) === vtANorm(type); });
+  };
+  var kind = 'normale';
+  if(override && override !== 'auto') kind = override;
+  else if(has(p.immune)) kind = 'immunita';
+  else if(has(p.resist)) kind = 'resistenza';
+  else if(has(p.vulnerable)) kind = 'vulnerabilita';
+  var final = kind === 'immunita' ? 0
+    : kind === 'resistenza' ? Math.floor(amt / 2)
+    : kind === 'vulnerabilita' ? amt * 2 : amt;
+  var label = kind === 'immunita' ? 'immune: nessun danno'
+    : kind === 'resistenza' ? 'resistenza: metà (arrotondata per difetto)'
+    : kind === 'vulnerabilita' ? 'vulnerabilità: danno raddoppiato'
+    : 'danno pieno';
+  return {amount: amt, type: type || '', kind: kind, final: final, label: label};
+}
+
+/* --- Monete: valore in MO e peso (50 monete = 0,45 kg circa). --- */
+function vtACoinTotalMr(coins){
+  var c = Array.isArray(coins) ? coins : [];
+  return VTA_COIN_IN_MR.reduce(function(sum, v, i){
+    return sum + Math.max(0, Math.round(Number(c[i]) || 0)) * v;
+  }, 0);
+}
+function vtACoinValueMo(coins){ return vtACoinTotalMr(coins) / 100; }
+function vtACoinCount(coins){
+  var c = Array.isArray(coins) ? coins : [];
+  return c.reduce(function(sum, n){ return sum + Math.max(0, Math.round(Number(n) || 0)); }, 0);
+}
+function vtACoinWeightKg(coins){ return vtACoinCount(coins) * 0.009; }
+/* Spesa in MO: restituisce le nuove monete riordinate nelle
+   denominazioni maggiori, o null se i fondi non bastano. */
+function vtACoinSpendCalc(coins, moAmount){
+  var costMr = Math.round((Number(moAmount) || 0) * 100);
+  if(costMr <= 0) return null;
+  var left = vtACoinTotalMr(coins) - costMr;
+  if(left < 0) return null;
+  var out = [0,0,0,0,0];
+  for(var i = 4; i >= 0; i--){
+    out[i] = Math.floor(left / VTA_COIN_IN_MR[i]);
+    left -= out[i] * VTA_COIN_IN_MR[i];
+  }
+  return out;
+}
+
+/* --- Ingombro: capacità dichiarata e correggibile.
+       Automatica = Forza × 7,5 kg (approssimazione kg del
+       manuale); soglie variante ingombro a 1/3 e 2/3. --- */
+function vtACarryCalc(character, charData){
+  var c = character || {}, d = charData || vtADefaultCharData();
+  var str = Array.isArray(c.scores) ? (Number(c.scores[0]) || 10) : 10;
+  var capacity = d.carry.capacityKg > 0 ? d.carry.capacityKg : str * 7.5;
+  var itemsKg = d.carry.items.reduce(function(sum, i){
+    return sum + (Number(i.kg) || 0) * (Number(i.qty) || 1); }, 0);
+  var coinsKg = d.carry.coinWeight ? vtACoinWeightKg(c.coins) : 0;
+  var total = itemsKg + coinsKg;
+  var status = total > capacity ? 'sovraccarico'
+    : total > capacity * 2 / 3 ? 'fortemente ingombrato (variante)'
+    : total > capacity / 3 ? 'ingombrato (variante)' : 'libero';
+  return {capacityKg: capacity, auto: !(d.carry.capacityKg > 0),
+    itemsKg: itemsKg, coinsKg: coinsKg, totalKg: total,
+    pct: capacity > 0 ? Math.round(total / capacity * 100) : 0,
+    status: status};
+}
+
+/* --- Iniziativa: ordine decrescente, spareggio Destrezza. --- */
+function vtAInitiativeSort(list){
+  return (Array.isArray(list) ? list.slice() : []).sort(function(a, b){
+    return (b.init - a.init) || (b.dex - a.dex)
+      || String(a.name).localeCompare(String(b.name), 'it');
+  });
+}
+/* --- Effetti a scadenza: scala solo quelli con scadenza
+       'inizio' o 'fine' secondo il momento; rounds 0 = senza
+       scadenza automatica. Restituisce nuovi effetti + scaduti. --- */
+function vtATickEffects(effects, when){
+  var expired = [], out = [];
+  (Array.isArray(effects) ? effects : []).forEach(function(e){
+    if(e.expiry === when && e.rounds > 0){
+      var left = e.rounds - 1;
+      if(left <= 0){ expired.push(e.name); return; }
+      out.push(Object.assign({}, e, {rounds: left}));
+    } else out.push(e);
+  });
+  return {effects: out, expired: expired};
+}
+/* --- Risorse: riposo breve recupera 'breve', lungo anche
+       'lungo'; 'turno' si azzera a inizio turno; 'manuale' mai. --- */
+function vtAResourcesAfterRest(resources, kind){
+  return (Array.isArray(resources) ? resources : []).map(function(r){
+    var back = (kind === 'breve' && r.recover === 'breve')
+      || (kind === 'lungo' && (r.recover === 'breve' || r.recover === 'lungo'))
+      || (kind === 'turno' && r.recover === 'turno');
+    return back ? Object.assign({}, r, {spent: 0}) : r;
+  });
+}
+function vtAPreparedKey(row){
+  return (Number(row && row.level) || 0) + ':' + vtANorm(row && row.name);
+}
+
+/* ---------- Accesso difensivo ai globali della base ---------- */
+function vtABaseState(){
+  try { return (typeof state !== 'undefined' && state) ? state : null; }
+  catch(e){ return null; }
+}
+function vtAChar(){
+  try {
+    if(typeof C === 'function') return C() || null;
+  } catch(e) { /* continua sotto */ }
+  var s = vtABaseState();
+  return s && Array.isArray(s.characters) ? (s.characters[s.active] || null) : null;
+}
+function vtACharacters(){
+  var s = vtABaseState();
+  return s && Array.isArray(s.characters) ? s.characters : [];
+}
+function vtAToast(msg){
+  try { if(typeof showToast === 'function'){ showToast(msg); return; } }
+  catch(e) { /* niente toast: resta il messaggio in dialog */ }
+  vtALastMsg = msg;
+}
+function vtABaseSave(){
+  try { if(typeof save === 'function') save(); } catch(e) { /* mirror sotto */ }
+}
+function vtARenderHud(){
+  try { if(typeof renderHud === 'function') renderHud(); } catch(e) { /* HUD chiuso */ }
+}
+/* Modifica il personaggio attivo passando da update() della base
+   (salva + ridisegna etichette/finestrella); fallback diretto. */
+function vtAUpdateChar(fn){
+  var done = false;
+  try {
+    if(typeof update === 'function'){ update(fn); done = true; }
+  } catch(e) { done = false; }
+  if(!done){
+    var c = vtAChar();
+    if(c) fn(c);
+    vtABaseSave();
+  }
+  vtARenderHud();
+}
+function vtAPushBaseUndo(label){
+  try { if(typeof pushUndo === 'function') pushUndo(label); }
+  catch(e) { /* annulla Tavolo resta disponibile */ }
+}
+
+/* ---------- Store: extrasVaiTuttoA + character.vaiTuttoA + mirror ---------- */
+var vtAStoreCache = null;
+var vtALastMsg = '';
+var vtAHistory = [];
+var vtADiceOriginalHues = null;
+
+function vtAReadMirror(){
+  try {
+    var raw = localStorage.getItem(VTA_LS_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch(e){ return null; }
+}
+function vtAEnsureStore(){
+  if(vtAStoreCache) return vtAStoreCache;
+  var s = vtABaseState();
+  var fromState = s && s.extrasVaiTuttoA ? s.extrasVaiTuttoA : null;
+  /* La base (sanitize) oggi scarta extrasVaiTuttoA al ricaricamento:
+     se manca, il mirror locale è la fonte; se c'è (integrazione
+     futura), vince lui perché viaggia con backup/sync. */
+  vtAStoreCache = vtASanitizeStore(fromState || vtAReadMirror());
+  /* Adotta eventuali character.vaiTuttoA non ancora nello store. */
+  vtACharacters().forEach(function(c, i){
+    if(c && c.vaiTuttoA && typeof c.vaiTuttoA === 'object'){
+      var d = vtASanitizeCharData(c.vaiTuttoA, null, c.name, i);
+      if(!vtAStoreCache.chars[d.key]) vtAStoreCache.chars[d.key] = d;
+    }
+  });
+  if(s) s.extrasVaiTuttoA = vtAStoreCache;
+  return vtAStoreCache;
+}
+function vtACharDataFor(character, index){
+  var store = vtAEnsureStore();
+  var c = character || vtAChar();
+  if(!c) return vtADefaultCharData();
+  var idx = index != null ? index : vtACharacters().indexOf(c);
+  var found = null;
+  if(c.vaiTuttoA && typeof c.vaiTuttoA === 'object' && c.vaiTuttoA.key)
+    found = store.chars[c.vaiTuttoA.key] || null;
+  if(!found && c.vaiTuttoA && typeof c.vaiTuttoA === 'object'){
+    found = vtASanitizeCharData(c.vaiTuttoA, null, c.name, idx);
+    store.chars[found.key] = found;
+  }
+  if(!found){
+    var entries = Object.keys(store.chars).map(function(k){ return store.chars[k]; });
+    found = entries.filter(function(d){
+      return d.index === idx && vtANorm(d.name) === vtANorm(c.name); })[0]
+      || entries.filter(function(d){
+        return c.name && vtANorm(d.name) === vtANorm(c.name); })[0]
+      || null;
+  }
+  if(!found){
+    found = vtADefaultCharData(null, c.name, idx);
+    store.chars[found.key] = found;
+  }
+  found.name = vtAStr(c.name, 120);
+  if(idx >= 0) found.index = idx;
+  c.vaiTuttoA = found;
+  return found;
+}
+function vtACharData(){ return vtACharDataFor(vtAChar()); }
+function vtAPersist(){
+  var store = vtAEnsureStore(), s = vtABaseState();
+  if(s) s.extrasVaiTuttoA = store;
+  vtACharacters().forEach(function(c, i){
+    var d = vtACharDataFor(c, i);
+    if(d) c.vaiTuttoA = d;
+  });
+  vtABaseSave();
+  try { localStorage.setItem(VTA_LS_KEY, JSON.stringify(store)); }
+  catch(e) { /* spazio pieno: resta state.extrasVaiTuttoA in sessione */ }
+}
+
+/* Annulla proprio dello snippet: la base annulla solo il
+   personaggio attivo e sanitize scarta vaiTutto, quindi qui
+   fotografiamo store + PF/monete di tutti prima di ogni azione. */
+function vtABefore(label){
+  var store = vtAEnsureStore();
+  vtAHistory.push({
+    label: label || 'modifica Tavolo',
+    store: JSON.stringify(store),
+    chars: vtACharacters().map(function(c){
+      return {hpCurrent: c.hpCurrent, hpTemp: c.hpTemp,
+        coins: Array.isArray(c.coins) ? c.coins.slice() : [0,0,0,0,0],
+        concentration: c.concentration || '', deathFail: c.deathFail || 0};
+    })
+  });
+  if(vtAHistory.length > 25) vtAHistory.shift();
+}
+function vtAUndo(){
+  var snap = vtAHistory.pop();
+  if(!snap){ vtAToast('Nessuna modifica Tavolo da annullare.'); return false; }
+  vtAStoreCache = vtASanitizeStore(JSON.parse(snap.store));
+  vtACharacters().forEach(function(c, i){
+    var b = snap.chars[i];
+    if(b){
+      c.hpCurrent = b.hpCurrent; c.hpTemp = b.hpTemp;
+      c.coins = b.coins.slice(); c.concentration = b.concentration;
+      c.deathFail = b.deathFail;
+    }
+    delete c.vaiTuttoA;
+  });
+  vtAApplyUi();
+  vtAPersist();
+  vtAUpdateChar(function(){});
+  vtALastMsg = 'Annullato: ' + snap.label + '.';
+  vtAToast(vtALastMsg);
+  return true;
+}
+
+/* ---------- Interfaccia: tema, dock, mano, animazioni, dadi ---------- */
+function vtAEffectiveTheme(ui){
+  if(ui.theme === 'sistema'){
+    try {
+      return window.matchMedia('(prefers-color-scheme: dark)').matches
+        ? 'scuro' : 'chiaro';
+    } catch(e){ return 'chiaro'; }
+  }
+  return ui.theme;
+}
+function vtAApplyDiceHue(hue){
+  /* CSS var per pannelli/anteprime + diceState.customHue per
+     l'integrazione; finché diceDraw() della base legge
+     d.type.hue, aggiorniamo anche le tonalità a runtime
+     (materiali Classico/Perla; Ossidiana/Oro restano fissi
+     nella base). Ripristino esatto con hue=null. */
+  var root = document.documentElement || document.body || {style:{setProperty(){},removeProperty(){}},dataset:{}};
+  if(hue == null){
+    root.style.removeProperty&&root.style.removeProperty('--vta-dice-hue');
+    root.style.removeProperty&&root.style.removeProperty('--vta-dice-color');
+  } else {
+    root.style.setProperty&&root.style.setProperty('--vta-dice-hue', String(hue));
+    root.style.setProperty&&root.style.setProperty('--vta-dice-color', 'hsl(' + hue + ' 72% 42%)');
+  }
+  try {
+    if(typeof diceState !== 'undefined' && diceState)
+      diceState.customHue = hue;
+  } catch(e) { /* dadi non ancora pronti */ }
+  try {
+    if(typeof DICE_TYPES !== 'undefined' && Array.isArray(DICE_TYPES)){
+      if(!vtADiceOriginalHues)
+        vtADiceOriginalHues = DICE_TYPES.map(function(t){ return t.hue; });
+      DICE_TYPES.forEach(function(t, i){
+        t.hue = hue == null ? vtADiceOriginalHues[i] : hue;
+      });
+    }
+  } catch(e) { /* resta CSS var + customHue */ }
+  try {
+    if(typeof diceDraw === 'function'
+      && typeof diceState !== 'undefined' && diceState.dice
+      && diceState.dice.length) diceDraw();
+  } catch(e) { /* ridisegno al prossimo tiro */ }
+}
+function vtAApplyUi(){
+  if(typeof document === 'undefined' || !document.body) return;
+  var ui = vtAEnsureStore().ui;
+  var theme = vtAEffectiveTheme(ui);
+  document.body.dataset.vtaTheme = theme;
+  document.body.dataset.vtaThemeChoice = ui.theme;
+  document.body.dataset.vtaDock = ui.dock;
+  document.body.dataset.vtaAnim = ui.anim;
+  document.body.classList.toggle('vt-a-theme-dark', theme === 'scuro');
+  document.body.classList.toggle('vt-a-dock-left', ui.dock === 'sinistra');
+  document.body.classList.toggle('vt-a-dock-right', ui.dock === 'destra');
+  document.body.classList.toggle('vt-a-dock-bottom', ui.dock === 'basso');
+  document.body.classList.toggle('vt-a-lefty', !!ui.lefty);
+  document.body.classList.toggle('vt-a-one-hand', !!ui.oneHand);
+  document.body.classList.toggle('vt-a-anim-off', ui.anim === 'off');
+  document.body.classList.toggle('vt-a-anim-suave', ui.anim === 'suave');
+  document.body.classList.toggle('vt-a-anim-vivace', ui.anim === 'vivace');
+  var meta = document.querySelector('meta[name="theme-color"]');
+  if(meta) meta.setAttribute('content', theme === 'scuro' ? '#171310' : '#eee7d7');
+  vtAApplyDiceHue(ui.diceHue);
+}
+function vtASetUi(patch, label){
+  vtABefore(label || 'interfaccia modificata');
+  var store = vtAEnsureStore();
+  store.ui = vtASanitizeUi(Object.assign({}, store.ui, patch));
+  vtAApplyUi();
+  vtAPersist();
+}
+function vtASetTheme(theme){ vtASetUi({theme: theme}, 'tema tavolo'); }
+function vtASetDiceHue(hue){ vtASetUi({diceHue: hue}, 'colore dadi'); }
+
+/* ---------- Hook per integrazione (e pulsanti nello snippet) ----------
+   vtAOnRest('breve'|'lungo'): da chiamare nel riposo breve
+   (oggi assente nella base) e nel case 'long-rest'.
+   vtAOnTurnStart/End: da chiamare nel prossimo turno HUD.
+   vtAApplyDamage: da usare al posto del danno grezzo quando
+   il tipo è noto. Tutti correggibili a mano dopo. */
+function vtATickCharEffects(when, silent){
+  var d = vtACharData();
+  var res = vtATickEffects(d.timedEffects, when);
+  d.timedEffects = res.effects;
+  if(res.expired.length && !silent)
+    vtAToast('Effetti scaduti (' + when + ' turno): ' + res.expired.join(', ') + '.');
+  return res.expired;
+}
+function vtAOnTurnStart(opts){
+  opts = opts || {};
+  if(!opts.skipHistory) vtABefore('inizio turno');
+  var d = vtACharData();
+  var expired = vtATickCharEffects('inizio', true);
+  d.resources = vtAResourcesAfterRest(d.resources, 'turno');
+  d.attacks.multiUsed = 0;
+  d.attacks.legendaryUsed = 0;
+  vtAPersist();
+  vtALastMsg = 'Inizio turno: attacchi e azioni leggendarie ripristinati'
+    + (expired.length ? '; scaduti: ' + expired.join(', ') : '') + '.';
+  if(!opts.silent) vtAToast(vtALastMsg);
+  return expired;
+}
+function vtAOnTurnEnd(opts){
+  opts = opts || {};
+  if(!opts.skipHistory) vtABefore('fine turno');
+  var expired = vtATickCharEffects('fine', true);
+  vtAPersist();
+  vtALastMsg = 'Fine turno' + (expired.length
+    ? ': scaduti ' + expired.join(', ') : ': nessun effetto scaduto') + '.';
+  if(!opts.silent) vtAToast(vtALastMsg);
+  return expired;
+}
+function vtAOnRest(kind, opts){
+  opts = opts || {};
+  if(kind !== 'breve' && kind !== 'lungo') kind = 'lungo';
+  if(!opts.skipHistory) vtABefore('risorse da riposo ' + kind);
+  var d = vtACharData();
+  var before = d.resources.reduce(function(n, r){ return n + (r.spent > 0 ? 1 : 0); }, 0);
+  d.resources = vtAResourcesAfterRest(d.resources, kind);
+  if(kind === 'lungo'){
+    d.attacks.multiUsed = 0; d.attacks.legendaryUsed = 0;
+  }
+  vtAPersist();
+  vtALastMsg = 'Riposo ' + kind + ': risorse recuperate'
+    + (before ? ' (' + before + ' erano spese)' : ' (nessuna era spesa)')
+    + '. Slot/PF restano quelli della scheda.';
+  if(!opts.silent) vtAToast(vtALastMsg);
+  return vtALastMsg;
+}
+function vtAApplyDamage(amount, type, override){
+  var c = vtAChar();
+  if(!c) return null;
+  var calc = vtADamageCalc(amount, type, vtACharData().damageProfile, override);
+  vtABefore(calc.final + ' danni ' + (type || ''));
+  vtAPushBaseUndo(calc.final + ' danni (' + calc.label + ')');
+  var absorbed = 0, wasZero = c.hpCurrent === 0;
+  vtAUpdateChar(function(ch){
+    absorbed = Math.min(ch.hpTemp || 0, calc.final);
+    ch.hpTemp = (ch.hpTemp || 0) - absorbed;
+    var rest = calc.final - absorbed;
+    ch.hpCurrent = Math.max(0, ch.hpCurrent - rest);
+    if(wasZero && calc.final > 0)
+      ch.deathFail = Math.min(3, (ch.deathFail || 0) + 1);
+    if(ch.hpCurrent === 0) ch.concentration = '';
+  });
+  vtAPersist();
+  vtALastMsg = 'Danni ' + (type || 'senza tipo') + ': ' + calc.amount
+    + ' → ' + calc.final + ' (' + calc.label + ')'
+    + (absorbed ? ', ' + absorbed + ' assorbiti dai PF temporanei' : '')
+    + '. PF ora ' + c.hpCurrent + '/' + c.hpMax + '. Correggibile a mano.';
+  vtAToast(vtALastMsg);
+  return calc;
+}
+/* Avanza il gruppo: fine turno di chi esce, inizio di chi entra
+   (effetti/attacchi solo se è il personaggio attivo in scheda). */
+function vtANextTurn(dir){
+  var store = vtAEnsureStore(), list = store.initiativeGroup;
+  if(!list.length){ vtAToast('Gruppo iniziativa vuoto.'); return null; }
+  vtABefore(dir < 0 ? 'turno precedente' : 'turno successivo');
+  var activeIdx = vtABaseState() ? vtABaseState().active : -1;
+  var outgoing = list[store.turnIndex];
+  var notes = [];
+  if(dir > 0 && outgoing && outgoing.charIndex === activeIdx)
+    notes = notes.concat(vtATickCharEffects('fine', true)
+      .map(function(n){ return 'scaduto a fine turno: ' + n; }));
+  var next = store.turnIndex + (dir < 0 ? -1 : 1);
+  if(next >= list.length){ next = 0; store.round++; }
+  if(next < 0){ next = list.length - 1; store.round = Math.max(1, store.round - 1); }
+  store.turnIndex = next;
+  var incoming = list[next];
+  if(dir > 0 && incoming && incoming.charIndex === activeIdx){
+    var d = vtACharData();
+    var ticked = vtATickEffects(d.timedEffects, 'inizio');
+    notes = notes.concat(ticked.expired
+      .map(function(n){ return 'scaduto a inizio turno: ' + n; }));
+    d.timedEffects = ticked.effects;
+    d.resources = vtAResourcesAfterRest(d.resources, 'turno');
+    d.attacks.multiUsed = 0; d.attacks.legendaryUsed = 0;
+  }
+  vtAPersist();
+  vtALastMsg = 'Round ' + store.round + ' · turno di ' + incoming.name
+    + ' (iniziativa ' + incoming.init + ')'
+    + (incoming.charIndex >= 0 && incoming.charIndex !== activeIdx
+      ? '. Scheda attiva diversa: effetti/attacchi non scalati.' : '')
+    + (notes.length ? ' ' + notes.join('; ') + '.' : '');
+  vtAToast(vtALastMsg);
+  return incoming;
+}
+
+/* ---------- Dialog «Tavolo e interfaccia» ---------- */
+var vtAView = 'table'; /* table | master | portrait */
+var vtAPortraitIndex = 0;
+var vtAOpenSections = {interfaccia: true, iniziativa: true};
+var vtAForm = {dmgAmount: 0, dmgType: 'Taglienti', dmgOverride: 'auto',
+  spendMo: ''};
+
+function vtASeg(label, action, options, current){
+  return '<div class="vt-a-field"><span class="vt-a-label">' + vtAEsc(label)
+    + '</span><div class="vt-a-seg" role="group" aria-label="' + vtAEsc(label) + '">'
+    + options.map(function(o){
+        return '<button type="button" class="vt-a-chip'
+          + (String(o[0]) === String(current) ? ' on' : '')
+          + '" data-vta="' + action + '" data-arg="' + vtAEsc(o[0])
+          + '" aria-pressed="' + (String(o[0]) === String(current)) + '">'
+          + vtAEsc(o[1]) + '</button>';
+      }).join('') + '</div></div>';
+}
+function vtASection(id, title, body){
+  return '<details class="vt-a-section" data-vta-section="' + id + '"'
+    + (vtAOpenSections[id] ? ' open' : '') + '><summary>' + vtAEsc(title)
+    + '</summary><div class="vt-a-section-body">' + body + '</div></details>';
+}
+function vtAInitBonus(c){
+  if(!c) return 0;
+  if(c.initiativeOverride != null) return Number(c.initiativeOverride) || 0;
+  var dex = Array.isArray(c.scores) ? (Number(c.scores[1]) || 10) : 10;
+  return Math.floor((dex - 10) / 2);
+}
+function vtAPassive(c){
+  if(!c) return 10;
+  var wis = Array.isArray(c.scores) ? (Number(c.scores[4]) || 10) : 10;
+  var v = 10 + Math.floor((wis - 10) / 2);
+  if(Array.isArray(c.skillProf) && c.skillProf.indexOf('Percezione') >= 0)
+    v += (Number(c.profBonus) || 0)
+      * (Array.isArray(c.skillExpertise)
+        && c.skillExpertise.indexOf('Percezione') >= 0 ? 2 : 1);
+  return v;
+}
+function vtACharLine(c){
+  return [c.species, c.clazz, c.subclass].filter(Boolean).join(' ')
+    + (c.level ? ' · ' + c.level + '° livello' : '');
+}
+
+function vtARenderTable(){
+  var store = vtAEnsureStore(), ui = store.ui;
+  var c = vtAChar() || {}, d = vtACharData();
+  var h = vtAEsc;
+  var html = '<div class="vt-a-root"><h2>Tavolo e interfaccia</h2>'
+    + '<p class="vt-a-note">Personaggio attivo: <strong>'
+    + h(c.name || 'Senza nome') + '</strong>. Ogni valore è correggibile '
+    + 'a mano dal master; niente account, niente costi.</p>'
+    + (vtALastMsg ? '<p class="vt-a-msg" role="status">' + h(vtALastMsg) + '</p>' : '');
+
+  /* 1. Interfaccia */
+  var presets = [[null,'Originali'],[356,'Rosso'],[36,'Ambra'],[152,'Verde'],
+    [188,'Turchese'],[216,'Blu'],[272,'Viola'],[320,'Rosa']];
+  html += vtASection('interfaccia', 'Interfaccia e tavolo',
+    vtASeg('Tema tavolo', 'ui-theme',
+      [['chiaro','Chiaro'],['scuro','Scuro'],['sistema','Sistema']], ui.theme)
+    + '<p class="vt-a-note">Il tema scuro cambia tavolo, controlli e pannelli; '
+    + 'la scheda carta resta com’è, leggibile.</p>'
+    + vtASeg('Dock strumenti', 'ui-dock',
+      [['sinistra','Sinistra'],['basso','Basso'],['destra','Destra']], ui.dock)
+    + '<div class="vt-a-row">'
+    + '<button type="button" class="vt-a-chip' + (ui.lefty ? ' on' : '')
+    + '" data-vta="ui-lefty" aria-pressed="' + !!ui.lefty
+    + '">Mancini: controlli specchiati</button>'
+    + '<button type="button" class="vt-a-chip' + (ui.oneHand ? ' on' : '')
+    + '" data-vta="ui-onehand" aria-pressed="' + !!ui.oneHand
+    + '">Una mano: bersagli grandi e bassi</button></div>'
+    + vtASeg('Animazioni HUD e pagina', 'ui-anim',
+      [['off','Off'],['suave','Suavi'],['vivace','Vivaci']], ui.anim)
+    + '<div class="vt-a-field"><span class="vt-a-label">Colore dadi '
+    + '<span class="vt-a-dice-swatch" aria-hidden="true"></span>'
+    + (ui.diceHue == null ? 'originali per tipo' : 'tonalità ' + ui.diceHue + '°')
+    + '</span><div class="vt-a-seg" role="group" aria-label="Colore dadi">'
+    + presets.map(function(p){
+        return '<button type="button" class="vt-a-chip'
+          + (ui.diceHue === p[0] ? ' on' : '')
+          + '" data-vta="dice-preset" data-arg="'
+          + (p[0] == null ? 'auto' : p[0]) + '" aria-pressed="'
+          + (ui.diceHue === p[0]) + '">' + p[1] + '</button>';
+      }).join('') + '</div>'
+    + '<label class="vt-a-slider">Tonalità personalizzata '
+    + '<input type="range" min="0" max="359" step="1" value="'
+    + (ui.diceHue == null ? 216 : ui.diceHue)
+    + '" data-vta-change="dice-hue" aria-label="Tonalità dadi da 0 a 359">'
+    + '</label><p class="vt-a-note">Vale per materiali Classico e Perla; '
+    + 'Ossidiana e Oro restano fissi nella base.</p></div>'
+    + '<div class="vt-a-row">'
+    + '<button type="button" class="ghost" data-vta="portrait">Ritratto grande</button>'
+    + '<button type="button" class="ghost" data-vta="master">Vista master</button>'
+    + '</div>');
+
+  /* 2. Iniziativa gruppo */
+  var list = store.initiativeGroup;
+  var iniRows = list.map(function(e, i){
+    return '<div class="vt-a-ini-row' + (i === store.turnIndex ? ' current' : '') + '">'
+      + '<button type="button" class="vt-a-ini-turn" data-vta="ini-set" data-arg="'
+      + h(e.id) + '" aria-label="Tocca a ' + h(e.name) + '">'
+      + (i === store.turnIndex ? '▶' : '·') + '</button>'
+      + '<span class="vt-a-grow"><strong>' + h(e.name) + '</strong> '
+      + '<span class="vt-a-tag">' + h(e.side) + '</span>'
+      + (e.note ? '<br><span class="vt-a-note">' + h(e.note) + '</span>' : '')
+      + '</span>'
+      + '<label>Iniz.<input type="number" value="' + e.init
+      + '" data-vta-change="ini-init" data-id="' + h(e.id)
+      + '" aria-label="Iniziativa di ' + h(e.name) + '"></label>'
+      + (e.hpMax > 0
+        ? '<label>PF<input type="number" value="' + e.hp + '" min="0"'
+          + ' data-vta-change="ini-hp" data-id="' + h(e.id)
+          + '" aria-label="PF di ' + h(e.name) + '">/' + e.hpMax + '</label>'
+        : '')
+      + '<button type="button" class="vt-a-mini" data-vta="ini-del" data-arg="'
+      + h(e.id) + '" aria-label="Rimuovi ' + h(e.name) + '">✕</button></div>';
+  }).join('');
+  html += vtASection('iniziativa', 'Iniziativa del gruppo · round ' + store.round,
+    (list.length ? iniRows
+      : '<p class="vt-a-note">Nessuno in iniziativa: aggiungi i personaggi '
+        + 'o una creatura a mano.</p>')
+    + '<div class="vt-a-row">'
+    + '<button type="button" class="ghost" data-vta="ini-prev">◀ Turno prec.</button>'
+    + '<button type="button" class="act" data-vta="ini-next">Turno successivo ▶</button>'
+    + '<button type="button" class="ghost" data-vta="ini-sort">Ordina</button></div>'
+    + '<div class="vt-a-row">'
+    + '<button type="button" class="ghost" data-vta="ini-add-all">Aggiungi tutti i PG</button>'
+    + '<button type="button" class="ghost" data-vta="ini-add-active-roll">'
+    + 'Tira iniziativa PG attivo</button>'
+    + '<button type="button" class="ghost" data-vta="ini-round" data-arg="-1">Round −</button>'
+    + '<button type="button" class="ghost" data-vta="ini-round" data-arg="1">Round +</button>'
+    + (list.length ? '<button type="button" class="ghost" data-vta="ini-clear">Svuota</button>' : '')
+    + '</div>'
+    + '<form class="vt-a-form" data-vta-form="ini-add">'
+    + '<input id="vta-ini-name" type="text" placeholder="Nome (es. Goblin 2)" '
+    + 'aria-label="Nome in iniziativa" autocomplete="off">'
+    + '<input id="vta-ini-init" type="number" placeholder="Iniz." '
+    + 'aria-label="Valore iniziativa">'
+    + '<input id="vta-ini-hp" type="number" min="0" placeholder="PF max" '
+    + 'aria-label="PF massimi (facoltativo)">'
+    + '<select id="vta-ini-side" aria-label="Parte">'
+    + '<option value="nemico">Nemico</option><option value="alleato">Alleato</option>'
+    + '<option value="pg">PG</option></select>'
+    + '<button type="submit" class="ghost">Aggiungi</button></form>'
+    + '<p class="vt-a-note">Avanzando il turno scalano effetti a scadenza, '
+    + 'attacchi e azioni leggendarie solo se tocca al personaggio attivo '
+    + 'in scheda; per gli altri il master corregge a mano.</p>');
+
+  /* 3. Effetti a scadenza */
+  var effRows = d.timedEffects.map(function(e){
+    return '<div class="vt-a-row vt-a-item"><span class="vt-a-grow"><strong>'
+      + h(e.name) + '</strong> · '
+      + (e.rounds > 0 ? e.rounds + ' round' : 'senza scadenza')
+      + (e.note ? '<br><span class="vt-a-note">' + h(e.note) + '</span>' : '')
+      + '</span>'
+      + '<select data-vta-change="eff-expiry" data-id="' + h(e.id)
+      + '" aria-label="Scadenza di ' + h(e.name) + '">'
+      + '<option value="inizio"' + (e.expiry === 'inizio' ? ' selected' : '')
+      + '>scade a inizio turno</option>'
+      + '<option value="fine"' + (e.expiry === 'fine' ? ' selected' : '')
+      + '>scade a fine turno</option></select>'
+      + '<button type="button" class="vt-a-mini" data-vta="eff-step" data-arg="'
+      + h(e.id) + '" data-delta="-1" aria-label="Un round in meno">−</button>'
+      + '<button type="button" class="vt-a-mini" data-vta="eff-step" data-arg="'
+      + h(e.id) + '" data-delta="1" aria-label="Un round in più">+</button>'
+      + '<button type="button" class="vt-a-mini" data-vta="eff-del" data-arg="'
+      + h(e.id) + '" aria-label="Rimuovi effetto ' + h(e.name) + '">✕</button></div>';
+  }).join('');
+  html += vtASection('effetti', 'Effetti a scadenza (inizio/fine turno)',
+    (effRows || '<p class="vt-a-note">Nessun effetto a scadenza per '
+      + h(c.name || 'questo personaggio') + '.</p>')
+    + '<div class="vt-a-row">'
+    + '<button type="button" class="ghost" data-vta="eff-start">Inizio turno: scala</button>'
+    + '<button type="button" class="ghost" data-vta="eff-end">Fine turno: scala</button>'
+    + ((c.effects || []).length
+      ? '<button type="button" class="ghost" data-vta="eff-import">'
+        + 'Importa effetti HUD (' + c.effects.length + ')</button>' : '')
+    + '</div>'
+    + '<form class="vt-a-form" data-vta-form="eff-add">'
+    + '<input id="vta-eff-name" type="text" placeholder="Effetto (es. Benedizione)" '
+    + 'aria-label="Nome effetto" autocomplete="off">'
+    + '<input id="vta-eff-rounds" type="number" min="0" max="999" value="10" '
+    + 'aria-label="Round rimasti, zero senza scadenza">'
+    + '<select id="vta-eff-expiry" aria-label="Momento di scadenza">'
+    + '<option value="inizio">inizio turno</option>'
+    + '<option value="fine">fine turno</option></select>'
+    + '<button type="submit" class="ghost">Aggiungi</button></form>');
+
+  /* 4. Risorse di classe */
+  var resRows = d.resources.map(function(r){
+    var left = Math.max(0, r.max - r.spent);
+    return '<div class="vt-a-row vt-a-item"><span class="vt-a-grow"><strong>'
+      + h(r.name) + '</strong> · rimaste ' + left + '/' + r.max
+      + (r.note ? '<br><span class="vt-a-note">' + h(r.note) + '</span>' : '')
+      + '</span>'
+      + '<button type="button" class="vt-a-mini" data-vta="res-step" data-arg="'
+      + h(r.id) + '" data-delta="1" aria-label="Usa ' + h(r.name) + '">Usa</button>'
+      + '<button type="button" class="vt-a-mini" data-vta="res-step" data-arg="'
+      + h(r.id) + '" data-delta="-1" aria-label="Recupera una ' + h(r.name) + '">+1</button>'
+      + '<label>Max<input type="number" min="0" value="' + r.max
+      + '" data-vta-change="res-max" data-id="' + h(r.id)
+      + '" aria-label="Massimo di ' + h(r.name) + '"></label>'
+      + '<select data-vta-change="res-recover" data-id="' + h(r.id)
+      + '" aria-label="Recupero di ' + h(r.name) + '">'
+      + [['breve','riposo breve'],['lungo','riposo lungo'],
+         ['turno','inizio turno'],['manuale','manuale']].map(function(o){
+          return '<option value="' + o[0] + '"'
+            + (r.recover === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+        }).join('') + '</select>'
+      + '<button type="button" class="vt-a-mini" data-vta="res-del" data-arg="'
+      + h(r.id) + '" aria-label="Rimuovi risorsa ' + h(r.name) + '">✕</button></div>';
+  }).join('');
+  html += vtASection('risorse', 'Risorse di classe e riposi',
+    (resRows || '<p class="vt-a-note">Nessuna risorsa: aggiungi es. Ira, '
+      + 'Ispirazione bardica, Punti stregoneria, Forma selvatica.</p>')
+    + '<div class="vt-a-row">'
+    + '<button type="button" class="ghost" data-vta="rest" data-arg="breve">'
+    + 'Riposo breve: recupera risorse</button>'
+    + '<button type="button" class="ghost" data-vta="rest" data-arg="lungo">'
+    + 'Riposo lungo: recupera risorse</button></div>'
+    + '<p class="vt-a-note">Qui si recuperano solo le risorse elencate. '
+    + 'PF, slot e Dadi Vita restano al riposo della scheda '
+    + '(finestrella PF → Riposo lungo completo).</p>'
+    + '<form class="vt-a-form" data-vta-form="res-add">'
+    + '<input id="vta-res-name" type="text" placeholder="Risorsa (es. Ira)" '
+    + 'aria-label="Nome risorsa" autocomplete="off">'
+    + '<input id="vta-res-max" type="number" min="0" value="2" '
+    + 'aria-label="Quantità massima">'
+    + '<select id="vta-res-recover" aria-label="Recupero">'
+    + '<option value="lungo">riposo lungo</option>'
+    + '<option value="breve">riposo breve</option>'
+    + '<option value="turno">inizio turno</option>'
+    + '<option value="manuale">manuale</option></select>'
+    + '<button type="submit" class="ghost">Aggiungi</button></form>');
+
+  /* 5. Preparati: selezione rapida dalle righe scheda */
+  var rows = Array.isArray(c.spellRows) ? c.spellRows : [];
+  var cantrips = rows.filter(function(r){ return r.name && r.level === 0; });
+  var spells = rows.filter(function(r){ return r.name && r.level > 0; });
+  var selected = d.prepared.selected;
+  var over = d.prepared.limit > 0 && selected.length > d.prepared.limit;
+  html += vtASection('preparati', 'Incantesimi preparati · selezione rapida',
+    '<div class="vt-a-row"><label>Limite preparati (0 = nessun limite) '
+    + '<input type="number" min="0" max="60" value="' + d.prepared.limit
+    + '" data-vta-change="prep-limit" aria-label="Limite incantesimi preparati">'
+    + '</label><span class="vt-a-tag' + (over ? ' warn' : '') + '">'
+    + selected.length + (d.prepared.limit ? '/' + d.prepared.limit : '')
+    + ' preparati</span>'
+    + '<button type="button" class="vt-a-mini" data-vta="prep-all">Tutti</button>'
+    + '<button type="button" class="vt-a-mini" data-vta="prep-none">Nessuno</button></div>'
+    + (over ? '<p class="vt-a-note vt-a-warn">Oltre il limite dichiarato: '
+      + 'il master può lasciarlo così o correggere limite/selezione.</p>' : '')
+    + (cantrips.length ? '<p class="vt-a-note">Trucchetti sempre pronti: '
+      + h(cantrips.map(function(r){ return r.name; }).join(', ')) + '.</p>' : '')
+    + (spells.length
+      ? '<div class="vt-a-seg" role="group" aria-label="Seleziona preparati">'
+        + spells.map(function(r){
+            var key = vtAPreparedKey(r), on = selected.indexOf(key) >= 0;
+            return '<button type="button" class="vt-a-chip' + (on ? ' on' : '')
+              + '" data-vta="prep-toggle" data-arg="' + h(key)
+              + '" aria-pressed="' + on + '">' + (on ? '◆ ' : '')
+              + h(r.name) + ' · ' + r.level + '°</button>';
+          }).join('') + '</div>'
+      : '<p class="vt-a-note">Nessun incantesimo di livello 1+ sulle righe '
+        + 'della scheda: scrivili lì, poi selezionali qui.</p>'));
+
+  /* 6. Attacchi multipli e azioni leggendarie */
+  var a = d.attacks;
+  html += vtASection('attacchi', 'Attacchi multipli e azioni leggendarie',
+    '<div class="vt-a-row vt-a-item"><span class="vt-a-grow"><strong>Attacchi '
+    + 'nel turno</strong> · usati ' + a.multiUsed + '/' + a.multiMax + '</span>'
+    + '<button type="button" class="vt-a-mini" data-vta="atk-step" '
+    + 'data-arg="multi" data-delta="1">Attacca</button>'
+    + '<button type="button" class="vt-a-mini" data-vta="atk-step" '
+    + 'data-arg="multi" data-delta="-1" aria-label="Un attacco in meno">−1</button>'
+    + '<label>Max<input type="number" min="1" max="20" value="' + a.multiMax
+    + '" data-vta-change="atk-max-multi" aria-label="Attacchi massimi per turno">'
+    + '</label></div>'
+    + '<div class="vt-a-row vt-a-item"><span class="vt-a-grow"><strong>Azioni '
+    + 'leggendarie</strong> · usate ' + a.legendaryUsed + '/' + a.legendaryMax
+    + '</span>'
+    + '<button type="button" class="vt-a-mini" data-vta="atk-step" '
+    + 'data-arg="legendary" data-delta="1">Usa</button>'
+    + '<button type="button" class="vt-a-mini" data-vta="atk-step" '
+    + 'data-arg="legendary" data-delta="-1" aria-label="Una leggendaria in meno">−1</button>'
+    + '<label>Max<input type="number" min="0" max="20" value="' + a.legendaryMax
+    + '" data-vta-change="atk-max-legendary" aria-label="Azioni leggendarie massime">'
+    + '</label></div>'
+    + '<div class="vt-a-row"><button type="button" class="ghost" '
+    + 'data-vta="atk-reset">Nuovo turno: ripristina entrambi</button></div>'
+    + '<label class="vt-a-field"><span class="vt-a-label">Nota azioni '
+    + 'leggendarie / multiattacco</span>'
+    + '<input type="text" value="' + h(a.note) + '" data-vta-change="atk-note" '
+    + 'placeholder="Es. coda 2 azioni, ali 2 azioni…" aria-label="Nota attacchi">'
+    + '</label>');
+
+  /* 7. Danni: profilo + applicazione corretta */
+  var prof = d.damageProfile;
+  var kindOf = function(t){
+    return prof.immune.indexOf(t) >= 0 ? 'immunita'
+      : prof.resist.indexOf(t) >= 0 ? 'resistenza'
+      : prof.vulnerable.indexOf(t) >= 0 ? 'vulnerabilita' : 'normale';
+  };
+  var calc = vtADamageCalc(vtAForm.dmgAmount, vtAForm.dmgType, prof,
+    vtAForm.dmgOverride);
+  html += vtASection('danni', 'Danni: resistenze, vulnerabilità, immunità',
+    '<p class="vt-a-note">Tocca un tipo per farlo ruotare: normale → '
+    + 'resistenza → vulnerabilità → immunità.</p>'
+    + '<div class="vt-a-seg" role="group" aria-label="Profilo danni">'
+    + VTA_DAMAGE_TYPES.map(function(t){
+        var k = kindOf(t);
+        return '<button type="button" class="vt-a-chip vt-a-dmg-' + k
+          + '" data-vta="dmg-cycle" data-arg="' + h(t)
+          + '" aria-label="' + h(t) + ': ' + k + '">' + h(t)
+          + (k === 'resistenza' ? ' ½' : k === 'vulnerabilita' ? ' ×2'
+            : k === 'immunita' ? ' immune' : '') + '</button>';
+      }).join('') + '</div>'
+    + '<form class="vt-a-form" data-vta-form="dmg-apply">'
+    + '<input id="vta-dmg-amount" type="number" min="0" value="'
+    + (vtAForm.dmgAmount || '') + '" placeholder="Danni" '
+    + 'data-vta-input="dmg-amount" aria-label="Quantità danni">'
+    + '<select id="vta-dmg-type" data-vta-change="dmg-type" aria-label="Tipo di danno">'
+    + VTA_DAMAGE_TYPES.map(function(t){
+        return '<option' + (t === vtAForm.dmgType ? ' selected' : '') + '>'
+          + h(t) + '</option>'; }).join('') + '</select>'
+    + '<select id="vta-dmg-override" data-vta-change="dmg-override" '
+    + 'aria-label="Correzione master">'
+    + [['auto','automatico dal profilo'],['normale','master: pieno'],
+       ['resistenza','master: resistenza'],['vulnerabilita','master: vulnerabilità'],
+       ['immunita','master: immune']].map(function(o){
+        return '<option value="' + o[0] + '"'
+          + (vtAForm.dmgOverride === o[0] ? ' selected' : '') + '>'
+          + o[1] + '</option>'; }).join('') + '</select>'
+    + '<button type="submit" class="act">Applica a ' + h(c.name || 'PG') + '</button>'
+    + '</form>'
+    + '<p class="vt-a-note" id="vta-dmg-preview" role="status">Anteprima: '
+    + calc.amount + ' ' + h(calc.type) + ' → <strong>' + calc.final
+    + '</strong> (' + h(calc.label) + '). PF temporanei assorbono prima; '
+    + 'a 0 PF concentrazione termina.</p>');
+
+  /* 8. Monete, peso, ingombro */
+  var coins = Array.isArray(c.coins) ? c.coins : [0,0,0,0,0];
+  var carry = vtACarryCalc(c, d);
+  html += vtASection('monete', 'Monete, peso e ingombro',
+    '<div class="vt-a-coins">' + VTA_COIN_NAMES.map(function(n, i){
+        return '<div class="vt-a-coin"><span>' + n + '</span>'
+          + '<button type="button" class="vt-a-mini" data-vta="coin-step" '
+          + 'data-arg="' + i + '" data-delta="-1" aria-label="Meno ' + n + '">−</button>'
+          + '<input type="number" min="0" value="' + (coins[i] || 0)
+          + '" data-vta-change="coin-set" data-id="' + i
+          + '" aria-label="Monete ' + n + '">'
+          + '<button type="button" class="vt-a-mini" data-vta="coin-step" '
+          + 'data-arg="' + i + '" data-delta="1" aria-label="Più ' + n + '">+</button>'
+          + '</div>';
+      }).join('') + '</div>'
+    + '<p class="vt-a-note">Totale: <strong>' + vtAFmt(vtACoinValueMo(coins))
+    + ' MO</strong> · ' + vtACoinCount(coins) + ' monete · peso monete '
+    + vtAFmt(vtACoinWeightKg(coins)) + ' kg.</p>'
+    + '<form class="vt-a-form" data-vta-form="coin-spend">'
+    + '<input id="vta-spend-mo" type="number" min="0" step="0.01" value="'
+    + h(vtAForm.spendMo) + '" placeholder="Spendi (MO)" '
+    + 'aria-label="Importo da spendere in monete d’oro">'
+    + '<button type="submit" class="ghost">Spendi e fai resto</button></form>'
+    + '<div class="vt-a-row vt-a-item"><span class="vt-a-grow"><strong>Peso '
+    + 'totale ' + vtAFmt(carry.totalKg) + ' kg</strong> su '
+    + vtAFmt(carry.capacityKg) + ' kg (' + carry.pct + '%) · '
+    + h(carry.status) + '<br><span class="vt-a-note">Oggetti '
+    + vtAFmt(carry.itemsKg) + ' kg + monete ' + vtAFmt(carry.coinsKg)
+    + ' kg. Capacità ' + (carry.auto ? 'automatica Forza × 7,5 kg'
+      : 'impostata a mano') + '.</span></span>'
+    + '<label>Capacità kg (0=auto)<input type="number" min="0" step="0.5" value="'
+    + (d.carry.capacityKg || 0) + '" data-vta-change="carry-capacity" '
+    + 'aria-label="Capacità di carico in kg, zero automatica"></label>'
+    + '<button type="button" class="vt-a-chip' + (d.carry.coinWeight ? ' on' : '')
+    + '" data-vta="carry-coinweight" aria-pressed="' + !!d.carry.coinWeight
+    + '">Conta peso monete</button></div>'
+    + d.carry.items.map(function(i){
+        return '<div class="vt-a-row vt-a-item"><span class="vt-a-grow">'
+          + h(i.name) + '</span>'
+          + '<label>kg<input type="number" min="0" step="0.1" value="' + i.kg
+          + '" data-vta-change="item-kg" data-id="' + h(i.id)
+          + '" aria-label="Peso di ' + h(i.name) + '"></label>'
+          + '<label>×<input type="number" min="1" value="' + i.qty
+          + '" data-vta-change="item-qty" data-id="' + h(i.id)
+          + '" aria-label="Quantità di ' + h(i.name) + '"></label>'
+          + '<button type="button" class="vt-a-mini" data-vta="item-del" '
+          + 'data-arg="' + h(i.id) + '" aria-label="Rimuovi ' + h(i.name)
+          + '">✕</button></div>';
+      }).join('')
+    + '<form class="vt-a-form" data-vta-form="item-add">'
+    + '<input id="vta-item-name" type="text" placeholder="Oggetto" '
+    + 'aria-label="Nome oggetto" autocomplete="off">'
+    + '<input id="vta-item-kg" type="number" min="0" step="0.1" placeholder="kg" '
+    + 'aria-label="Peso in kg">'
+    + '<input id="vta-item-qty" type="number" min="1" value="1" '
+    + 'aria-label="Quantità">'
+    + '<button type="submit" class="ghost">Aggiungi</button></form>'
+    + '<div class="vt-a-row"><button type="button" class="ghost" '
+    + 'data-vta="item-import">Importa righe da Equipaggiamento (0 kg, da pesare)</button></div>'
+    + '<p class="vt-a-note">Il testo Equipaggiamento della scheda non viene '
+    + 'pesato da solo: i pesi li dichiara il master qui sopra.</p>');
+
+  html += '<div class="vt-a-row vt-a-footer">'
+    + '<button type="button" class="ghost" data-vta="undo"'
+    + (vtAHistory.length ? '' : ' disabled') + '>Annulla ultima modifica Tavolo'
+    + (vtAHistory.length ? ' (' + h(vtAHistory[vtAHistory.length - 1].label) + ')' : '')
+    + '</button>'
+    + '<button type="button" class="act" data-vta="close">Chiudi</button>'
+    + '</div></div>';
+  return html;
+}
+
+function vtAPortraitHtml(c, big){
+  if(c && c.portrait)
+    return '<img class="vt-a-portrait' + (big ? ' big' : '') + '" src="'
+      + c.portrait + '" alt="Ritratto di ' + vtAEsc(c.name || 'personaggio') + '">';
+  var initials = String((c && c.name) || '?').trim().split(/\s+/)
+    .slice(0, 2).map(function(w){ return w.charAt(0).toUpperCase(); }).join('') || '?';
+  return '<div class="vt-a-portrait vt-a-portrait-empty' + (big ? ' big' : '')
+    + '" aria-hidden="true">' + vtAEsc(initials) + '</div>';
+}
+function vtARenderPortrait(){
+  var chars = vtACharacters();
+  var c = chars[vtAPortraitIndex] || vtAChar() || {};
+  var h = vtAEsc;
+  return '<div class="vt-a-root vt-a-portrait-view"><h2>'
+    + h(c.name || 'Senza nome') + '</h2>'
+    + vtAPortraitHtml(c, true)
+    + '<p class="vt-a-note vt-a-center">' + h(vtACharLine(c)) + '</p>'
+    + '<div class="vt-a-stats">'
+    + '<span>CA <strong>' + (c.armorClass || 10) + '</strong></span>'
+    + '<span>PF <strong>' + (c.hpCurrent || 0) + '/' + (c.hpMax || 0)
+    + (c.hpTemp ? ' +' + c.hpTemp : '') + '</strong></span>'
+    + '<span>Iniziativa <strong>' + (vtAInitBonus(c) >= 0 ? '+' : '')
+    + vtAInitBonus(c) + '</strong></span>'
+    + '<span>Percezione passiva <strong>' + vtAPassive(c) + '</strong></span>'
+    + '</div>'
+    + ((c.conditions || []).length
+      ? '<p class="vt-a-msg">Condizioni: ' + h(c.conditions.join(', ')) + '</p>' : '')
+    + (c.concentration
+      ? '<p class="vt-a-msg">Concentrazione: ' + h(c.concentration) + '</p>' : '')
+    + (!c.portrait ? '<p class="vt-a-note">Nessun ritratto sulla scheda: '
+      + 'aggiungilo da Strumenti e aggiunte → Ritratto.</p>' : '')
+    + '<div class="vt-a-row">'
+    + '<button type="button" class="ghost" data-vta="master">Vista master</button>'
+    + '<button type="button" class="ghost" data-vta="back-table">Tavolo e interfaccia</button>'
+    + '<button type="button" class="act" data-vta="close">Chiudi</button>'
+    + '</div></div>';
+}
+function vtARenderMaster(){
+  var chars = vtACharacters(), h = vtAEsc;
+  var store = vtAEnsureStore();
+  var current = store.initiativeGroup[store.turnIndex];
+  return '<div class="vt-a-root"><h2>Vista master</h2>'
+    + '<p class="vt-a-note">Round gruppo ' + store.round
+    + (current ? ' · turno di <strong>' + h(current.name) + '</strong>' : '')
+    + '. PF correggibili qui; la scheda attiva non cambia.</p>'
+    + (vtALastMsg ? '<p class="vt-a-msg" role="status">' + h(vtALastMsg) + '</p>' : '')
+    + '<div class="vt-a-master-grid">'
+    + chars.map(function(c, i){
+        var d = vtACharDataFor(c, i);
+        var res = d.resources.filter(function(r){ return r.spent < r.max; })
+          .map(function(r){ return r.name + ' ' + (r.max - r.spent) + '/' + r.max; });
+        return '<article class="vt-a-master-card">'
+          + vtAPortraitHtml(c, false)
+          + '<strong>' + h(c.name || 'Senza nome') + '</strong>'
+          + '<span class="vt-a-note">' + h(vtACharLine(c)) + '</span>'
+          + '<span>CA ' + (c.armorClass || 10) + ' · Iniz. '
+          + (vtAInitBonus(c) >= 0 ? '+' : '') + vtAInitBonus(c)
+          + ' · Perc. ' + vtAPassive(c) + '</span>'
+          + '<span class="vt-a-master-hp">'
+          + '<button type="button" class="vt-a-mini" data-vta="master-hp" '
+          + 'data-arg="' + i + '" data-delta="-1" aria-label="Un danno a '
+          + h(c.name || 'PG') + '">−</button>'
+          + '<strong>PF ' + (c.hpCurrent || 0) + '/' + (c.hpMax || 0)
+          + (c.hpTemp ? ' +' + c.hpTemp : '') + '</strong>'
+          + '<button type="button" class="vt-a-mini" data-vta="master-hp" '
+          + 'data-arg="' + i + '" data-delta="1" aria-label="Una cura a '
+          + h(c.name || 'PG') + '">+</button></span>'
+          + ((c.conditions || []).length
+            ? '<span class="vt-a-tag warn">' + h(c.conditions.join(', ')) + '</span>' : '')
+          + (c.concentration
+            ? '<span class="vt-a-tag">Conc.: ' + h(c.concentration) + '</span>' : '')
+          + (res.length ? '<span class="vt-a-note">' + h(res.join(' · ')) + '</span>' : '')
+          + '<button type="button" class="ghost" data-vta="portrait-open" '
+          + 'data-arg="' + i + '">Ritratto grande</button>'
+          + '</article>';
+      }).join('')
+    + '</div><div class="vt-a-row">'
+    + '<button type="button" class="ghost" data-vta="ini-next">Turno successivo ▶</button>'
+    + '<button type="button" class="ghost" data-vta="back-table">Tavolo e interfaccia</button>'
+    + '<button type="button" class="act" data-vta="close">Chiudi</button>'
+    + '</div></div>';
+}
+
+function vtAShow(html){
+  var dlg = document.getElementById('dialog');
+  var scroll = dlg ? dlg.scrollTop : 0;
+  var ae = document.activeElement;
+  var sig = ae && ae.dataset && ae.dataset.vta
+    ? {a: ae.dataset.vta, arg: ae.dataset.arg || '', id: ae.dataset.id || ''}
+    : null;
+  var shown = false;
+  try {
+    if(typeof showDialog === 'function'){ showDialog(html); shown = true; }
+  } catch(e) { shown = false; }
+  if(!shown){
+    /* Fallback senza base: dialog proprio, mai schermo morto. */
+    var back = document.getElementById('dialog-backdrop');
+    if(back && dlg){ dlg.innerHTML = html; back.hidden = false; shown = true; }
+  }
+  if(dlg && scroll) dlg.scrollTop = scroll;
+  if(sig && dlg){
+    var el = Array.prototype.slice.call(
+      dlg.querySelectorAll('[data-vta]')).filter(function(x){
+        return x.dataset.vta === sig.a
+          && (x.dataset.arg || '') === sig.arg
+          && (x.dataset.id || '') === sig.id; })[0];
+    if(el && el.focus) el.focus({preventScroll: true});
+  }
+  return shown;
+}
+function vtARerender(){
+  vtAShow(vtAView === 'master' ? vtARenderMaster()
+    : vtAView === 'portrait' ? vtARenderPortrait() : vtARenderTable());
+}
+function vtAOpen(section){
+  vtAEnsureStore();
+  vtAApplyUi();
+  vtAPersist(); /* ancora subito store, chiavi PG e mirror */
+  vtAView = 'table';
+  if(section) vtAOpenSections[section] = true;
+  vtARerender();
+}
+function vtAPortraitOpen(index){
+  vtAPortraitIndex = index != null ? index
+    : (vtABaseState() ? vtABaseState().active : 0);
+  vtAView = 'portrait';
+  vtARerender();
+}
+function vtAMasterOpen(){ vtAView = 'master'; vtARerender(); }
+function vtAClose(){
+  try {
+    if(typeof closeDialog === 'function'){ closeDialog(false); return; }
+  } catch(e) { /* fallback sotto */ }
+  var back = document.getElementById('dialog-backdrop');
+  var dlg = document.getElementById('dialog');
+  if(back) back.hidden = true;
+  if(dlg) dlg.innerHTML = '';
+}
+
+/* ---------- Azioni dialog (delega propria, data-vta) ---------- */
+function vtAById(list, id){
+  return (list || []).filter(function(x){ return x.id === id; })[0] || null;
+}
+function vtAVal(id){
+  var el = document.getElementById(id);
+  return el ? el.value : '';
+}
+function vtACommit(label, msg){
+  vtAPersist();
+  if(msg){ vtALastMsg = msg; }
+  vtARerender();
+}
+function vtAHandleAction(action, arg, delta){
+  var store = vtAEnsureStore(), c = vtAChar() || {}, d = vtACharData();
+  var entry, item;
+  switch(action){
+    case 'close': vtAClose(); return;
+    case 'back-table': vtAView = 'table'; vtARerender(); return;
+    case 'portrait': vtAPortraitOpen(); return;
+    case 'portrait-open': vtAPortraitOpen(Number(arg) || 0); return;
+    case 'master': vtAMasterOpen(); return;
+    case 'undo': vtAUndo(); vtARerender(); return;
+    case 'ui-theme': vtASetTheme(arg); vtARerender(); return;
+    case 'ui-dock': vtASetUi({dock: arg}, 'posizione dock'); vtARerender(); return;
+    case 'ui-anim': vtASetUi({anim: arg}, 'animazioni'); vtARerender(); return;
+    case 'ui-lefty':
+      vtASetUi({lefty: !store.ui.lefty}, 'controlli mancini'); vtARerender(); return;
+    case 'ui-onehand':
+      vtASetUi({oneHand: !store.ui.oneHand}, 'modalità una mano');
+      vtARerender(); return;
+    case 'dice-preset':
+      vtASetDiceHue(arg === 'auto' ? null : Number(arg)); vtARerender(); return;
+
+    case 'ini-next': vtANextTurn(1); vtARerender(); return;
+    case 'ini-prev': vtANextTurn(-1); vtARerender(); return;
+    case 'ini-sort': {
+      vtABefore('iniziativa ordinata');
+      var cur = store.initiativeGroup[store.turnIndex];
+      store.initiativeGroup = vtAInitiativeSort(store.initiativeGroup);
+      store.turnIndex = Math.max(0, store.initiativeGroup.indexOf(cur));
+      vtACommit('ordina', 'Iniziativa ordinata (spareggio Destrezza).');
+      return;
+    }
+    case 'ini-set': {
+      var idx = store.initiativeGroup.findIndex(function(e){ return e.id === arg; });
+      if(idx >= 0){
+        vtABefore('turno impostato a mano');
+        store.turnIndex = idx;
+        vtACommit('turno', 'Turno impostato a mano: '
+          + store.initiativeGroup[idx].name + ' (round ' + store.round + ').');
+      }
+      return;
+    }
+    case 'ini-del':
+      vtABefore('rimosso da iniziativa');
+      store.initiativeGroup = store.initiativeGroup.filter(function(e){
+        return e.id !== arg; });
+      store.turnIndex = Math.min(store.turnIndex,
+        Math.max(0, store.initiativeGroup.length - 1));
+      vtACommit('rimuovi', 'Rimosso dall’iniziativa.');
+      return;
+    case 'ini-clear':
+      vtABefore('iniziativa svuotata');
+      store.initiativeGroup = []; store.turnIndex = 0; store.round = 1;
+      vtACommit('svuota', 'Iniziativa svuotata, round azzerato.');
+      return;
+    case 'ini-round':
+      vtABefore('round corretto');
+      store.round = Math.max(1, store.round + (Number(arg) || 0));
+      vtACommit('round', 'Round gruppo: ' + store.round + '.');
+      return;
+    case 'ini-add-all': {
+      vtABefore('PG aggiunti in iniziativa');
+      var added = 0;
+      vtACharacters().forEach(function(ch, i){
+        var exists = store.initiativeGroup.some(function(e){
+          return e.charIndex === i; });
+        if(!exists){
+          store.initiativeGroup.push({id: vtAId('ini'),
+            name: ch.name || 'Senza nome', init: vtAInitBonus(ch),
+            dex: vtAInitBonus(ch), side: 'pg',
+            hp: ch.hpCurrent || 0, hpMax: ch.hpMax || 0,
+            charIndex: i, note: 'bonus iniziativa, tira e correggi'});
+          added++;
+        }
+      });
+      vtACommit('aggiungi PG', added
+        ? 'Aggiunti ' + added + ' PG col bonus iniziativa: tira e correggi i valori.'
+        : 'Tutti i PG sono già in iniziativa.');
+      return;
+    }
+    case 'ini-add-active-roll': {
+      vtABefore('iniziativa tirata');
+      var roll = 1 + Math.floor(Math.random() * 20);
+      var total = roll + vtAInitBonus(c);
+      var activeIdx = vtABaseState() ? vtABaseState().active : -1;
+      entry = store.initiativeGroup.filter(function(e){
+        return e.charIndex === activeIdx; })[0];
+      if(entry){ entry.init = total; entry.hp = c.hpCurrent || 0;
+        entry.hpMax = c.hpMax || 0; }
+      else store.initiativeGroup.push({id: vtAId('ini'),
+        name: c.name || 'Senza nome', init: total, dex: vtAInitBonus(c),
+        side: 'pg', hp: c.hpCurrent || 0, hpMax: c.hpMax || 0,
+        charIndex: activeIdx, note: ''});
+      vtACommit('tiro iniziativa', 'Iniziativa ' + (c.name || 'PG') + ': d20 '
+        + roll + ' → ' + total + '. Correggibile a mano.');
+      return;
+    }
+
+    case 'eff-start': vtAOnTurnStart(); vtARerender(); return;
+    case 'eff-end': vtAOnTurnEnd(); vtARerender(); return;
+    case 'eff-del':
+      vtABefore('effetto rimosso');
+      d.timedEffects = d.timedEffects.filter(function(e){ return e.id !== arg; });
+      vtACommit('effetto', 'Effetto rimosso.');
+      return;
+    case 'eff-step':
+      item = vtAById(d.timedEffects, arg);
+      if(item){
+        vtABefore('durata effetto corretta');
+        item.rounds = Math.max(0, Math.min(999, item.rounds + delta));
+        vtACommit('effetto', item.name + ': '
+          + (item.rounds ? item.rounds + ' round' : 'senza scadenza') + '.');
+      }
+      return;
+    case 'eff-import': {
+      vtABefore('effetti HUD importati');
+      var n = 0;
+      (c.effects || []).forEach(function(e){
+        if(e && e.name){
+          d.timedEffects.push({id: vtAId('eff'), name: String(e.name).slice(0, 120),
+            rounds: vtAInt(e.rounds, 0, 999, 0), expiry: 'inizio',
+            note: vtAStr(e.note, 300)});
+          n++;
+        }
+      });
+      d.timedEffects = d.timedEffects.slice(0, 30);
+      vtACommit('importa effetti', 'Importati ' + n + ' effetti HUD come '
+        + 'scadenza a inizio turno: correggi momento/durata, e rimuovi '
+        + 'gli originali dall’HUD per non scalarli due volte.');
+      return;
+    }
+
+    case 'rest': vtAOnRest(arg); vtARerender(); return;
+    case 'res-del':
+      vtABefore('risorsa rimossa');
+      d.resources = d.resources.filter(function(r){ return r.id !== arg; });
+      vtACommit('risorsa', 'Risorsa rimossa.');
+      return;
+    case 'res-step':
+      item = vtAById(d.resources, arg);
+      if(item){
+        vtABefore('risorsa ' + item.name);
+        item.spent = Math.max(0, item.spent + delta);
+        vtACommit('risorsa', item.name + ': rimaste '
+          + Math.max(0, item.max - item.spent) + '/' + item.max
+          + (item.spent > item.max ? ' (oltre il massimo: correggi a mano)' : '')
+          + '.');
+      }
+      return;
+
+    case 'prep-toggle': {
+      vtABefore('preparati modificati');
+      var pos = d.prepared.selected.indexOf(arg);
+      if(pos >= 0) d.prepared.selected.splice(pos, 1);
+      else d.prepared.selected.push(arg);
+      vtACommit('preparati', d.prepared.selected.length + ' incantesimi preparati'
+        + (d.prepared.limit ? ' su limite ' + d.prepared.limit : '') + '.');
+      return;
+    }
+    case 'prep-all':
+      vtABefore('preparati: tutti');
+      d.prepared.selected = (c.spellRows || [])
+        .filter(function(r){ return r.name && r.level > 0; })
+        .map(vtAPreparedKey);
+      vtACommit('preparati', 'Preparati tutti: ' + d.prepared.selected.length + '.');
+      return;
+    case 'prep-none':
+      vtABefore('preparati: nessuno');
+      d.prepared.selected = [];
+      vtACommit('preparati', 'Nessun incantesimo preparato.');
+      return;
+
+    case 'atk-step':
+      vtABefore(arg === 'multi' ? 'attacchi nel turno' : 'azioni leggendarie');
+      if(arg === 'multi')
+        d.attacks.multiUsed = Math.max(0, d.attacks.multiUsed + delta);
+      else
+        d.attacks.legendaryUsed = Math.max(0, d.attacks.legendaryUsed + delta);
+      vtACommit('attacchi', 'Attacchi ' + d.attacks.multiUsed + '/'
+        + d.attacks.multiMax + ' · leggendarie ' + d.attacks.legendaryUsed
+        + '/' + d.attacks.legendaryMax + '.');
+      return;
+    case 'atk-reset':
+      vtAOnTurnStart();
+      vtARerender();
+      return;
+
+    case 'dmg-cycle': {
+      vtABefore('profilo danni corretto');
+      var p = d.damageProfile;
+      var cur2 = p.immune.indexOf(arg) >= 0 ? 'immunita'
+        : p.resist.indexOf(arg) >= 0 ? 'resistenza'
+        : p.vulnerable.indexOf(arg) >= 0 ? 'vulnerabilita' : 'normale';
+      var next = cur2 === 'normale' ? 'resistenza'
+        : cur2 === 'resistenza' ? 'vulnerabilita'
+        : cur2 === 'vulnerabilita' ? 'immunita' : 'normale';
+      ['resist','vulnerable','immune'].forEach(function(k){
+        p[k] = p[k].filter(function(t){ return t !== arg; }); });
+      if(next === 'resistenza') p.resist.push(arg);
+      if(next === 'vulnerabilita') p.vulnerable.push(arg);
+      if(next === 'immunita') p.immune.push(arg);
+      vtACommit('profilo danni', arg + ': ' + next + '.');
+      return;
+    }
+
+    case 'coin-step': {
+      var ci = Number(arg) || 0;
+      vtABefore('monete modificate');
+      try {
+        if(typeof pushUndoOnce === 'function') pushUndoOnce('monete modificate');
+        else vtAPushBaseUndo('monete modificate');
+      } catch(e) { /* annulla Tavolo resta */ }
+      vtAUpdateChar(function(ch){
+        if(!Array.isArray(ch.coins)) ch.coins = [0,0,0,0,0];
+        ch.coins[ci] = Math.max(0, Math.min(999999999,
+          (ch.coins[ci] || 0) + delta));
+      });
+      vtACommit('monete', 'Monete: ' + vtAFmt(vtACoinValueMo(c.coins)) + ' MO totali.');
+      return;
+    }
+    case 'carry-coinweight':
+      vtABefore('peso monete');
+      d.carry.coinWeight = !d.carry.coinWeight;
+      vtACommit('peso', 'Peso monete ' + (d.carry.coinWeight ? 'contato' : 'ignorato') + '.');
+      return;
+    case 'item-del':
+      vtABefore('oggetto rimosso');
+      d.carry.items = d.carry.items.filter(function(i){ return i.id !== arg; });
+      vtACommit('oggetto', 'Oggetto rimosso dall’elenco peso.');
+      return;
+    case 'item-import': {
+      vtABefore('equipaggiamento importato');
+      var lines = String(c.equipment || '').split(/[\n;]+/)
+        .map(function(s){ return s.trim(); }).filter(Boolean);
+      if(lines.length === 1 && lines[0].indexOf(',') >= 0)
+        lines = lines[0].split(',').map(function(s){ return s.trim(); })
+          .filter(Boolean);
+      var addedItems = 0;
+      lines.slice(0, 40).forEach(function(name){
+        if(!d.carry.items.some(function(i){
+          return vtANorm(i.name) === vtANorm(name); })){
+          d.carry.items.push({id: vtAId('ogg'), name: name.slice(0, 120),
+            kg: 0, qty: 1});
+          addedItems++;
+        }
+      });
+      vtACommit('importa oggetti', addedItems
+        ? 'Importati ' + addedItems + ' oggetti a 0 kg: imposta i pesi a mano.'
+        : 'Nessuna riga nuova da Equipaggiamento.');
+      return;
+    }
+    case 'master-hp': {
+      var mi = Number(arg) || 0, mc = vtACharacters()[mi];
+      if(mc){
+        vtABefore('PF master ' + (mc.name || ''));
+        if(delta < 0){
+          var ab = Math.min(mc.hpTemp || 0, 1);
+          mc.hpTemp = (mc.hpTemp || 0) - ab;
+          mc.hpCurrent = Math.max(0, mc.hpCurrent - (1 - ab));
+          if(mc.hpCurrent === 0) mc.concentration = '';
+        } else mc.hpCurrent = Math.min(mc.hpMax, mc.hpCurrent + 1);
+        vtABaseSave(); vtARenderHud();
+        vtACommit('PF master', (mc.name || 'PG') + ': PF '
+          + mc.hpCurrent + '/' + mc.hpMax + '.');
+      }
+      return;
+    }
+  }
+}
+function vtAHandleChange(kind, el){
+  var store = vtAEnsureStore(), c = vtAChar() || {}, d = vtACharData();
+  var id = el.dataset.id, item;
+  switch(kind){
+    case 'dice-hue':
+      vtASetDiceHue(vtAInt(el.value, 0, 359, 216)); vtARerender(); return;
+    case 'ini-init':
+      item = vtAById(store.initiativeGroup, id);
+      if(item){ vtABefore('iniziativa corretta');
+        item.init = vtAInt(el.value, -20, 60, item.init);
+        vtACommit('iniziativa', item.name + ': iniziativa ' + item.init + '.'); }
+      return;
+    case 'ini-hp':
+      item = vtAById(store.initiativeGroup, id);
+      if(item){ vtABefore('PF iniziativa corretti');
+        item.hp = vtAInt(el.value, 0, 9999, item.hp);
+        vtACommit('PF', item.name + ': PF ' + item.hp + '/' + item.hpMax + '.'); }
+      return;
+    case 'eff-expiry':
+      item = vtAById(d.timedEffects, id);
+      if(item){ vtABefore('scadenza effetto');
+        item.expiry = el.value === 'fine' ? 'fine' : 'inizio';
+        vtACommit('effetto', item.name + ' scade a ' + item.expiry + ' turno.'); }
+      return;
+    case 'res-max':
+      item = vtAById(d.resources, id);
+      if(item){ vtABefore('massimo risorsa');
+        item.max = vtAInt(el.value, 0, 999, item.max);
+        vtACommit('risorsa', item.name + ': massimo ' + item.max + '.'); }
+      return;
+    case 'res-recover':
+      item = vtAById(d.resources, id);
+      if(item){ vtABefore('recupero risorsa');
+        item.recover = el.value;
+        vtACommit('risorsa', item.name + ': recupero ' + el.value + '.'); }
+      return;
+    case 'prep-limit':
+      vtABefore('limite preparati');
+      d.prepared.limit = vtAInt(el.value, 0, 60, 0);
+      vtACommit('preparati', 'Limite preparati: '
+        + (d.prepared.limit || 'nessuno') + '.');
+      return;
+    case 'atk-max-multi':
+      vtABefore('attacchi massimi');
+      d.attacks.multiMax = vtAInt(el.value, 1, 20, 1);
+      vtACommit('attacchi', 'Attacchi per turno: max ' + d.attacks.multiMax + '.');
+      return;
+    case 'atk-max-legendary':
+      vtABefore('leggendarie massime');
+      d.attacks.legendaryMax = vtAInt(el.value, 0, 20, 3);
+      vtACommit('attacchi', 'Azioni leggendarie: max '
+        + d.attacks.legendaryMax + '.');
+      return;
+    case 'atk-note':
+      vtABefore('nota attacchi');
+      d.attacks.note = vtAStr(el.value, 300);
+      vtACommit('attacchi', 'Nota attacchi salvata.');
+      return;
+    case 'dmg-type': vtAForm.dmgType = el.value; vtARerender(); return;
+    case 'dmg-override': vtAForm.dmgOverride = el.value; vtARerender(); return;
+    case 'coin-set': {
+      var ci = Number(id) || 0;
+      vtABefore('monete corrette');
+      vtAUpdateChar(function(ch){
+        if(!Array.isArray(ch.coins)) ch.coins = [0,0,0,0,0];
+        ch.coins[ci] = vtAInt(el.value, 0, 999999999, 0);
+      });
+      vtACommit('monete', 'Monete: ' + vtAFmt(vtACoinValueMo(c.coins)) + ' MO totali.');
+      return;
+    }
+    case 'carry-capacity':
+      vtABefore('capacità carico');
+      d.carry.capacityKg = vtAClamp(el.value, 0, 9999, 0);
+      vtACommit('peso', 'Capacità: ' + (d.carry.capacityKg
+        ? vtAFmt(d.carry.capacityKg) + ' kg' : 'automatica') + '.');
+      return;
+    case 'item-kg':
+      item = vtAById(d.carry.items, id);
+      if(item){ vtABefore('peso oggetto');
+        item.kg = vtAClamp(el.value, 0, 9999, 0);
+        vtACommit('peso', item.name + ': ' + vtAFmt(item.kg) + ' kg.'); }
+      return;
+    case 'item-qty':
+      item = vtAById(d.carry.items, id);
+      if(item){ vtABefore('quantità oggetto');
+        item.qty = vtAInt(el.value, 1, 9999, 1);
+        vtACommit('peso', item.name + ' ×' + item.qty + '.'); }
+      return;
+  }
+}
+function vtAHandleForm(kind){
+  var store = vtAEnsureStore(), c = vtAChar() || {}, d = vtACharData();
+  if(kind === 'ini-add'){
+    var name = vtAVal('vta-ini-name').trim();
+    if(!name){ vtALastMsg = 'Scrivi un nome per l’iniziativa.'; vtARerender(); return; }
+    vtABefore('aggiunto in iniziativa');
+    var hpMax = vtAInt(vtAVal('vta-ini-hp'), 0, 9999, 0);
+    store.initiativeGroup.push({id: vtAId('ini'), name: name.slice(0, 80),
+      init: vtAInt(vtAVal('vta-ini-init'), -20, 60, 0), dex: 0,
+      side: vtAVal('vta-ini-side') || 'nemico', hp: hpMax, hpMax: hpMax,
+      charIndex: -1, note: ''});
+    vtACommit('iniziativa', name + ' aggiunto/a in iniziativa.');
+  } else if(kind === 'eff-add'){
+    var ename = vtAVal('vta-eff-name').trim();
+    if(!ename){ vtALastMsg = 'Scrivi il nome dell’effetto.'; vtARerender(); return; }
+    vtABefore('effetto aggiunto');
+    d.timedEffects.push({id: vtAId('eff'), name: ename.slice(0, 120),
+      rounds: vtAInt(vtAVal('vta-eff-rounds'), 0, 999, 0),
+      expiry: vtAVal('vta-eff-expiry') === 'fine' ? 'fine' : 'inizio', note: ''});
+    d.timedEffects = d.timedEffects.slice(0, 30);
+    vtACommit('effetto', 'Effetto aggiunto: ' + ename + '.');
+  } else if(kind === 'res-add'){
+    var rname = vtAVal('vta-res-name').trim();
+    if(!rname){ vtALastMsg = 'Scrivi il nome della risorsa.'; vtARerender(); return; }
+    vtABefore('risorsa aggiunta');
+    d.resources.push({id: vtAId('ris'), name: rname.slice(0, 80),
+      max: vtAInt(vtAVal('vta-res-max'), 0, 999, 0), spent: 0,
+      recover: vtAVal('vta-res-recover') || 'lungo', note: ''});
+    vtACommit('risorsa', 'Risorsa aggiunta: ' + rname + '.');
+  } else if(kind === 'dmg-apply'){
+    vtAForm.dmgAmount = vtAInt(vtAVal('vta-dmg-amount'), 0, 99999, 0);
+    vtAForm.dmgType = vtAVal('vta-dmg-type') || vtAForm.dmgType;
+    vtAForm.dmgOverride = vtAVal('vta-dmg-override') || 'auto';
+    if(vtAForm.dmgAmount <= 0){
+      vtALastMsg = 'Quantità danni 0: scrivi quanti danni applicare.';
+      vtARerender(); return;
+    }
+    vtAApplyDamage(vtAForm.dmgAmount, vtAForm.dmgType, vtAForm.dmgOverride);
+    vtARerender();
+  } else if(kind === 'coin-spend'){
+    vtAForm.spendMo = vtAVal('vta-spend-mo');
+    var amount = Number(String(vtAForm.spendMo).replace(',', '.')) || 0;
+    var next = vtACoinSpendCalc(c.coins, amount);
+    if(!next){
+      vtALastMsg = 'Spesa non possibile: importo nullo o fondi insufficienti ('
+        + vtAFmt(vtACoinValueMo(c.coins)) + ' MO disponibili).';
+      vtARerender(); return;
+    }
+    vtABefore('spesa ' + vtAFmt(amount) + ' MO');
+    vtAPushBaseUndo('spesa ' + vtAFmt(amount) + ' MO');
+    vtAUpdateChar(function(ch){ ch.coins = next; });
+    vtAForm.spendMo = '';
+    vtACommit('spesa', 'Spesi ' + vtAFmt(amount) + ' MO; restano '
+      + vtAFmt(vtACoinValueMo(next)) + ' MO, monete riordinate nelle '
+      + 'denominazioni maggiori (correggibili con gli stepper).');
+  } else if(kind === 'item-add'){
+    var iname = vtAVal('vta-item-name').trim();
+    if(!iname){ vtALastMsg = 'Scrivi il nome dell’oggetto.'; vtARerender(); return; }
+    vtABefore('oggetto aggiunto');
+    d.carry.items.push({id: vtAId('ogg'), name: iname.slice(0, 120),
+      kg: vtAClamp(vtAVal('vta-item-kg'), 0, 9999, 0),
+      qty: vtAInt(vtAVal('vta-item-qty'), 1, 9999, 1)});
+    vtACommit('oggetto', 'Oggetto aggiunto: ' + iname + '.');
+  }
+}
+
+/* ---------- Init: delega, animazioni pagina/HUD, tema sistema ---------- */
+var vtAInitDone = false;
+function vtAInit(){
+  if(typeof document === 'undefined' || vtAInitDone) return;
+  vtAInitDone = true;
+  vtAEnsureStore();
+  vtAApplyUi();
+  document.addEventListener('click', function(e){
+    var btn = e.target.closest && e.target.closest('[data-vta]');
+    if(!btn || btn.disabled) return;
+    vtAHandleAction(btn.dataset.vta, btn.dataset.arg || '',
+      Number(btn.dataset.delta) || 0);
+  });
+  document.addEventListener('change', function(e){
+    var el = e.target.closest && e.target.closest('[data-vta-change]');
+    if(el) vtAHandleChange(el.dataset.vtaChange, el);
+  });
+  document.addEventListener('input', function(e){
+    var el = e.target.closest && e.target.closest('[data-vta-input]');
+    if(!el) return;
+    if(el.dataset.vtaInput === 'dmg-amount'){
+      vtAForm.dmgAmount = vtAInt(el.value, 0, 99999, 0);
+      var prev = document.getElementById('vta-dmg-preview');
+      if(prev){
+        var calc = vtADamageCalc(vtAForm.dmgAmount, vtAForm.dmgType,
+          vtACharData().damageProfile, vtAForm.dmgOverride);
+        prev.innerHTML = 'Anteprima: ' + calc.amount + ' '
+          + vtAEsc(calc.type) + ' → <strong>' + calc.final + '</strong> ('
+          + vtAEsc(calc.label) + '). PF temporanei assorbono prima; '
+          + 'a 0 PF concentrazione termina.';
+      }
+    }
+  });
+  document.addEventListener('submit', function(e){
+    var form = e.target.closest && e.target.closest('[data-vta-form]');
+    if(!form) return;
+    e.preventDefault();
+    vtAHandleForm(form.dataset.vtaForm);
+  });
+  document.addEventListener('toggle', function(e){
+    var sec = e.target.closest && e.target.closest('[data-vta-section]');
+    if(sec) vtAOpenSections[sec.dataset.vtaSection] = !!sec.open;
+  }, true);
+  /* Animazione cambio pagina senza toccare setPage: osserva
+     l'immagine della scheda. Solo opacity/transform brevi,
+     spenta con animazioni Off o prefers-reduced-motion. */
+  var img = document.getElementById('sheet-img');
+  if(img && typeof MutationObserver !== 'undefined'){
+    var first = true;
+    new MutationObserver(function(){
+      if(first){ first = false; return; }
+      if(vtAEnsureStore().ui.anim === 'off') return;
+      document.body.classList.remove('vt-a-page-in');
+      void document.body.offsetWidth;
+      document.body.classList.add('vt-a-page-in');
+      setTimeout(function(){
+        document.body.classList.remove('vt-a-page-in'); }, 650);
+    }).observe(img, {attributes: true, attributeFilter: ['src']});
+  }
+  try {
+    var mq = window.matchMedia('(prefers-color-scheme: dark)');
+    var onScheme = function(){
+      if(vtAEnsureStore().ui.theme === 'sistema') vtAApplyUi(); };
+    if(mq.addEventListener) mq.addEventListener('change', onScheme);
+    else if(mq.addListener) mq.addListener(onScheme);
+  } catch(e) { /* tema sistema resta quello all'avvio */ }
+}
+if(typeof document !== 'undefined'){
+  if(document.readyState === 'loading')
+    document.addEventListener('DOMContentLoaded', vtAInit);
+  else vtAInit();
+}
+/* Esposizione esplicita (utile se integrato in un bundle). */
+if(typeof window !== 'undefined'){
+  window.vtAOpen = vtAOpen;
+  window.vtAClose = vtAClose;
+  window.vtAPortraitOpen = vtAPortraitOpen;
+  window.vtAMasterOpen = vtAMasterOpen;
+  window.vtAApplyUi = vtAApplyUi;
+  window.vtASetTheme = vtASetTheme;
+  window.vtASetDiceHue = vtASetDiceHue;
+  window.vtAOnRest = vtAOnRest;
+  window.vtAOnTurnStart = vtAOnTurnStart;
+  window.vtAOnTurnEnd = vtAOnTurnEnd;
+  window.vtANextTurn = vtANextTurn;
+  window.vtAApplyDamage = vtAApplyDamage;
+  window.vtAUndo = vtAUndo;
+  window.vtAInit = vtAInit;
+}
+if(typeof module !== 'undefined' && module.exports){
+  module.exports = {vtASanitizeStore, vtASanitizeCharData, vtASanitizeUi,
+    vtASanitizeInitiative, vtADamageCalc, vtACoinValueMo, vtACoinWeightKg,
+    vtACoinSpendCalc, vtACarryCalc, vtAInitiativeSort, vtATickEffects,
+    vtAResourcesAfterRest, vtAPreparedKey, vtANorm};
+}
+
+
+/* ===== Vai tutto: b-pen-dice-comp.js ===== */
+/* ============================================================
+   vtB — Penna, note a margine, dadi, compendio, homebrew
+   Snippet "vai tutto" B per Scheda D&D interattiva.
+   NON modifica la base: va caricato DOPO app.js (script separato
+   o concatenato in fondo). Usa solo globali esistenti, tutti
+   verificati con typeof: state, C, save, esc, norm, announce,
+   showToast, update, pushUndo, renderLabels, directTool,
+   setDirectTool, page, correctOcrText, ocrDictionary,
+   ocrNormalizeWord, wordAlternatives, learnPersonalDict,
+   diceState, diceRoll, diceClack, diceRenderControls,
+   renderDiceExtra, openDice, rollExpression, logRoll,
+   compItems, compById, compCat, compSub, compQuery, compShown,
+   compDetail, loadCompendio, compRenderList, compRenderDetail,
+   openCompendio, compAddToSheet, COMP_CATS, SPELLS.
+   Ingresso: vtBOpen() / vtBOpen('penna'|'note'|'dadi'|'compendio'|'homebrew')
+   Persistenza: state.extrasVaiTuttoB (globale) +
+   character.vaiTuttoB (per personaggio). ATTENZIONE: il
+   sanitizeState/sanitizeCharacter della base scarta i campi
+   sconosciuti al ricaricamento, quindi lo snippet specchia gli
+   stessi dati in localStorage 'scheda-vtB-v1' e li reidrata
+   all'avvio se mancano. Se in futuro la base li conserva, lo
+   specchio resta solo una copia di sicurezza coerente.
+   ============================================================ */
+(function(){
+'use strict';
+
+/* ---------- utilita' pure (testabili in node) ---------- */
+function vtBNorm(s){
+  return String(s==null?'':s).toLowerCase().normalize('NFD')
+    .replace(/[\u0300-\u036f]/g,'').replace(/[’‘]/g,"'");
+}
+function vtBEsc(s){
+  if(typeof esc==='function') return esc(s);
+  return String(s==null?'':s).replace(/[&<>"']/g,function(ch){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch];});
+}
+function vtBClamp(v,min,max,def){
+  var n=Number(v); if(!isFinite(n)) n=def;
+  return Math.max(min,Math.min(max,n));
+}
+function vtBStr(v,cap){ return typeof v==='string'?v.slice(0,cap||500):''; }
+function vtBId(prefix){
+  return (prefix||'vtB')+'-'+Date.now().toString(36)+'-'
+    +Math.random().toString(36).slice(2,7);
+}
+/* Distanza di edit pesata sulle confusioni OCR tipiche del
+   corsivo: rn/m, cl/d, vv/w, 0/o, 1/l/i, 5/s, 8/b, u/v, i/j,
+   doppie saltate, accenti. Costi bassi = scambi plausibili. */
+var vtBConfuse={'0':'o','o':'0','1':'li','l':'1i','i':'1lj','j':'i',
+  '5':'s','s':'5','8':'b','b':'8','u':'v','v':'u','c':'e','e':'c',
+  'a':'o','g':'q','q':'g','z':'2','2':'z','t':'f','f':'t','n':'m','m':'n'};
+function vtBEditDist(a,b,cap){
+  a=vtBNorm(a); b=vtBNorm(b);
+  if(Math.abs(a.length-b.length)>(cap||3)) return (cap||3)+1;
+  var prev=[],i,j;
+  for(j=0;j<=b.length;j++) prev[j]=j;
+  for(i=1;i<=a.length;i++){
+    var cur=[i],rowMin=i;
+    for(j=1;j<=b.length;j++){
+      var sub=prev[j-1]+(a[i-1]===b[j-1]?0
+        :((vtBConfuse[a[i-1]]||'').indexOf(b[j-1])>=0?0.4:1));
+      var del=prev[j]+(a[i-1]===a[i-2]?0.5:1);      /* doppia saltata */
+      var ins=cur[j-1]+(b[j-1]===b[j-2]?0.5:1);
+      var tra=(i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1])
+        ?prev[j-2]+0.6:99;                          /* trasposizione */
+      cur[j]=Math.min(sub,del,ins,tra);
+      if(cur[j]<rowMin) rowMin=cur[j];
+    }
+    if(rowMin>(cap||3)) return (cap||3)+1;
+    prev=cur;
+  }
+  /* fusioni corsive rn->m, cl->d, vv->w: sconto se la forma
+     fusa combacia meglio */
+  var fused=a.replace(/rn/g,'m').replace(/cl/g,'d').replace(/vv/g,'w');
+  if(fused!==a){
+    var d2=vtBEditDistRaw(fused,b);
+    if(d2+0.5<prev[b.length]) return d2+0.5;
+  }
+  return prev[b.length];
+}
+function vtBEditDistRaw(a,b){
+  var prev=[],i,j;
+  for(j=0;j<=b.length;j++) prev[j]=j;
+  for(i=1;i<=a.length;i++){
+    var cur=[i];
+    for(j=1;j<=b.length;j++)
+      cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));
+    prev=cur;
+  }
+  return prev[b.length];
+}
+function vtBCaseLike(source,target){
+  if(!source||!target) return target;
+  if(source===source.toUpperCase()&&source!==source.toLowerCase())
+    return target.toUpperCase();
+  if(source[0]===source[0].toUpperCase())
+    return target[0].toUpperCase()+target.slice(1);
+  return target;
+}
+/* Alternative rifinite per una parola: dizionario passato dal
+   chiamante (gioco + personale + compendio + scheda), correzioni
+   imparate in testa, poi distanza pesata, prefisso, sottoparola.
+   Ritorna [{word,score,why}] ordinate, senza la parola stessa. */
+function vtBWordSuggestions(word,dictWords,opts){
+  opts=opts||{};
+  var w=String(word||'').trim(); if(w.length<2) return [];
+  var n=vtBNorm(w), cap=opts.cursive?(w.length>=7?3:2):(w.length>=8?2.5:1.6);
+  var seen={},out=[];
+  function push(candidate,score,why){
+    if(!candidate) return;
+    var c=vtBCaseLike(w,String(candidate).trim());
+    var k=vtBNorm(c);
+    if(!k||k===n) return;
+    if(seen[k]!=null){ if(score<seen[k].score){seen[k].score=score;seen[k].why=why;} return; }
+    var e={word:c,score:score,why:why}; seen[k]=e; out.push(e);
+  }
+  var corr=opts.corrections||{};
+  if(corr[n]) push(corr[n].to||corr[n],-2,'correzione imparata');
+  var personal=opts.personal||{};
+  if(personal[n]) push(personal[n],-1,'dizionario personale');
+  (dictWords||[]).forEach(function(cand){
+    var c=String(cand||'').trim(); if(c.length<2) return;
+    var cn=vtBNorm(c); if(cn===n) return;
+    if(Math.abs(cn.length-n.length)>3) return;
+    var d=vtBEditDist(n,cn,cap);
+    if(d<=cap) push(c,d,d<1?'confusione OCR probabile':'simile');
+    else if(cn.indexOf(n)===0&&n.length>=3) push(c,cap+0.5,'inizia cosi\u2019');
+    else if(n.indexOf(cn)===0&&cn.length>=4) push(c,cap+0.7,'forma piu\u2019 corta');
+  });
+  out.sort(function(x,y){return x.score-y.score
+    ||Math.abs(x.word.length-w.length)-Math.abs(y.word.length-w.length)
+    ||x.word.localeCompare(y.word,'it');});
+  return out.slice(0,opts.limit||8);
+}
+/* Applica le correzioni imparate (parola intera, case preservato). */
+function vtBApplyCorrections(text,corrections){
+  if(!text||!corrections) return String(text||'');
+  return String(text).replace(/[A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF]+(?:['’][A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF]+)*/g,
+    function(token){
+      var hit=corrections[vtBNorm(token)];
+      if(!hit) return token;
+      return vtBCaseLike(token,hit.to||hit);
+    });
+}
+/* Corsivo: lettere staccate ricucite solo se formano una parola
+   nota del dizionario ("M a g o" -> "Mago"), mai a caso. */
+function vtBJoinSplitLetters(text,dictSet){
+  if(!text||!dictSet) return String(text||'');
+  return String(text).replace(/(?:\b[A-Za-z\u00C0-\u00FF]\s+){2,}[A-Za-z\u00C0-\u00FF]\b/g,
+    function(run){
+      var joined=run.replace(/\s+/g,'');
+      return dictSet.has(vtBNorm(joined))?joined:run;
+    });
+}
+
+/* ---------- dadi: espressioni, set, statistiche ---------- */
+function vtBParseDiceExpr(expr){
+  var s=String(expr||'').trim().toLowerCase().replace(/\s+/g,'');
+  if(!s) return null;
+  var mode='normal';
+  if(/(vantaggio|adv)$/.test(s)){mode='adv';s=s.replace(/(vantaggio|adv)$/,'');}
+  else if(/(svantaggio|dis)$/.test(s)){mode='dis';s=s.replace(/(svantaggio|dis)$/,'');}
+  var groups=[],re=/(\d*)d(\d+|%)/g,m,rest=s;
+  while((m=re.exec(s))!==null){
+    var sides=m[2]==='%'?100:parseInt(m[2],10);
+    var qty=m[1]===''?1:parseInt(m[1],10);
+    if(qty<1||qty>40||sides<2||sides>1000) return null;
+    groups.push({qty:qty,sides:sides});
+    if(groups.length>6) return null;
+  }
+  rest=s.replace(/(\d*)d(\d+|%)/g,'');
+  if(!groups.length||!/^[+-]?\d*(?:[+-]\d+)*$/.test(rest)) return null;
+  var mod=(rest.match(/[+-]\d+/g)||[]).reduce(function(a,x){return a+parseInt(x,10);},0);
+  if(/^\d+$/.test(rest)) mod+=parseInt(rest,10);
+  if(Math.abs(mod)>99) return null;
+  var label=groups.map(function(g){return g.qty+'d'+(g.sides===100?'%':g.sides);}).join('+')
+    +(mod?(mod>0?'+':'')+mod:'')
+    +(mode==='adv'?' vantaggio':mode==='dis'?' svantaggio':'');
+  /* Un solo gruppo d4/d6/d8/d10/d%/d12/d20 = animabile coi dadi 3D base
+     (qty max 10, mod -10..10, vantaggio solo d20). */
+  var baseTypes=[4,6,8,10,12,20];
+  var animatable=groups.length===1&&baseTypes.indexOf(groups[0].sides)>=0
+    &&groups[0].qty<=10&&Math.abs(mod)<=10
+    &&(mode==='normal'||groups[0].sides===20);
+  return {groups:groups,mod:mod,mode:mode,label:label,animatable:animatable};
+}
+function vtBDiceSetNormalize(raw){
+  if(!raw||typeof raw!=='object') return null;
+  var parsed=vtBParseDiceExpr(raw.expr||raw.label||'');
+  if(!parsed) return null;
+  return {id:vtBStr(raw.id,60)||vtBId('set'),
+    name:vtBStr(raw.name,60).trim()||parsed.label,
+    expr:parsed.label};
+}
+/* Raw d20 da detail del registro base: "d20 17 +5",
+   "d20 vantaggio [3, 17] -> 17 +5", "d20 fisico 20 +2",
+   "Dadi 1d20 vantaggio" detail "3 + 17 (scartato 3)". */
+function vtBParseD20Raw(entry){
+  if(!entry) return null;
+  var detail=String(entry.detail||''),label=String(entry.label||'');
+  var m=detail.match(/d20(?:\s+(?:vantaggio|svantaggio|fisico))?\s*(?:\[(\d+),\s*(\d+)\]\s*(?:→|->)\s*(\d+)|(\d+))/i);
+  if(m) return parseInt(m[3]||m[4],10);
+  if(/d20/.test(label)){
+    var nums=(detail.match(/\d+/g)||[]).map(Number)
+      .filter(function(x){return x>=1&&x<=20;});
+    var scartato=detail.match(/scartato\s*(\d+)/i);
+    if(nums.length===1) return nums[0];
+    if(nums.length>=2&&scartato){
+      var kept=nums.filter(function(x){return x!==parseInt(scartato[1],10);});
+      if(kept.length) return kept[0];
+    }
+    if(nums.length>=2&&/vantaggio/i.test(label)) return Math.max(nums[0],nums[1]);
+    if(nums.length>=2&&/svantaggio/i.test(label)) return Math.min(nums[0],nums[1]);
+  }
+  return null;
+}
+function vtBRollStats(rolls){
+  var list=(rolls||[]).filter(function(r){
+    return r&&typeof r.total==='number'&&isFinite(r.total);});
+  var st={count:list.length,mean:0,median:0,min:null,max:null,
+    crit:0,fumble:0,adv:0,dis:0,d20:[],hist:Array(20).fill(0),
+    byLabel:[],totals:list.map(function(r){return r.total;})};
+  if(!list.length) return st;
+  var sorted=st.totals.slice().sort(function(a,b){return a-b;});
+  st.min=sorted[0]; st.max=sorted[sorted.length-1];
+  st.mean=st.totals.reduce(function(a,b){return a+b;},0)/list.length;
+  st.median=sorted.length%2?sorted[(sorted.length-1)/2]
+    :(sorted[sorted.length/2-1]+sorted[sorted.length/2])/2;
+  var labels={};
+  list.forEach(function(r){
+    var raw=vtBParseD20Raw(r);
+    if(raw!=null&&raw>=1&&raw<=20){
+      st.d20.push(raw); st.hist[raw-1]++;
+      if(raw===20) st.crit++; if(raw===1) st.fumble++;
+    }
+    var text=(r.label||'')+' '+(r.detail||'');
+    if(/vantaggio/i.test(text)) st.adv++;
+    if(/svantaggio/i.test(text)) st.dis++;
+    var key=String(r.label||'Tiro').replace(/\s*\d+d\d+.*$/,'').slice(0,40)||'Tiro';
+    labels[key]=(labels[key]||0)+1;
+  });
+  st.byLabel=Object.keys(labels).map(function(k){return {label:k,n:labels[k]};})
+    .sort(function(a,b){return b.n-a.n;}).slice(0,6);
+  st.d20Mean=st.d20.length
+    ?st.d20.reduce(function(a,b){return a+b;},0)/st.d20.length:null;
+  return st;
+}
+
+/* ---------- tratti vettoriali compatti ---------- */
+/* Punti normalizzati 0..1000 sulla pagina. Semplificazione a
+   distanza minima + quantizzazione intera: un tratto di nota
+   resta in poche decine di caratteri "x,y;x,y". */
+function vtBSimplifyPoints(pts,minDist){
+  var out=[],last=null;
+  (pts||[]).forEach(function(p){
+    var x=Math.round(vtBClamp(p[0],0,1000,0)),y=Math.round(vtBClamp(p[1],0,1000,0));
+    if(!last||Math.hypot(x-last[0],y-last[1])>=(minDist||4)){
+      out.push([x,y]); last=[x,y];
+    }
+  });
+  var src=pts||[];
+  if(src.length&&out.length){
+    var end=[Math.round(vtBClamp(src[src.length-1][0],0,1000,0)),
+             Math.round(vtBClamp(src[src.length-1][1],0,1000,0))];
+    var tail=out[out.length-1];
+    if(tail[0]!==end[0]||tail[1]!==end[1]) out.push(end);
+  }
+  return out.slice(0,240);
+}
+function vtBStrokeEncode(stroke){
+  var pts=vtBSimplifyPoints(stroke.pts||[],4);
+  return {p:stroke.p===2?2:1,
+    c:vtBStr(stroke.c,16)||'#1e3a8a',
+    w:vtBClamp(stroke.w,1,6,2.2),
+    d:pts.map(function(p){return p[0]+','+p[1];}).join(';')};
+}
+function vtBStrokeDecode(raw){
+  if(!raw||typeof raw!=='object'||typeof raw.d!=='string') return null;
+  var pts=raw.d.split(';').map(function(pair){
+    var xy=pair.split(','); return [Number(xy[0]),Number(xy[1])];
+  }).filter(function(p){return isFinite(p[0])&&isFinite(p[1]);});
+  if(!pts.length) return null;
+  return {p:raw.p===2?2:1,c:vtBStr(raw.c,16)||'#1e3a8a',
+    w:vtBClamp(raw.w,1,6,2.2),pts:pts};
+}
+function vtBStrokeNear(stroke,x,y,tol){
+  var pts=stroke.pts||[];
+  for(var i=0;i<pts.length;i++)
+    if(Math.hypot(pts[i][0]-x,pts[i][1]-y)<=(tol||26)) return true;
+  for(var j=1;j<pts.length;j++){
+    var ax=pts[j-1][0],ay=pts[j-1][1],bx=pts[j][0],by=pts[j][1];
+    var dx=bx-ax,dy=by-ay,len2=dx*dx+dy*dy||1;
+    var t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/len2));
+    if(Math.hypot(ax+dx*t-x,ay+dy*t-y)<=(tol||26)) return true;
+  }
+  return false;
+}
+
+/* ---------- homebrew import/export ---------- */
+function vtBHomebrewSanitize(raw){
+  if(!raw||typeof raw!=='object') return null;
+  var name=vtBStr(raw.name,160).trim(); if(!name) return null;
+  var desc=vtBStr(raw.desc,20000);
+  return {id:/^[A-Za-z0-9_-]{1,60}$/.test(raw.id||'')?raw.id:vtBId('hb'),
+    name:name,cat:'Homebrew',
+    sub:vtBStr(raw.sub,120).trim()||'Homebrew',
+    summary:vtBStr(raw.summary,400)||desc.slice(0,400),
+    desc:desc};
+}
+function vtBHomebrewParseImport(text){
+  var parsed;
+  try{ parsed=JSON.parse(String(text||'')); }
+  catch(e){ return {ok:false,error:'JSON non leggibile: incolla il file intero.',items:[]}; }
+  var list=Array.isArray(parsed)?parsed
+    :(parsed&&Array.isArray(parsed.items)?parsed.items
+    :(parsed&&Array.isArray(parsed.homebrew)?parsed.homebrew:null));
+  if(!list) return {ok:false,error:'Formato non riconosciuto: serve {items:[...]} o un elenco.',items:[]};
+  var items=list.slice(0,200).map(vtBHomebrewSanitize).filter(Boolean);
+  if(!items.length) return {ok:false,error:'Nessuna voce homebrew valida nel file.',items:[]};
+  return {ok:true,items:items,skipped:list.length-items.length};
+}
+/* Unione senza duplicati (nome+tipo normalizzati); id in
+   collisione rigenerati. Ritorna {items,added,duplicates}. */
+function vtBHomebrewMerge(existing,incoming,replace){
+  var base=replace?[]:(existing||[]).map(vtBHomebrewSanitize).filter(Boolean);
+  var keys={},ids={};
+  base.forEach(function(i){keys[vtBNorm(i.name)+'|'+vtBNorm(i.sub)]=1;ids[i.id]=1;});
+  var added=0,duplicates=0;
+  (incoming||[]).forEach(function(raw){
+    var item=vtBHomebrewSanitize(raw); if(!item) return;
+    var key=vtBNorm(item.name)+'|'+vtBNorm(item.sub);
+    if(keys[key]){duplicates++;return;}
+    if(ids[item.id]) item.id=vtBId('hb');
+    keys[key]=1; ids[item.id]=1; base.unshift(item); added++;
+  });
+  return {items:base.slice(0,200),added:added,duplicates:duplicates};
+}
+
+/* ---------- compendio: filtri combinati + correlate ---------- */
+function vtBCompFilter(items,filter,favKeys,recentKeys){
+  filter=filter||{};
+  var words=vtBNorm(filter.query||'').split(/\s+/).filter(Boolean);
+  var cats=filter.cats||[],subs=filter.subs||[];
+  var fav={}; (favKeys||[]).forEach(function(k){fav[k]=1;});
+  var recent={}; (recentKeys||[]).forEach(function(k,i){recent[k]=i;});
+  var out=(items||[]).filter(function(i){
+    if(cats.length&&cats.indexOf(i.cat)<0) return false;
+    if(subs.length&&!subs.some(function(s){
+      return i.sub===s||String(i.sub||'').indexOf(s+' ·')===0;})) return false;
+    if(filter.onlyFav&&!fav[i._key||(i.cat+'/'+i.id)]) return false;
+    if(filter.onlyRecent&&recent[i._key||(i.cat+'/'+i.id)]==null) return false;
+    if(filter.meta){
+      var metaText=vtBNorm((i.meta||[]).map(function(m){return m.join(' ');}).join(' ')
+        +' '+(i.tags||[]).join(' ')+' '+i.sub);
+      if(vtBNorm(filter.meta).split(/\s+/).filter(Boolean)
+        .some(function(w){return metaText.indexOf(w)<0;})) return false;
+    }
+    if(words.length){
+      var hay=i._hay||vtBNorm(i.name+' '+i.cat+' '+i.sub+' '
+        +(i.summary||'')+' '+(i.tags||[]).join(' '));
+      var desc=vtBNorm(i.desc||'');
+      if(!words.every(function(w){return hay.indexOf(w)>=0||desc.indexOf(w)>=0;}))
+        return false;
+    }
+    return true;
+  });
+  if(filter.sort==='cat') out.sort(function(a,b){
+    return a.cat.localeCompare(b.cat,'it')||a.name.localeCompare(b.name,'it');});
+  else if(filter.sort==='recent') out.sort(function(a,b){
+    var ra=recent[a._key||(a.cat+'/'+a.id)],rb=recent[b._key||(b.cat+'/'+b.id)];
+    return (ra==null?999:ra)-(rb==null?999:rb);});
+  else out.sort(function(a,b){return a.name.localeCompare(b.name,'it');});
+  return out;
+}
+/* Correlate migliorate: riferimenti espliciti, stessa
+   sottocategoria/classe/scuola (meta), tag condivisi, parole del
+   nome, menzioni nella descrizione. Ogni voce porta il perche'. */
+function vtBRelated(item,items,limit){
+  if(!item) return [];
+  var stop={'della':1,'delle':1,'degli':1,'del':1,'di':1,'da':1,'il':1,'la':1,'le':1,'lo':1,'un':1,'una':1,'e':1,'a':1,'in':1,'con':1,'per':1,'su':1};
+  function tokens(s){return vtBNorm(s).split(/[^a-z0-9']+/).filter(function(w){
+    return w.length>=4&&!stop[w];});}
+  var nameTokens=tokens(item.name);
+  var myTags={}; (item.tags||[]).forEach(function(t){myTags[vtBNorm(t)]=t;});
+  var myMeta={};
+  (item.meta||[]).forEach(function(m){
+    if(/classe|scuola|livello|tipo/i.test(m[0]))
+      String(m[1]).split(/[,/]/).forEach(function(v){
+        v=v.trim(); if(v) myMeta[vtBNorm(v)]=m[0]+': '+v;});});
+  var explicit={}; (item.related||[]).forEach(function(id){explicit[id]=1;});
+  var descNorm=vtBNorm(item.desc||'');
+  var scored=[];
+  (items||[]).forEach(function(other){
+    if(!other||other===item) return;
+    if((other._key||other.id)===(item._key||item.id)&&other.cat===item.cat) return;
+    var score=0,reasons=[];
+    if(explicit[other.id]||explicit[other._key]){score+=50;reasons.push('riferimento nel manuale');}
+    if(other.cat===item.cat&&other.sub===item.sub){score+=14;reasons.push('stessa sottocategoria');}
+    else if(other.cat===item.cat){score+=5;reasons.push('stessa categoria');}
+    (other.meta||[]).forEach(function(m){
+      String(m[1]).split(/[,/]/).forEach(function(v){
+        var hit=myMeta[vtBNorm(v.trim())];
+        if(hit&&score<90){score+=12;if(reasons.indexOf(hit)<0)reasons.push(hit);}});});
+    var sharedTags=(other.tags||[]).filter(function(t){return myTags[vtBNorm(t)];});
+    if(sharedTags.length){score+=Math.min(18,sharedTags.length*6);
+      reasons.push('tag: '+sharedTags.slice(0,2).join(', '));}
+    var otherTokens=tokens(other.name);
+    var sharedName=nameTokens.filter(function(t){return otherTokens.indexOf(t)>=0;});
+    if(sharedName.length){score+=sharedName.length*8;reasons.push('nome simile');}
+    if(descNorm&&vtBNorm(other.name).length>=5
+      &&descNorm.indexOf(vtBNorm(other.name))>=0){
+      score+=16;reasons.push('citata nella descrizione');}
+    if(other.chapter&&item.chapter&&other.chapter===item.chapter) score+=2;
+    if(score>=10) scored.push({item:other,score:score,why:reasons.slice(0,3).join(' · ')});
+  });
+  scored.sort(function(a,b){return b.score-a.score
+    ||a.item.name.localeCompare(b.item.name,'it');});
+  return scored.slice(0,limit||12);
+}
+/* Dove va una voce del compendio quando si tocca "Aggiungi".
+   null = lascia fare alla base. */
+function vtBAddTargetFor(item){
+  if(!item) return null;
+  var cat=item.cat||'',sub=item.sub||'',name=item.name||'';
+  if(cat==='Sottoclassi') return {field:'subclass',kind:'set',
+    also:{field:'classFeatures',line:'Sottoclasse: '+name}};
+  if(cat==='Classi') return {field:'clazz',kind:'set-or-append'};
+  if(cat==='Specie') return {field:'species',kind:'set-or-append'};
+  if(cat==='Background') return {field:'background',kind:'set-or-append'};
+  if(cat==='Opzioni'){
+    if(/supplica|manovra|metamagia|opzioni di classe/i.test(sub))
+      return {field:'classFeatures',kind:'append',prefix:sub+': '};
+    return {field:'classFeatures',kind:'append',prefix:'Opzione: '};
+  }
+  if(/privileg|tratto di classe|caratteristica di classe/i.test(sub+' '+cat))
+    return {field:'classFeatures',kind:'append',prefix:'Privilegio: '};
+  if(/tratto.*specie|specie/i.test(sub)&&cat==='Homebrew')
+    return {field:'speciesTraits',kind:'append',prefix:''};
+  if(cat==='Homebrew'&&/sottoclasse/i.test(sub))
+    return {field:'subclass',kind:'set',
+      also:{field:'classFeatures',line:'Sottoclasse: '+name}};
+  if(cat==='Homebrew'&&/privileg|opzione|supplica|manovra|metamagia|stile/i.test(sub))
+    return {field:'classFeatures',kind:'append',prefix:sub+': '};
+  return null;
+}
+function vtBAppendLineUnique(text,line){
+  var cur=String(text||'');
+  var lines=cur.split('\n').map(function(l){return vtBNorm(l.trim());});
+  if(lines.indexOf(vtBNorm(String(line).trim()))>=0) return {text:cur,added:false};
+  return {text:(cur?cur.replace(/\n*$/,'\n'):'')+line,added:true};
+}
+
+/* ---------- stato e persistenza difensiva ---------- */
+var vtBMirrorKey='scheda-vtB-v1';
+var vtBTab='penna';
+var vtBFilter={query:'',cats:[],subs:[],meta:'',onlyFav:false,
+  onlyRecent:false,sort:'name'};
+var vtBResults=null,vtBRelatedFor=null,vtBMsg='';
+var vtBMargin={on:false,erase:false,color:'#1e3a8a',width:2.2,
+  drawing:null,show:true};
+var vtBDefaultSets=[
+  {id:'set-vantaggio',name:'Vantaggio',expr:'1d20 vantaggio'},
+  {id:'set-attacco',name:'Attacco',expr:'1d20+5'},
+  {id:'set-danni',name:'Danni 2d6+3',expr:'2d6+3'},
+  {id:'set-guarigione',name:'Guarigione',expr:'1d8+3'},
+  {id:'set-caratteristica',name:'Caratteristica 4d6',expr:'4d6'},
+  {id:'set-percentuale',name:'Percentuale',expr:'1d%'}];
+/* Preset materiale: la base conosce classico/ossidiana/perla/oro;
+   gli altri colori sono quei materiali + filtro CSS sul canvas
+   (classe body vtB-dice-<id>, vedi CSS). Numeri inclusi nel
+   filtro: dichiarato, e' il prezzo di non toccare il renderer. */
+var vtBDicePresets=[
+  {id:'classico',name:'Classico',material:'classico',sw:'#b3232a'},
+  {id:'ossidiana',name:'Ossidiana',material:'ossidiana',sw:'#241f33'},
+  {id:'perla',name:'Perla',material:'perla',sw:'#e8e2d4'},
+  {id:'oro',name:'Oro',material:'oro',sw:'#c9971c'},
+  {id:'rubino',name:'Rubino',material:'classico',sw:'#8f0f2e'},
+  {id:'smeraldo',name:'Smeraldo',material:'classico',sw:'#0e7a4a'},
+  {id:'zaffiro',name:'Zaffiro',material:'classico',sw:'#1d4fa1'},
+  {id:'ametista',name:'Ametista',material:'classico',sw:'#6d3bbf'},
+  {id:'rame',name:'Rame',material:'oro',sw:'#a85b2a'},
+  {id:'ghiaccio',name:'Ghiaccio',material:'perla',sw:'#bfe0ea'}];
+var vtBSoundPresets=[
+  {id:'base',name:'Classico (base)'},{id:'legno',name:'Legno'},
+  {id:'vetro',name:'Vetro'},{id:'metallo',name:'Metallo'},
+  {id:'felpa',name:'Felpa morbida'},{id:'nessuno',name:'Nessuno'}];
+
+function vtBHasState(){
+  return typeof state!=='undefined'&&state&&Array.isArray(state.characters);
+}
+function vtBChar(){
+  if(typeof C==='function'){ try{ return C(); }catch(e){} }
+  return vtBHasState()?state.characters[state.active||0]:null;
+}
+function vtBExtrasDefaults(){
+  return {v:1,cursive:false,penHighlight:true,corrections:{},
+    dicePreset:'classico',soundPreset:'base',soundVolume:0.8,
+    compFilters:[],sessionRolls:[],sessionStart:0,marginShow:true};
+}
+function vtBSanitizeExtras(raw){
+  var x=vtBExtrasDefaults();
+  if(!raw||typeof raw!=='object') return x;
+  x.cursive=!!raw.cursive;
+  x.penHighlight=raw.penHighlight!==false;
+  x.marginShow=raw.marginShow!==false;
+  if(raw.corrections&&typeof raw.corrections==='object')
+    Object.keys(raw.corrections).slice(0,500).forEach(function(k){
+      var v=raw.corrections[k];
+      var to=typeof v==='string'?v:(v&&v.to);
+      if(typeof to==='string'&&to.trim())
+        x.corrections[vtBNorm(k).slice(0,60)]={
+          to:to.slice(0,60),n:vtBClamp(v&&v.n,1,999,1)};
+    });
+  if(vtBDicePresets.some(function(p){return p.id===raw.dicePreset;}))
+    x.dicePreset=raw.dicePreset;
+  if(vtBSoundPresets.some(function(p){return p.id===raw.soundPreset;}))
+    x.soundPreset=raw.soundPreset;
+  x.soundVolume=vtBClamp(raw.soundVolume,0,1,0.8);
+  x.compFilters=(Array.isArray(raw.compFilters)?raw.compFilters:[])
+    .slice(0,30).map(function(f){
+      if(!f||typeof f!=='object') return null;
+      return {id:vtBStr(f.id,60)||vtBId('filtro'),
+        name:vtBStr(f.name,60).trim()||'Filtro',
+        query:vtBStr(f.query,200),
+        cats:(Array.isArray(f.cats)?f.cats:[]).filter(function(c){
+          return typeof c==='string';}).slice(0,16),
+        subs:(Array.isArray(f.subs)?f.subs:[]).filter(function(c){
+          return typeof c==='string';}).slice(0,16),
+        meta:vtBStr(f.meta,120),onlyFav:!!f.onlyFav,
+        onlyRecent:!!f.onlyRecent,
+        sort:['name','cat','recent'].indexOf(f.sort)>=0?f.sort:'name',
+        baseCat:vtBStr(f.baseCat,40),baseSub:vtBStr(f.baseSub,120)};
+    }).filter(Boolean);
+  x.sessionRolls=(Array.isArray(raw.sessionRolls)?raw.sessionRolls:[])
+    .slice(0,200).filter(function(r){
+      return r&&typeof r.total==='number'&&isFinite(r.total);})
+    .map(function(r){return {at:+r.at||0,label:vtBStr(r.label,200),
+      detail:vtBStr(r.detail,500),total:r.total};});
+  x.sessionStart=+raw.sessionStart||0;
+  return x;
+}
+function vtBCharDefaults(){
+  return {v:1,marginNotes:[],diceSets:null};
+}
+function vtBSanitizeCharExtras(raw){
+  var x=vtBCharDefaults();
+  if(!raw||typeof raw!=='object') return x;
+  x.marginNotes=(Array.isArray(raw.marginNotes)?raw.marginNotes:[])
+    .slice(0,600).map(vtBStrokeDecode).filter(Boolean)
+    .map(vtBStrokeEncode);
+  if(Array.isArray(raw.diceSets))
+    x.diceSets=raw.diceSets.slice(0,30).map(vtBDiceSetNormalize).filter(Boolean);
+  return x;
+}
+function vtBMirrorRead(){
+  try{
+    var raw=localStorage.getItem(vtBMirrorKey);
+    return raw?JSON.parse(raw):null;
+  }catch(e){ return null; }
+}
+function vtBMirrorWrite(){
+  if(!vtBHasState()) return;
+  try{
+    var chars={};
+    state.characters.forEach(function(ch,i){
+      if(ch&&ch.vaiTuttoB) chars[i+'|'+vtBNorm(ch.name||'')] =
+        vtBSanitizeCharExtras(ch.vaiTuttoB);
+    });
+    localStorage.setItem(vtBMirrorKey,JSON.stringify({
+      extras:vtBSanitizeExtras(state.extrasVaiTuttoB),chars:chars}));
+  }catch(e){/* quota: i dati restano in state finche' la base li conserva */}
+}
+/* Reidrata da specchio cio' che il sanitize della base ha
+   scartato; non sovrascrive mai dati gia' presenti in state. */
+function vtBHydrate(){
+  if(!vtBHasState()) return;
+  var mirror=vtBMirrorRead();
+  if(!state.extrasVaiTuttoB&&mirror&&mirror.extras)
+    state.extrasVaiTuttoB=mirror.extras;
+  state.extrasVaiTuttoB=vtBSanitizeExtras(state.extrasVaiTuttoB);
+  state.characters.forEach(function(ch,i){
+    if(!ch) return;
+    if(!ch.vaiTuttoB&&mirror&&mirror.chars)
+      ch.vaiTuttoB=mirror.chars[i+'|'+vtBNorm(ch.name||'')]||null;
+    ch.vaiTuttoB=vtBSanitizeCharExtras(ch.vaiTuttoB);
+    if(!ch.vaiTuttoB.diceSets)
+      ch.vaiTuttoB.diceSets=vtBDefaultSets.map(vtBDiceSetNormalize);
+  });
+  vtBMargin.show=state.extrasVaiTuttoB.marginShow!==false;
+}
+function vtBExtras(){
+  if(!vtBHasState()) return vtBExtrasDefaults();
+  if(!state.extrasVaiTuttoB) vtBHydrate();
+  return state.extrasVaiTuttoB;
+}
+function vtBCharExtras(){
+  var ch=vtBChar();
+  if(!ch) return vtBCharDefaults();
+  if(!ch.vaiTuttoB) vtBHydrate();
+  return ch.vaiTuttoB;
+}
+function vtBSave(immediate){
+  vtBMirrorWrite();
+  if(typeof save==='function'){ try{ save(!!immediate); }catch(e){} }
+}
+function vtBToast(msg){
+  vtBMsg=msg||'';
+  if(typeof showToast==='function'){ try{ showToast(msg); return; }catch(e){} }
+  if(typeof announce==='function'){ try{ announce(msg); }catch(e){} }
+}
+function vtBEl(id){ return typeof document!=='undefined'
+  ?document.getElementById(id):null; }
+
+/* ---------- dizionario per le alternative ---------- */
+function vtBDictWords(){
+  var words=[],seen={};
+  function add(w){
+    String(w||'').split(/[\s/]+/).forEach(function(part){
+      part=part.replace(/^[^A-Za-z\u00C0-\u00FF']+|[^A-Za-z\u00C0-\u00FF']+$/g,'');
+      var k=vtBNorm(part);
+      if(part.length>=3&&!seen[k]){seen[k]=1;words.push(part);}
+    });
+  }
+  if(typeof ocrDictionary==='function'){
+    try{ ocrDictionary().forEach(function(w){add(w);}); }catch(e){}
+  }
+  if(vtBHasState()&&state.personalDict)
+    Object.keys(state.personalDict).forEach(function(k){
+      add(state.personalDict[k]);});
+  if(typeof SPELLS!=='undefined'&&Array.isArray(SPELLS))
+    SPELLS.forEach(function(s){ if(s) add(s.name); });
+  if(typeof compItems!=='undefined'&&Array.isArray(compItems))
+    compItems.forEach(function(i){ add(i.name); (i.tags||[]).forEach(add); });
+  if(vtBHasState()&&(state.homebrew||[]).length)
+    state.homebrew.forEach(function(i){ add(i.name); });
+  var ch=vtBChar();
+  if(ch) ['name','clazz','subclass','species','background'].forEach(function(f){
+    add(ch[f]); });
+  return words;
+}
+function vtBSuggest(word){
+  var x=vtBExtras();
+  var out=vtBWordSuggestions(word,vtBDictWords(),{
+    cursive:x.cursive,corrections:x.corrections,
+    personal:(vtBHasState()&&state.personalDict)||{}});
+  /* Unisci le alternative della base, senza duplicati. */
+  if(typeof wordAlternatives==='function'){
+    try{
+      var have={}; out.forEach(function(s){have[vtBNorm(s.word)]=1;});
+      wordAlternatives(word).forEach(function(w){
+        if(!have[vtBNorm(w)]) out.push({word:w,score:3,why:'dizionario di gioco'});
+      });
+    }catch(e){}
+  }
+  return out.slice(0,8);
+}
+function vtBLearnCorrection(wrong,right){
+  wrong=String(wrong||'').trim(); right=String(right||'').trim();
+  if(!wrong||!right||vtBNorm(wrong)===vtBNorm(right)) return false;
+  var x=vtBExtras(),key=vtBNorm(wrong);
+  x.corrections[key]={to:right,n:((x.corrections[key]||{}).n||0)+1};
+  if(vtBHasState()){
+    state.personalDict=state.personalDict||{};
+    state.personalDict[vtBNorm(right)]=right;
+  }
+  if(typeof learnPersonalDict==='function'){
+    try{ learnPersonalDict(right); }catch(e){}
+  }
+  try{ if(typeof ocrDictCache!=='undefined') ocrDictCache=null; }catch(e){}
+  vtBSave();
+  return true;
+}
+
+/* ---------- wrapper difensivi sulla base ---------- */
+var vtBWrapped={};
+function vtBWrapAll(){
+  /* correctOcrText: dopo la correzione base applica correzioni
+     imparate e, in corsivo, ricuce lettere staccate note. */
+  if(!vtBWrapped.ocr&&typeof correctOcrText==='function'){
+    var origCorrect=correctOcrText;
+    try{
+      correctOcrText=function(text){
+        var out=origCorrect(text);
+        try{
+          var x=vtBExtras();
+          out=vtBApplyCorrections(out,x.corrections);
+          if(x.cursive){
+            var set=new Set(vtBDictWords().map(vtBNorm));
+            out=vtBJoinSplitLetters(out,set);
+            out=vtBApplyCorrections(out,x.corrections);
+          }
+        }catch(e){}
+        return out;
+      };
+      vtBWrapped.ocr=true;
+    }catch(e){}
+  }
+  /* logRoll: timbra i tiri di sessione (il registro base non ha
+     orari e tiene solo 60 voci). */
+  if(!vtBWrapped.log&&typeof logRoll==='function'){
+    var origLog=logRoll;
+    try{
+      logRoll=function(r){
+        try{
+          var x=vtBExtras();
+          if(!x.sessionStart) x.sessionStart=Date.now();
+          x.sessionRolls=[{at:Date.now(),label:String(r.label||''),
+            detail:String(r.detail||''),total:r.total}]
+            .concat(x.sessionRolls).slice(0,200);
+          vtBMirrorWrite();
+        }catch(e){}
+        return origLog(r);
+      };
+      vtBWrapped.log=true;
+    }catch(e){}
+  }
+  /* diceClack: preset suono nostri, altrimenti originale. */
+  if(!vtBWrapped.clack&&typeof diceClack==='function'){
+    var origClack=diceClack;
+    try{
+      diceClack=function(){
+        var preset=vtBExtras().soundPreset;
+        if(preset==='base') return origClack();
+        if(preset==='nessuno') return;
+        vtBPlayDiceSound(preset,3);
+      };
+      vtBWrapped.clack=true;
+    }catch(e){}
+  }
+  /* diceRoll: fruscio iniziale coerente col preset, poi base. */
+  if(!vtBWrapped.roll&&typeof diceRoll==='function'){
+    var origRoll=diceRoll;
+    try{
+      diceRoll=function(flick){
+        var preset=vtBExtras().soundPreset;
+        if(preset!=='base'&&preset!=='nessuno')
+          vtBPlayDiceSound(preset,5);
+        return origRoll(flick);
+      };
+      vtBWrapped.roll=true;
+    }catch(e){}
+  }
+  /* compAddToSheet: sottoclassi/privilegi/opzioni (e classe/
+     specie/background) vanno nei campi giusti, con annulla e
+     senza duplicati; tutto il resto resta alla base. */
+  if(!vtBWrapped.compAdd&&typeof compAddToSheet==='function'){
+    var origAdd=compAddToSheet;
+    try{
+      compAddToSheet=function(item){
+        var target=vtBAddTargetFor(item);
+        var ch=vtBChar();
+        if(!target||!ch) return origAdd(item);
+        var name=String(item.name||'').trim();
+        if(target.kind==='set'||target.kind==='set-or-append'){
+          var cur=String(ch[target.field]||'').trim();
+          if(vtBNorm(cur)===vtBNorm(name)){
+            vtBToast(name+' e\u2019 gia\u2019 sulla scheda.'); return;
+          }
+          if(target.kind==='set-or-append'&&cur
+             &&vtBNorm(cur).indexOf(vtBNorm(name))>=0){
+            vtBToast(name+' e\u2019 gia\u2019 sulla scheda.'); return;
+          }
+          if(typeof pushUndo==='function')
+            try{ pushUndo('aggiunta di '+name); }catch(e){}
+          var apply=function(c){
+            if(target.kind==='set'||!String(c[target.field]||'').trim())
+              c[target.field]=name;
+            else c[target.field]=String(c[target.field]).trim()+' / '+name;
+            if(target.also)
+              c[target.also.field]=vtBAppendLineUnique(
+                c[target.also.field],target.also.line).text;
+          };
+          if(typeof update==='function') update(apply);
+          else { apply(ch); vtBSave(); }
+          vtBToast(name+' aggiunto alla scheda'
+            +(cur&&target.kind==='set'?' (prima: '+cur+'; Annulla per tornare indietro)':'')+'.');
+          return;
+        }
+        /* append a privilegi/opzioni */
+        var line=(target.prefix||'')+name;
+        var summary=String(item.summary||'').trim();
+        if(summary&&summary.length<=180&&vtBNorm(summary).indexOf(vtBNorm(name))<0)
+          line+=' \u2014 '+summary.replace(/\s+/g,' ');
+        var before=String(ch[target.field]||'');
+        var res=vtBAppendLineUnique(before,line);
+        if(!res.added){ vtBToast(name+' e\u2019 gia\u2019 sulla scheda.'); return; }
+        if(typeof pushUndo==='function')
+          try{ pushUndo('aggiunta di '+name); }catch(e){}
+        var applyAppend=function(c){ c[target.field]=res.text; };
+        if(typeof update==='function') update(applyAppend);
+        else { applyAppend(ch); vtBSave(); }
+        vtBToast(name+' aggiunto a '
+          +(target.field==='speciesTraits'?'Tratti della specie':'Privilegi di classe')+'.');
+      };
+      vtBWrapped.compAdd=true;
+    }catch(e){}
+  }
+}
+
+/* ---------- suoni dadi WebAudio ---------- */
+var vtBAudio=null;
+function vtBPlayDiceSound(preset,hits){
+  if(vtBHasState()&&state.settings&&!state.settings.sound
+     &&preset!=='prova') return;
+  try{
+    var AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC) return;
+    vtBAudio=vtBAudio||new AC();
+    if(vtBAudio.state==='suspended') vtBAudio.resume();
+    var ctx=vtBAudio,vol=vtBExtras().soundVolume;
+    var conf={
+      legno:{type:'bandpass',freq:520,q:2.2,decay:0.09,noise:0.5,osc:'sine',of:210},
+      vetro:{type:'highpass',freq:3200,q:0.7,decay:0.16,noise:0.35,osc:'sine',of:2600},
+      metallo:{type:'bandpass',freq:2100,q:9,decay:0.28,noise:0.25,osc:'triangle',of:1750},
+      felpa:{type:'lowpass',freq:420,q:0.6,decay:0.12,noise:0.8,osc:'sine',of:120},
+      prova:{type:'bandpass',freq:700,q:2,decay:0.1,noise:0.5,osc:'sine',of:240}
+    }[preset]||{type:'bandpass',freq:700,q:2,decay:0.1,noise:0.5,osc:'sine',of:240};
+    var n=Math.max(1,Math.min(7,hits||3));
+    for(var i=0;i<n;i++){
+      (function(i){
+        var t=ctx.currentTime+i*(0.055+Math.random()*0.05);
+        var dur=conf.decay*(1-i*0.1);
+        /* rumore filtrato: l'urto */
+        var len=Math.max(1,Math.floor(ctx.sampleRate*dur));
+        var buf=ctx.createBuffer(1,len,ctx.sampleRate);
+        var data=buf.getChannelData(0);
+        for(var s=0;s<len;s++)
+          data[s]=(Math.random()*2-1)*Math.pow(1-s/len,2);
+        var src=ctx.createBufferSource(); src.buffer=buf;
+        var filter=ctx.createBiquadFilter();
+        filter.type=conf.type;
+        filter.frequency.value=conf.freq*(0.85+Math.random()*0.4);
+        filter.Q.value=conf.q;
+        var g=ctx.createGain();
+        g.gain.setValueAtTime(vol*0.5*conf.noise/(1+i*0.45),t);
+        g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+        src.connect(filter); filter.connect(g); g.connect(ctx.destination);
+        src.start(t);
+        /* risonanza del materiale */
+        var osc=ctx.createOscillator(),og=ctx.createGain();
+        osc.type=conf.osc;
+        osc.frequency.setValueAtTime(conf.of*(0.9+Math.random()*0.25),t);
+        osc.frequency.exponentialRampToValueAtTime(conf.of*0.72,t+dur);
+        og.gain.setValueAtTime(vol*0.16/(1+i*0.5),t);
+        og.gain.exponentialRampToValueAtTime(0.001,t+dur);
+        osc.connect(og); og.connect(ctx.destination);
+        osc.start(t); osc.stop(t+dur+0.02);
+      })(i);
+    }
+  }catch(e){}
+}
+function vtBApplyDicePreset(id){
+  var preset=vtBDicePresets.filter(function(p){return p.id===id;})[0]
+    ||vtBDicePresets[0];
+  vtBExtras().dicePreset=preset.id;
+  if(typeof diceState!=='undefined'&&diceState){
+    diceState.material=preset.material;
+    if(typeof renderDiceExtra==='function')
+      try{ renderDiceExtra(); }catch(e){}
+    if(typeof diceDraw==='function'&&diceState.dice&&diceState.dice.length)
+      try{ diceDraw(); }catch(e){}
+  }
+  if(typeof document!=='undefined'){
+    vtBDicePresets.forEach(function(p){
+      document.body.classList.toggle('vtB-dice-'+p.id,p.id===preset.id);});
+  }
+  vtBSave();
+  return preset;
+}
+
+/* ---------- evidenzia caselle scrivibili in Penna ---------- */
+function vtBSyncPenHighlight(){
+  if(typeof document==='undefined') return;
+  var tool=null;
+  try{ tool=(typeof directTool!=='undefined')?directTool:null; }catch(e){}
+  if(!tool&&document.body.classList.contains('direct-pen')) tool='pen';
+  var on=tool==='pen'&&vtBExtras().penHighlight;
+  document.body.classList.toggle('vtB-pen-highlight',!!on);
+  document.body.classList.toggle('vtB-cursive',!!vtBExtras().cursive);
+}
+
+/* ---------- note a margine: overlay sulla scheda ---------- */
+function vtBCurrentPage(){
+  try{ return (typeof page!=='undefined'&&page===2)?2:1; }
+  catch(e){ return 1; }
+}
+function vtBMarginStrokes(pageNo){
+  return vtBCharExtras().marginNotes
+    .map(vtBStrokeDecode).filter(Boolean)
+    .filter(function(s){return s.p===pageNo;});
+}
+function vtBDrawStrokes(ctx,strokes,w,h){
+  ctx.clearRect(0,0,w,h);
+  ctx.lineCap='round'; ctx.lineJoin='round';
+  strokes.forEach(function(s){
+    ctx.strokeStyle=s.c; ctx.fillStyle=s.c;
+    ctx.lineWidth=Math.max(1,s.w/1000*Math.min(w,h)*1.6);
+    if(s.pts.length===1){
+      ctx.beginPath();
+      ctx.arc(s.pts[0][0]/1000*w,s.pts[0][1]/1000*h,
+        ctx.lineWidth*0.7,0,Math.PI*2); ctx.fill();
+      return;
+    }
+    ctx.beginPath();
+    s.pts.forEach(function(p,i){
+      var x=p[0]/1000*w,y=p[1]/1000*h;
+      if(i===0) ctx.moveTo(x,y);
+      else{
+        var prev=s.pts[i-1];
+        ctx.quadraticCurveTo(prev[0]/1000*w,prev[1]/1000*h,
+          (prev[0]+p[0])/2000*w,(prev[1]+p[1])/2000*h);
+      }
+    });
+    var last=s.pts[s.pts.length-1];
+    ctx.lineTo(last[0]/1000*w,last[1]/1000*h);
+    ctx.stroke();
+  });
+}
+function vtBMarginCanvas(){
+  var sheet=vtBEl('sheet'); if(!sheet) return null;
+  var cv=vtBEl('vtB-margin-canvas');
+  if(!cv){
+    cv=document.createElement('canvas');
+    cv.id='vtB-margin-canvas';
+    cv.setAttribute('aria-hidden','true');
+    sheet.appendChild(cv);
+    vtBWireMarginCanvas(cv);
+  }
+  return cv;
+}
+function vtBRedrawMargin(){
+  var cv=vtBMarginCanvas(); if(!cv) return;
+  var sheet=vtBEl('sheet');
+  var w=sheet?sheet.clientWidth:0,h=sheet?sheet.clientHeight:0;
+  if(!w||!h) return;
+  var dpr=Math.min(2,window.devicePixelRatio||1);
+  if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){
+    cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr);
+  }
+  cv.style.display=vtBMargin.show?'':'none';
+  document.body.classList.toggle('vtB-margin-on',vtBMargin.on);
+  var ctx=cv.getContext&&cv.getContext('2d'); if(!ctx)return;
+  var strokes=vtBMarginStrokes(vtBCurrentPage());
+  if(vtBMargin.drawing) strokes=strokes.concat([vtBMargin.drawing]);
+  vtBDrawStrokes(ctx,strokes,cv.width,cv.height);
+}
+function vtBMarginPoint(cv,e){
+  var r=cv.getBoundingClientRect();
+  return [vtBClamp((e.clientX-r.left)/Math.max(1,r.width)*1000,0,1000,0),
+          vtBClamp((e.clientY-r.top)/Math.max(1,r.height)*1000,0,1000,0)];
+}
+function vtBWireMarginCanvas(cv){
+  cv.addEventListener('pointerdown',function(e){
+    if(!vtBMargin.on) return;
+    e.preventDefault(); e.stopPropagation();
+    try{ cv.setPointerCapture(e.pointerId); }catch(err){}
+    var p=vtBMarginPoint(cv,e);
+    if(vtBMargin.erase){ vtBMarginEraseAt(p); return; }
+    vtBMargin.drawing={p:vtBCurrentPage(),c:vtBMargin.color,
+      w:vtBMargin.width,pts:[p]};
+    vtBRedrawMargin();
+  });
+  cv.addEventListener('pointermove',function(e){
+    if(!vtBMargin.on) return;
+    e.preventDefault(); e.stopPropagation();
+    var p=vtBMarginPoint(cv,e);
+    if(vtBMargin.erase){
+      if(e.buttons||e.pointerType==='pen') vtBMarginEraseAt(p);
+      return;
+    }
+    if(!vtBMargin.drawing) return;
+    var pts=vtBMargin.drawing.pts,last=pts[pts.length-1];
+    if(Math.hypot(p[0]-last[0],p[1]-last[1])>=2.5){
+      pts.push(p); vtBRedrawMargin();
+    }
+  });
+  function end(e){
+    if(!vtBMargin.on||!vtBMargin.drawing) return;
+    e.preventDefault(); e.stopPropagation();
+    var stroke=vtBMargin.drawing; vtBMargin.drawing=null;
+    var x=vtBCharExtras();
+    x.marginNotes=x.marginNotes.concat([vtBStrokeEncode(stroke)]).slice(-600);
+    vtBSave();
+    vtBRedrawMargin();
+    vtBRefreshMarginCounts();
+  }
+  cv.addEventListener('pointerup',end);
+  cv.addEventListener('pointercancel',end);
+}
+function vtBMarginEraseAt(p){
+  var x=vtBCharExtras(),pageNo=vtBCurrentPage(),changed=false;
+  x.marginNotes=x.marginNotes.filter(function(raw){
+    var s=vtBStrokeDecode(raw);
+    if(s&&s.p===pageNo&&vtBStrokeNear(s,p[0],p[1],26)){
+      changed=true; return false;
+    }
+    return true;
+  });
+  if(changed){ vtBSave(); vtBRedrawMargin(); vtBRefreshMarginCounts(); }
+}
+function vtBMarginBar(){
+  var bar=vtBEl('vtB-margin-bar');
+  if(bar) return bar;
+  bar=document.createElement('div');
+  bar.id='vtB-margin-bar';
+  bar.innerHTML='<span class="vtB-margin-title">Note a margine</span>'
+    +'<button type="button" data-vtB-margin="pen" aria-pressed="true">Penna</button>'
+    +'<button type="button" data-vtB-margin="erase" aria-pressed="false">Gomma tratto</button>'
+    +'<button type="button" data-vtB-margin="undo">Annulla tratto</button>'
+    +'<button type="button" data-vtB-margin="done" class="vtB-margin-done">Fine</button>';
+  document.body.appendChild(bar);
+  bar.addEventListener('click',function(e){
+    var b=e.target.closest&&e.target.closest('[data-vtB-margin]');
+    if(!b) return;
+    var act=b.dataset.vtBMargin;
+    if(act==='pen') vtBMargin.erase=false;
+    if(act==='erase') vtBMargin.erase=true;
+    if(act==='undo'){
+      var x=vtBCharExtras(),pageNo=vtBCurrentPage();
+      for(var i=x.marginNotes.length-1;i>=0;i--){
+        var s=vtBStrokeDecode(x.marginNotes[i]);
+        if(s&&s.p===pageNo){ x.marginNotes.splice(i,1); break; }
+      }
+      vtBSave(); vtBRedrawMargin(); vtBRefreshMarginCounts();
+    }
+    if(act==='done') vtBMarginSet(false);
+    vtBMarginBarSync();
+  });
+  return bar;
+}
+function vtBMarginBarSync(){
+  var bar=vtBEl('vtB-margin-bar'); if(!bar) return;
+  bar.hidden=!vtBMargin.on;
+  bar.querySelectorAll('[data-vtB-margin]').forEach(function(b){
+    if(b.dataset.vtBMargin==='pen')
+      b.setAttribute('aria-pressed',String(!vtBMargin.erase));
+    if(b.dataset.vtBMargin==='erase')
+      b.setAttribute('aria-pressed',String(vtBMargin.erase));
+  });
+}
+function vtBMarginSet(on){
+  vtBMargin.on=!!on;
+  if(on){ vtBMargin.show=true; vtBExtras().marginShow=true; vtBSave(); }
+  vtBMarginBar(); vtBMarginBarSync(); vtBRedrawMargin();
+  if(typeof announce==='function')
+    try{ announce(on
+      ?'Note a margine: scrivi sulla scheda, i tratti restano sul personaggio. Tocca Fine per uscire.'
+      :'Note a margine chiuse.'); }catch(e){}
+}
+function vtBRefreshMarginCounts(){
+  var el=vtBEl('vtB-margin-counts');
+  if(el) el.textContent=vtBMarginCountsText();
+  var preview=vtBEl('vtB-note-preview');
+  if(preview) vtBDrawPreview(preview);
+}
+function vtBMarginCountsText(){
+  var all=vtBCharExtras().marginNotes.map(vtBStrokeDecode).filter(Boolean);
+  var p1=all.filter(function(s){return s.p===1;}).length;
+  var p2=all.filter(function(s){return s.p===2;}).length;
+  return 'Tratti salvati per '+(vtBChar()&&vtBChar().name||'questo personaggio')
+    +': pagina 1 \u00b7 '+p1+', pagina 2 \u00b7 '+p2+'.';
+}
+function vtBDrawPreview(cv){
+  var w=cv.clientWidth||300,h=cv.clientHeight||385;
+  var dpr=Math.min(2,window.devicePixelRatio||1);
+  if(cv.width!==Math.round(w*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);}
+  vtBDrawStrokes(cv.getContext('2d'),
+    vtBMarginStrokes(vtBCurrentPage()),cv.width,cv.height);
+}
+
+/* ---------- set dadi un tocco ---------- */
+function vtBRollSet(set){
+  var parsed=vtBParseDiceExpr(set&&set.expr);
+  if(!parsed){ vtBToast('Set non valido: controlla la formula.'); return; }
+  var name=(set&&set.name)||parsed.label;
+  if(parsed.animatable&&typeof diceState!=='undefined'
+     &&typeof openDice==='function'&&typeof diceRoll==='function'){
+    var g=parsed.groups[0];
+    diceState.type=g.sides===100?'d%':'d'+g.sides;
+    diceState.qty=parsed.mode==='normal'?g.qty:1;
+    diceState.mod=parsed.mod;
+    diceState.mode=parsed.mode;
+    vtBApplyDicePreset(vtBExtras().dicePreset);
+    vtBClose();
+    openDice();
+    if(typeof diceRenderControls==='function')
+      try{ diceRenderControls(); }catch(e){}
+    if(typeof renderDiceExtra==='function')
+      try{ renderDiceExtra(); }catch(e){}
+    setTimeout(function(){ try{ diceRoll(); }catch(e){} },60);
+    if(typeof announce==='function')
+      try{ announce('Set '+name+': '+parsed.label); }catch(e){}
+    return;
+  }
+  /* Multi-gruppo o fuori dai limiti 3D: tiro immediato registrato. */
+  var result=null;
+  if(typeof rollExpression==='function'){
+    try{ result=rollExpression(parsed.label.replace(/ (vantaggio|svantaggio)$/,''),
+      name); }catch(e){}
+  }
+  if(!result){
+    var total=parsed.mod,parts=[];
+    parsed.groups.forEach(function(gr){
+      var rolls=[];
+      for(var i=0;i<gr.qty;i++)
+        rolls.push(1+Math.floor(Math.random()*gr.sides));
+      total+=rolls.reduce(function(a,b){return a+b;},0);
+      parts.push(gr.qty+'d'+gr.sides+' ['+rolls.join(', ')+']');
+    });
+    result={label:name,total:total,
+      detail:parts.join(' + ')+(parsed.mod?' '+(parsed.mod>0?'+':'')+parsed.mod:'')};
+  } else result.label=name+' ('+parsed.label+')';
+  if(typeof logRoll==='function'){ try{ logRoll(result); }catch(e){} }
+  vtBToast(name+': '+result.total+' \u00b7 '+result.detail);
+  vtBRender();
+}
+function vtBCurrentDiceExpr(){
+  if(typeof diceState==='undefined'||!diceState) return '1d20';
+  var qty=diceState.mode==='normal'?diceState.qty:1;
+  return qty+diceState.type
+    +(diceState.mod?(diceState.mod>0?'+':'')+diceState.mod:'')
+    +(diceState.mode==='adv'?' vantaggio'
+      :diceState.mode==='dis'?' svantaggio':'');
+}
+
+/* ---------- compendio: caricamento e apertura voci ---------- */
+function vtBCompReady(){
+  return typeof compItems!=='undefined'&&Array.isArray(compItems);
+}
+function vtBEnsureComp(){
+  if(vtBCompReady()) return Promise.resolve(compItems);
+  if(typeof loadCompendio==='function'){
+    try{ return Promise.resolve(loadCompendio()); }catch(e){}
+  }
+  return Promise.reject(new Error('compendio non disponibile'));
+}
+function vtBCompCats(){
+  if(typeof COMP_CATS!=='undefined'&&Array.isArray(COMP_CATS))
+    return COMP_CATS.filter(function(c){
+      return ['Tutte','Preferiti','Recenti'].indexOf(c)<0;});
+  if(vtBCompReady())
+    return Array.from(new Set(compItems.map(function(i){return i.cat;})));
+  return ['Incantesimi','Specie','Classi','Sottoclassi','Background',
+    'Talenti','Equipaggiamento','Condizioni','Regole','Opzioni',
+    'Servizi','Creature','Lingue','Homebrew'];
+}
+function vtBOpenCompItem(item){
+  if(!item) return;
+  vtBRelatedFor=item;
+  vtBEnsureComp().then(function(){
+    var fresh=(typeof compById!=='undefined'&&compById[item._key||item.id])||item;
+    if(vtBHasState()){
+      state.compRecent=[fresh._key]
+        .concat((state.compRecent||[]).filter(function(k){return k!==fresh._key;}))
+        .slice(0,60);
+      vtBSave();
+    }
+    vtBClose();
+    var section=vtBEl('compendio');
+    if(section&&typeof compRenderDetail==='function'){
+      section.hidden=false;
+      compRenderDetail(fresh);
+      vtBInjectRelated();
+    } else if(typeof openCompendio==='function') openCompendio();
+  }).catch(function(){
+    vtBToast('Compendio non caricato: controlla la connessione e riprova.');
+  });
+}
+function vtBApplyBaseFilter(f){
+  /* Filtro salvato dal compendio base: categoria+sotto+ricerca. */
+  try{
+    if(typeof compCat!=='undefined') compCat=f.baseCat||'Tutte';
+    if(typeof compSub!=='undefined') compSub=f.baseSub||'';
+    if(typeof compQuery!=='undefined') compQuery=f.query||'';
+    if(typeof compShown!=='undefined') compShown=80;
+  }catch(e){}
+  var search=vtBEl('comp-search');
+  if(search) search.value=f.query||'';
+  vtBClose();
+  if(typeof openCompendio==='function'){
+    var p=openCompendio();
+    if(p&&p.then) p.then(function(){
+      try{ if(typeof compRenderList==='function') compRenderList(); }catch(e){}
+    });
+  }
+}
+
+/* ---------- homebrew: download / copia / condividi ---------- */
+function vtBHomebrewExportText(){
+  return JSON.stringify({
+    type:'scheda-dnd-homebrew',version:1,
+    exportedAt:new Date().toISOString(),
+    items:(vtBHasState()?(state.homebrew||[]):[])
+      .map(vtBHomebrewSanitize).filter(Boolean)
+  },null,2);
+}
+function vtBDownload(name,text){
+  var blob=new Blob([text],{type:'application/json'});
+  var url=URL.createObjectURL(blob);
+  var a=document.createElement('a');
+  a.href=url; a.download=name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){URL.revokeObjectURL(url);},4000);
+}
+function vtBImportHomebrew(text,replace){
+  var parsed=vtBHomebrewParseImport(text);
+  if(!parsed.ok){ vtBToast(parsed.error); return parsed; }
+  if(!vtBHasState()){ vtBToast('Scheda non pronta.'); return parsed; }
+  var merged=vtBHomebrewMerge(state.homebrew||[],parsed.items,replace);
+  state.homebrew=merged.items;
+  try{ if(typeof compItems!=='undefined'){ compItems=null; compById={}; } }catch(e){}
+  vtBSave(true);
+  vtBToast('Homebrew importate: '+merged.added+' nuove'
+    +(merged.duplicates?', '+merged.duplicates+' duplicate saltate':'')
+    +(parsed.skipped?', '+parsed.skipped+' non valide saltate':'')+'.');
+  vtBRender();
+  return parsed;
+}
+
+/* ---------- dialog vtB ---------- */
+function vtBTabsHtml(){
+  var tabs=[['penna','Penna'],['note','Note margini'],['dadi','Dadi'],
+    ['compendio','Compendio'],['homebrew','Homebrew']];
+  return '<div class="vtB-tabs" role="tablist" aria-label="Sezioni">'
+    +tabs.map(function(t){
+      return '<button type="button" role="tab" data-vtB-tab="'+t[0]+'"'
+        +' aria-selected="'+(vtBTab===t[0])+'"'
+        +' class="vtB-tab'+(vtBTab===t[0]?' vtB-on':'')+'">'+t[1]+'</button>';
+    }).join('')+'</div>';
+}
+function vtBChip(action,arg,label,on,extra){
+  return '<button type="button" class="vtB-chip'+(on?' vtB-on':'')+'"'
+    +' data-vtB-action="'+action+'" data-vtB-arg="'+vtBEsc(arg)+'"'
+    +' aria-pressed="'+!!on+'" '+(extra||'')+'>'+label+'</button>';
+}
+function vtBPennaHtml(){
+  var x=vtBExtras();
+  var tool='hand';
+  try{ tool=(typeof directTool!=='undefined'&&directTool)||'hand'; }catch(e){}
+  var dict=vtBHasState()?(state.personalDict||{}):{};
+  var dictWords=Object.keys(dict).sort(function(a,b){
+    return String(dict[a]).localeCompare(String(dict[b]),'it');});
+  var corrections=Object.keys(x.corrections);
+  return '<section class="vtB-sec"><h3>Penna e corsivo</h3>'
+    +'<p class="vtB-small">Strumento attuale: <strong>'
+    +(tool==='pen'?'Penna':tool==='eraser'?'Gomma':'Mano')+'</strong>. '
+    +'In corsivo il riconoscimento sbaglia soprattutto su rn/m, cl/d, '
+    +'doppie e accenti: qui sotto correggi una parola una volta e la '
+    +'scheda la impara per le prossime.</p>'
+    +'<div class="vtB-row">'
+    +vtBChip('toggle-cursive','',x.cursive?'Corsivo attivo':'Modalita\u2019 corsivo',x.cursive)
+    +vtBChip('toggle-highlight','',x.penHighlight?'Caselle scrivibili evidenziate':'Evidenzia caselle in Penna',x.penHighlight)
+    +'<button type="button" class="vtB-btn" data-vtB-action="activate-pen">Attiva Penna sulla scheda</button>'
+    +'</div>'
+    +'<label class="vtB-label" for="vtB-pen-text">Testo riconosciuto da rifinire</label>'
+    +'<textarea id="vtB-pen-text" rows="2" placeholder="Es. Marchio del Cacciatore, spada lunga\u2026"></textarea>'
+    +'<div class="vtB-row">'
+    +'<button type="button" class="vtB-btn" data-vtB-action="pen-analyze">Alternative per parola</button>'
+    +'<button type="button" class="vtB-ghost" data-vtB-action="pen-apply">Applica correzioni imparate</button>'
+    +'<button type="button" class="vtB-ghost" data-vtB-action="pen-copy">Copia testo</button>'
+    +'</div><div id="vtB-pen-words" aria-live="polite"></div>'
+    +'<h4>Correggi e insegna</h4>'
+    +'<div class="vtB-grid2">'
+    +'<input type="text" id="vtB-corr-wrong" placeholder="Come lo legge (es. Cacciatove)" aria-label="Parola letta male">'
+    +'<input type="text" id="vtB-corr-right" placeholder="Come deve essere (Cacciatore)" aria-label="Parola giusta">'
+    +'</div><div class="vtB-row">'
+    +'<button type="button" class="vtB-btn" data-vtB-action="corr-learn">Impara correzione</button>'
+    +'</div>'
+    +(corrections.length
+      ?'<p class="vtB-small">Correzioni imparate (tocca per dimenticare):</p><div class="vtB-row">'
+        +corrections.map(function(k){
+          return vtBChip('corr-delete',k,
+            vtBEsc(k)+' \u2192 '+vtBEsc(x.corrections[k].to)+' \u00d7',false);
+        }).join('')+'</div>'
+      :'<p class="vtB-small">Nessuna correzione imparata finora.</p>')
+    +'<h4>Dizionario personale ('+dictWords.length+')</h4>'
+    +'<div class="vtB-grid2">'
+    +'<input type="text" id="vtB-dict-word" placeholder="Nome o parola rara da imparare" aria-label="Parola da aggiungere al dizionario">'
+    +'<button type="button" class="vtB-ghost" data-vtB-action="dict-add">Aggiungi parola</button>'
+    +'</div>'
+    +(dictWords.length
+      ?'<div class="vtB-row vtB-scrollrow">'+dictWords.slice(0,80).map(function(k){
+          return vtBChip('dict-delete',k,vtBEsc(dict[k])+' \u00d7',false);
+        }).join('')+'</div>'
+        +(dictWords.length>80?'<p class="vtB-small">Prime 80 di '+dictWords.length+'.</p>':'')
+      :'<p class="vtB-small">Vuoto: si riempie con le correzioni confermate.</p>')
+    +'</section>';
+}
+function vtBNoteHtml(){
+  var x=vtBExtras();
+  var colors=[['#1e3a8a','Blu'],['#9b2226','Rosso'],['#2e6b34','Verde'],['#2b2620','Nero']];
+  return '<section class="vtB-sec"><h3>Note a mano libera nei margini</h3>'
+    +'<p class="vtB-small" id="vtB-margin-counts">'+vtBEsc(vtBMarginCountsText())+'</p>'
+    +'<p class="vtB-small">I tratti sono vettoriali compatti, salvati per '
+    +'personaggio e pagina, e restano disegnati sopra la scheda. '
+    +'Non entrano nei campi: sono appunti a margine, come a matita.</p>'
+    +'<div class="vtB-row">'
+    +'<button type="button" class="vtB-btn" data-vtB-action="margin-write">Scrivi sulla scheda (pagina '+vtBCurrentPage()+')</button>'
+    +vtBChip('margin-toggle-show','',vtBMargin.show?'Note visibili':'Note nascoste',vtBMargin.show)
+    +'<button type="button" class="vtB-ghost" data-vtB-action="margin-undo">Annulla ultimo tratto</button>'
+    +'<button type="button" class="vtB-ghost" data-vtB-action="margin-clear">Cancella pagina '+vtBCurrentPage()+'</button>'
+    +'</div>'
+    +'<div class="vtB-row" role="group" aria-label="Colore nota">'
+    +colors.map(function(c){
+      return '<button type="button" class="vtB-swatch'+(vtBMargin.color===c[0]?' vtB-on':'')+'"'
+        +' data-vtB-action="margin-color" data-vtB-arg="'+c[0]+'"'
+        +' aria-label="Colore '+c[1]+'" aria-pressed="'+(vtBMargin.color===c[0])+'"'
+        +' style="background:'+c[0]+'"></button>';
+    }).join('')
+    +[[1.4,'Fine'],[2.2,'Medio'],[3.6,'Grosso']].map(function(w){
+      return vtBChip('margin-width',String(w[0]),w[1],vtBMargin.width===w[0]);
+    }).join('')
+    +'</div>'
+    +'<canvas id="vtB-note-preview" class="vtB-note-preview" '
+    +'aria-label="Anteprima note pagina '+vtBCurrentPage()+'"></canvas>'
+    +'<p class="vtB-small">Anteprima pagina '+vtBCurrentPage()
+    +': cambia pagina sulla scheda per vedere l\u2019altra. '
+    +(x.marginShow?'':'Le note sono nascoste sulla scheda.')+'</p>'
+    +'</section>';
+}
+function vtBStatsHtml(title,st){
+  if(!st.count)
+    return '<div class="vtB-card"><h4>'+title+'</h4>'
+      +'<p class="vtB-small">Nessun tiro registrato.</p></div>';
+  var maxHist=Math.max.apply(null,st.hist.concat([1]));
+  var bars=st.hist.map(function(n,i){
+    return '<span class="vtB-bar'+(i===0?' vtB-bar1':i===19?' vtB-bar20':'')+'"'
+      +' title="d20 '+(i+1)+': '+n+'" style="height:'
+      +Math.max(4,Math.round(n/maxHist*100))+'%"></span>';
+  }).join('');
+  return '<div class="vtB-card"><h4>'+title+'</h4>'
+    +'<div class="vtB-statgrid">'
+    +'<span><b>'+st.count+'</b>tiri</span>'
+    +'<span><b>'+st.mean.toFixed(1)+'</b>media totale</span>'
+    +'<span><b>'+st.median+'</b>mediana</span>'
+    +'<span><b>'+st.min+'\u2013'+st.max+'</b>min\u2013max</span>'
+    +'<span><b>'+st.crit+'</b>20 naturali</span>'
+    +'<span><b>'+st.fumble+'</b>1 naturali</span>'
+    +(st.d20Mean!=null?'<span><b>'+st.d20Mean.toFixed(1)+'</b>media d20 ('+st.d20.length+')</span>':'')
+    +'<span><b>'+st.adv+' / '+st.dis+'</b>vant. / svant.</span>'
+    +'</div>'
+    +(st.d20.length?'<div class="vtB-hist" aria-label="Distribuzione d20 da 1 a 20">'+bars+'</div>'
+      +'<p class="vtB-small vtB-histlab"><span>1</span><span>d20 grezzo</span><span>20</span></p>':'')
+    +(st.byLabel.length?'<p class="vtB-small">Piu\u2019 tirati: '
+      +st.byLabel.map(function(l){return vtBEsc(l.label)+' \u00d7'+l.n;}).join(' \u00b7 ')
+      +'</p>':'')
+    +'</div>';
+}
+function vtBDadiHtml(){
+  var x=vtBExtras(),ch=vtBCharExtras();
+  var sets=ch.diceSets||[];
+  var session=vtBRollStats(x.sessionRolls);
+  var registro=vtBRollStats(vtBHasState()?(state.rollLog||[]):[]);
+  var soundOn=vtBHasState()&&state.settings&&state.settings.sound;
+  return '<section class="vtB-sec"><h3>Set dadi: un tocco e tira</h3>'
+    +'<p class="vtB-small">Set di '+(vtBChar()&&vtBChar().name||'questo personaggio')
+    +'. Un gruppo solo (fino a 10 dadi) si anima in 3D sulla scheda; '
+    +'formule miste come 2d6+1d4+3 tirano subito e finiscono nel registro.</p>'
+    +'<div class="vtB-sets">'
+    +(sets.length?sets.map(function(s){
+      return '<span class="vtB-setwrap">'
+        +'<button type="button" class="vtB-set" data-vtB-action="set-roll" data-vtB-arg="'+vtBEsc(s.id)+'">'
+        +'<b>'+vtBEsc(s.name)+'</b><small>'+vtBEsc(s.expr)+'</small></button>'
+        +'<button type="button" class="vtB-setdel" data-vtB-action="set-delete" data-vtB-arg="'+vtBEsc(s.id)+'" aria-label="Elimina set '+vtBEsc(s.name)+'">\u00d7</button>'
+        +'</span>';
+    }).join(''):'<p class="vtB-small">Nessun set: creane uno qui sotto.</p>')
+    +'</div>'
+    +'<div class="vtB-grid2">'
+    +'<input type="text" id="vtB-set-name" placeholder="Nome set (es. Furtivita\u2019)" aria-label="Nome set">'
+    +'<input type="text" id="vtB-set-expr" placeholder="Formula (es. 1d20+7, 2d6+1d4+3)" aria-label="Formula set">'
+    +'</div><div class="vtB-row">'
+    +'<button type="button" class="vtB-btn" data-vtB-action="set-add">Salva set</button>'
+    +'<button type="button" class="vtB-ghost" data-vtB-action="set-add-current">Salva dadi attuali ('+vtBEsc(vtBCurrentDiceExpr())+')</button>'
+    +'</div>'
+    +'<h4>Materiale e colore</h4><div class="vtB-row">'
+    +vtBDicePresets.map(function(p){
+      return '<button type="button" class="vtB-chip vtB-preset'+(x.dicePreset===p.id?' vtB-on':'')+'"'
+        +' data-vtB-action="dice-preset" data-vtB-arg="'+p.id+'"'
+        +' aria-pressed="'+(x.dicePreset===p.id)+'">'
+        +'<span class="vtB-dot" style="background:'+p.sw+'"></span>'+p.name+'</button>';
+    }).join('')+'</div>'
+    +'<h4>Suono</h4><div class="vtB-row">'
+    +vtBSoundPresets.map(function(p){
+      return vtBChip('sound-preset',p.id,p.name,x.soundPreset===p.id);
+    }).join('')
+    +'<button type="button" class="vtB-ghost" data-vtB-action="sound-test">Prova suono</button>'
+    +'</div>'
+    +'<p class="vtB-small">Suono dadi della scheda: <strong>'
+    +(soundOn?'attivo':'spento')+'</strong>'
+    +(soundOn?'':' (accendilo dal pannello Dadi per sentirlo nei tiri; la prova qui sopra suona comunque)')
+    +'. Volume <input type="range" id="vtB-sound-vol" min="0" max="100" value="'
+    +Math.round(x.soundVolume*100)+'" aria-label="Volume suono dadi"></p>'
+    +'<h4>Storico e statistiche</h4>'
+    +vtBStatsHtml('Questa sessione'+(x.sessionStart
+      ?' (dal '+new Date(x.sessionStart).toLocaleTimeString('it-IT',
+        {hour:'2-digit',minute:'2-digit'})+')':''),session)
+    +vtBStatsHtml('Registro tiri (ultimi 60 della scheda)',registro)
+    +(x.sessionRolls.length
+      ?'<div class="vtB-log">'+x.sessionRolls.slice(0,15).map(function(r){
+          return '<div class="vtB-logrow"><span>'+vtBEsc(r.label)
+            +'<small>'+vtBEsc(r.detail)+'</small></span><b>'+r.total+'</b></div>';
+        }).join('')+'</div>'
+        +'<div class="vtB-row"><button type="button" class="vtB-ghost" data-vtB-action="session-clear">Azzera sessione</button></div>'
+      :'')
+    +'</section>';
+}
+function vtBCompendioHtml(){
+  var x=vtBExtras();
+  var cats=vtBCompCats();
+  var detail=null;
+  try{ detail=(typeof compDetail!=='undefined')?compDetail:null; }catch(e){}
+  var relatedFor=vtBRelatedFor||detail;
+  var related=(relatedFor&&vtBCompReady())
+    ?vtBRelated(relatedFor,compItems,10):[];
+  return '<section class="vtB-sec"><h3>Compendio: filtri combinati</h3>'
+    +'<p class="vtB-small">'+(vtBCompReady()
+      ?compItems.length.toLocaleString('it')+' voci caricate.'
+      :'Compendio non ancora caricato: la ricerca lo carica.')
+    +' Combina categorie, parole, meta (classe/scuola/tag), preferiti e recenti.</p>'
+    +'<input type="search" id="vtB-comp-query" placeholder="Parole (tutte devono esserci)\u2026" '
+    +'value="'+vtBEsc(vtBFilter.query)+'" aria-label="Parole da cercare">'
+    +'<div class="vtB-row vtB-scrollrow" role="group" aria-label="Categorie">'
+    +cats.map(function(c){
+      return vtBChip('filter-cat',c,c,vtBFilter.cats.indexOf(c)>=0);
+    }).join('')+'</div>'
+    +'<div class="vtB-grid2">'
+    +'<input type="text" id="vtB-comp-sub" placeholder="Sottocategoria (es. Livello 3, Manovra)" '
+    +'value="'+vtBEsc(vtBFilter.subs.join(', '))+'" aria-label="Filtro sottocategoria">'
+    +'<input type="text" id="vtB-comp-meta" placeholder="Meta: classe, scuola, tag\u2026" '
+    +'value="'+vtBEsc(vtBFilter.meta)+'" aria-label="Filtro meta">'
+    +'<select id="vtB-comp-sort" aria-label="Ordinamento">'
+    +[['name','Nome'],['cat','Categoria'],['recent','Recenti']].map(function(o){
+      return '<option value="'+o[0]+'"'+(vtBFilter.sort===o[0]?' selected':'')+'>'+o[1]+'</option>';
+    }).join('')+'</select></div>'
+    +'<div class="vtB-row">'
+    +vtBChip('filter-fav','','Solo preferiti',vtBFilter.onlyFav)
+    +vtBChip('filter-recent','','Solo recenti',vtBFilter.onlyRecent)
+    +'<button type="button" class="vtB-btn" data-vtB-action="filter-run">Cerca con questi filtri</button>'
+    +'<button type="button" class="vtB-ghost" data-vtB-action="filter-reset">Azzera</button>'
+    +'</div>'
+    +'<div id="vtB-comp-results">'
+    +(vtBResults?vtBResultsHtml():'<p class="vtB-small">Nessuna ricerca combinata ancora.</p>')
+    +'</div>'
+    +'<h4>Filtri salvati</h4>'
+    +(x.compFilters.length
+      ?'<div class="vtB-row">'+x.compFilters.map(function(f){
+          return '<span class="vtB-setwrap">'
+            +'<button type="button" class="vtB-chip" data-vtB-action="filter-apply" data-vtB-arg="'+vtBEsc(f.id)+'">'+vtBEsc(f.name)+'</button>'
+            +'<button type="button" class="vtB-setdel" data-vtB-action="filter-delete" data-vtB-arg="'+vtBEsc(f.id)+'" aria-label="Elimina filtro '+vtBEsc(f.name)+'">\u00d7</button></span>';
+        }).join('')+'</div>'
+      :'<p class="vtB-small">Nessuno: salva la combinazione qui sopra o il filtro attuale del Compendio.</p>')
+    +'<div class="vtB-grid2">'
+    +'<input type="text" id="vtB-filter-name" placeholder="Nome filtro (es. Incantesimi da Ranger)" aria-label="Nome filtro">'
+    +'<button type="button" class="vtB-ghost" data-vtB-action="filter-save">Salva combinazione</button>'
+    +'</div><div class="vtB-row">'
+    +'<button type="button" class="vtB-ghost" data-vtB-action="filter-save-base">Salva filtro attuale del Compendio</button>'
+    +'</div>'
+    +'<h4>Voci correlate'+(relatedFor?' a '+vtBEsc(relatedFor.name):'')+'</h4>'
+    +(relatedFor
+      ?(related.length
+        ?'<div class="vtB-related">'+related.map(function(r){
+            return '<button type="button" class="vtB-rel" data-vtB-action="comp-open" data-vtB-arg="'+vtBEsc(r.item._key||r.item.id)+'">'
+              +'<b>'+vtBEsc(r.item.name)+'</b><small>'+vtBEsc(r.item.cat)+' \u00b7 '
+              +vtBEsc(r.item.sub)+' \u2014 '+vtBEsc(r.why)+'</small></button>';
+          }).join('')+'</div>'
+        :'<p class="vtB-small">Carica il compendio o apri una voce per vedere le correlate.</p>')
+      :'<p class="vtB-small">Apri una voce dal Compendio (o cercala qui sopra): le correlate compaiono qui e in fondo alla sua scheda.</p>')
+    +'</section>';
+}
+function vtBResultsHtml(){
+  if(!vtBResults) return '';
+  var list=vtBResults;
+  return '<p class="vtB-small"><strong>'+list.length.toLocaleString('it')
+    +'</strong> risultat'+(list.length===1?'o':'i')
+    +(list.length>60?', prime 60':'')+'.</p>'
+    +'<div class="vtB-results">'+list.slice(0,60).map(function(i){
+      return '<div class="vtB-result"><span class="vtB-grow"><b>'+vtBEsc(i.name)+'</b>'
+        +'<small>'+vtBEsc(i.cat)+' \u00b7 '+vtBEsc(i.sub)+'</small></span>'
+        +'<button type="button" class="vtB-ghost" data-vtB-action="comp-open" data-vtB-arg="'+vtBEsc(i._key||i.id)+'">Apri</button>'
+        +'<button type="button" class="vtB-ghost" data-vtB-action="comp-related" data-vtB-arg="'+vtBEsc(i._key||i.id)+'">Correlate</button>'
+        +'<button type="button" class="vtB-btn" data-vtB-action="comp-add" data-vtB-arg="'+vtBEsc(i._key||i.id)+'">Aggiungi</button>'
+        +'</div>';
+    }).join('')+'</div>';
+}
+function vtBHomebrewHtml(){
+  var items=vtBHasState()?(state.homebrew||[]):[];
+  return '<section class="vtB-sec"><h3>Homebrew: condividi in JSON</h3>'
+    +'<p class="vtB-small">'+items.length+' voci tue nel compendio. '
+    +'L\u2019export contiene solo le homebrew (niente personaggi): '
+    +'mandalo a chi vuoi, l\u2019import unisce senza duplicati.</p>'
+    +'<div class="vtB-row">'
+    +'<button type="button" class="vtB-btn" data-vtB-action="hb-download">Scarica JSON</button>'
+    +'<button type="button" class="vtB-ghost" data-vtB-action="hb-copy">Copia JSON</button>'
+    +'<button type="button" class="vtB-ghost" data-vtB-action="hb-share">Condividi\u2026</button>'
+    +'</div>'
+    +'<label class="vtB-label" for="vtB-hb-import">Importa: incolla JSON o scegli il file</label>'
+    +'<textarea id="vtB-hb-import" rows="4" placeholder=\'{"type":"scheda-dnd-homebrew","items":[...]}\'></textarea>'
+    +'<div class="vtB-row">'
+    +'<label class="vtB-ghost vtB-file">File JSON<input type="file" id="vtB-hb-file" accept=".json,application/json" hidden></label>'
+    +'<label class="vtB-small"><input type="checkbox" id="vtB-hb-replace"> Sostituisci le mie invece di unire</label>'
+    +'<button type="button" class="vtB-btn" data-vtB-action="hb-import">Importa</button>'
+    +'</div>'
+    +(items.length
+      ?'<div class="vtB-results">'+items.slice(0,40).map(function(i){
+          return '<div class="vtB-result"><span class="vtB-grow"><b>'+vtBEsc(i.name)+'</b>'
+            +'<small>'+vtBEsc(i.sub)+'</small></span>'
+            +'<button type="button" class="vtB-ghost" data-vtB-action="hb-add" data-vtB-arg="'+vtBEsc(i.id)+'">Aggiungi alla scheda</button>'
+            +'</div>';
+        }).join('')+'</div>'
+        +(items.length>40?'<p class="vtB-small">Prime 40 di '+items.length+'.</p>':'')
+      :'<p class="vtB-small">Nessuna homebrew: aggiungine da Strumenti o importa un file.</p>')
+    +'</section>';
+}
+function vtBBodyHtml(){
+  if(vtBTab==='note') return vtBNoteHtml();
+  if(vtBTab==='dadi') return vtBDadiHtml();
+  if(vtBTab==='compendio') return vtBCompendioHtml();
+  if(vtBTab==='homebrew') return vtBHomebrewHtml();
+  return vtBPennaHtml();
+}
+function vtBRender(){
+  var body=vtBEl('vtB-body'); if(!body) return;
+  var keep={};
+  ['vtB-pen-text','vtB-corr-wrong','vtB-corr-right','vtB-dict-word',
+   'vtB-set-name','vtB-set-expr','vtB-comp-query','vtB-comp-meta','vtB-comp-sub',
+   'vtB-filter-name','vtB-hb-import'].forEach(function(id){
+    var el=vtBEl(id); if(el) keep[id]=el.value;
+  });
+  var tabs=vtBEl('vtB-tabs');
+  if(tabs) tabs.innerHTML=vtBTabsHtml();
+  body.innerHTML=vtBBodyHtml();
+  Object.keys(keep).forEach(function(id){
+    var el=vtBEl(id); if(el&&keep[id]) el.value=keep[id];
+  });
+  vtBWireBody();
+  var preview=vtBEl('vtB-note-preview');
+  if(preview){
+    if(typeof requestAnimationFrame==='function')
+      requestAnimationFrame(function(){ vtBDrawPreview(preview); });
+    else vtBDrawPreview(preview);
+  }
+  var msg=vtBEl('vtB-msg');
+  if(msg) msg.textContent=vtBMsg||'';
+}
+function vtBOpen(tab){
+  if(typeof document==='undefined') return;
+  vtBHydrate(); vtBWrapAll(); vtBSyncPenHighlight();
+  if(tab&&['penna','note','dadi','compendio','homebrew'].indexOf(tab)>=0)
+    vtBTab=tab;
+  var backdrop=vtBEl('vtB-backdrop');
+  if(!backdrop){
+    backdrop=document.createElement('div');
+    backdrop.id='vtB-backdrop';
+    backdrop.innerHTML='<section id="vtB-dialog" role="dialog" aria-modal="true" '
+      +'aria-labelledby="vtB-title">'
+      +'<div class="vtB-head"><h2 id="vtB-title">Penna, dadi e compendio</h2>'
+      +'<button type="button" id="vtB-close" aria-label="Chiudi">\u00d7</button></div>'
+      +'<div id="vtB-tabs"></div>'
+      +'<p id="vtB-msg" role="status"></p>'
+      +'<div id="vtB-body"></div></section>';
+    document.body.appendChild(backdrop);
+    backdrop.addEventListener('click',function(e){
+      if(e.target===backdrop) vtBClose();
+    });
+    vtBEl('vtB-close').addEventListener('click',vtBClose);
+    backdrop.addEventListener('click',vtBClick);
+    backdrop.addEventListener('input',vtBInput);
+    backdrop.addEventListener('change',vtBChange);
+  }
+  backdrop.hidden=false;
+  document.body.classList.add('vtB-open');
+  vtBRender();
+  var first=backdrop.querySelector('.vtB-tab.vtB-on')||vtBEl('vtB-close');
+  if(first) first.focus({preventScroll:true});
+}
+function vtBClose(){
+  var backdrop=vtBEl('vtB-backdrop');
+  if(backdrop) backdrop.hidden=true;
+  document.body.classList.remove('vtB-open');
+  vtBRedrawMargin();
+}
+
+/* ---------- eventi del dialog ---------- */
+function vtBVal(id){ var el=vtBEl(id); return el?el.value:''; }
+function vtBReadFilterForm(){
+  vtBFilter.query=vtBVal('vtB-comp-query');
+  vtBFilter.meta=vtBVal('vtB-comp-meta');
+  vtBFilter.subs=vtBVal('vtB-comp-sub').split(',')
+    .map(function(s){return s.trim();}).filter(Boolean);
+  var sort=vtBEl('vtB-comp-sort');
+  if(sort) vtBFilter.sort=sort.value;
+}
+function vtBRunFilter(){
+  vtBReadFilterForm();
+  var box=vtBEl('vtB-comp-results');
+  if(box) box.innerHTML='<p class="vtB-small" role="status">Carico il compendio\u2026</p>';
+  vtBEnsureComp().then(function(items){
+    vtBResults=vtBCompFilter(items,vtBFilter,
+      vtBHasState()?(state.compFav||[]):[],
+      vtBHasState()?(state.compRecent||[]):[]);
+    vtBRender();
+  }).catch(function(){
+    vtBToast('Compendio non caricato: controlla la connessione e riprova.');
+    vtBRender();
+  });
+}
+function vtBPenAnalyze(){
+  var text=vtBVal('vtB-pen-text');
+  var box=vtBEl('vtB-pen-words'); if(!box) return;
+  var words=text.split(/\s+/).filter(Boolean);
+  if(!words.length){
+    box.innerHTML='<p class="vtB-small">Scrivi o incolla prima il testo riconosciuto.</p>';
+    return;
+  }
+  box.innerHTML='<p class="vtB-small">Tocca una parola per le alternative:</p>'
+    +'<div class="vtB-row">'+words.map(function(w,i){
+      return '<button type="button" class="vtB-chip" data-vtB-action="pen-word" '
+        +'data-vtB-arg="'+i+'">'+vtBEsc(w)+'</button>';
+    }).join('')+'</div><div id="vtB-pen-alts"></div>';
+}
+function vtBPenWordAlts(index){
+  var text=vtBVal('vtB-pen-text');
+  var words=text.split(/\s+/).filter(Boolean);
+  var word=words[index]; if(!word) return;
+  var box=vtBEl('vtB-pen-alts'); if(!box) return;
+  var clean=word.replace(/^[^A-Za-z\u00C0-\u00FF']+|[^A-Za-z\u00C0-\u00FF']+$/g,'');
+  var suggestions=vtBSuggest(clean);
+  if(!suggestions.length){
+    box.innerHTML='<p class="vtB-small">Nessuna alternativa per \u00ab'
+      +vtBEsc(clean)+'\u00bb: correggila sotto in \u00abCorreggi e insegna\u00bb.</p>';
+    return;
+  }
+  box.innerHTML='<p class="vtB-small">Alternative per \u00ab'+vtBEsc(clean)+'\u00bb:</p>'
+    +'<div class="vtB-row">'+suggestions.map(function(s){
+      return '<button type="button" class="vtB-chip" data-vtB-action="pen-replace" '
+        +'data-vtB-arg="'+index+'" data-vtB-word="'+vtBEsc(s.word)+'" '
+        +'title="'+vtBEsc(s.why)+'">'+vtBEsc(s.word)
+        +' <small>'+vtBEsc(s.why)+'</small></button>';
+    }).join('')+'</div>';
+}
+function vtBClick(e){
+  var tab=e.target.closest&&e.target.closest('[data-vtB-tab]');
+  if(tab){ vtBTab=tab.dataset.vtBTab; vtBMsg=''; vtBRender(); return; }
+  var b=e.target.closest&&e.target.closest('[data-vtB-action]');
+  if(!b) return;
+  var act=b.dataset.vtBAction,arg=b.dataset.vtBArg||'';
+  var x=vtBExtras();
+  if(act==='toggle-cursive'){
+    x.cursive=!x.cursive; vtBSave(); vtBSyncPenHighlight(); vtBRender();
+    vtBToast(x.cursive
+      ?'Modalita\u2019 corsivo attiva: correzioni piu\u2019 permissive su rn/m, cl/d e doppie.'
+      :'Modalita\u2019 corsivo spenta.');
+  }
+  else if(act==='toggle-highlight'){
+    x.penHighlight=!x.penHighlight; vtBSave(); vtBSyncPenHighlight(); vtBRender();
+  }
+  else if(act==='activate-pen'){
+    vtBClose();
+    if(typeof setDirectTool==='function'){
+      try{ setDirectTool('pen',true); }catch(err){}
+    }
+    vtBSyncPenHighlight();
+  }
+  else if(act==='pen-analyze') vtBPenAnalyze();
+  else if(act==='pen-word') vtBPenWordAlts(parseInt(arg,10));
+  else if(act==='pen-replace'){
+    var idx=parseInt(arg,10),replacement=b.dataset.vtBWord||'';
+    var words=vtBVal('vtB-pen-text').split(/\s+/).filter(Boolean);
+    var original=words[idx]||'';
+    var clean=original.replace(/^[^A-Za-z\u00C0-\u00FF']+|[^A-Za-z\u00C0-\u00FF']+$/g,'');
+    words[idx]=original.replace(clean,replacement);
+    var ta=vtBEl('vtB-pen-text'); if(ta) ta.value=words.join(' ');
+    vtBLearnCorrection(clean,replacement);
+    vtBToast('Parola corretta e imparata: '+clean+' \u2192 '+replacement+'.');
+    vtBPenAnalyze();
+  }
+  else if(act==='pen-apply'){
+    var ta2=vtBEl('vtB-pen-text');
+    if(ta2){
+      var fixed=vtBApplyCorrections(ta2.value,x.corrections);
+      if(x.cursive)
+        fixed=vtBJoinSplitLetters(fixed,new Set(vtBDictWords().map(vtBNorm)));
+      ta2.value=fixed;
+      vtBToast('Correzioni imparate applicate.');
+      vtBPenAnalyze();
+    }
+  }
+  else if(act==='pen-copy'){
+    var text=vtBVal('vtB-pen-text');
+    if(navigator.clipboard&&text)
+      navigator.clipboard.writeText(text).then(function(){
+        vtBToast('Testo copiato.');},function(){});
+  }
+  else if(act==='corr-learn'){
+    if(vtBLearnCorrection(vtBVal('vtB-corr-wrong'),vtBVal('vtB-corr-right'))){
+      vtBToast('Correzione imparata: la applichero\u2019 al riconoscimento.');
+      vtBRender();
+    } else vtBToast('Servono parola letta male e parola giusta, diverse.');
+  }
+  else if(act==='corr-delete'){
+    delete x.corrections[arg]; vtBSave(); vtBRender();
+  }
+  else if(act==='dict-add'){
+    var word=vtBVal('vtB-dict-word').trim();
+    if(word&&vtBHasState()){
+      state.personalDict=state.personalDict||{};
+      state.personalDict[vtBNorm(word)]=word;
+      try{ if(typeof ocrDictCache!=='undefined') ocrDictCache=null; }catch(err){}
+      vtBSave(); vtBToast('Parola imparata: '+word+'.'); vtBRender();
+    }
+  }
+  else if(act==='dict-delete'){
+    if(vtBHasState()&&state.personalDict) delete state.personalDict[arg];
+    try{ if(typeof ocrDictCache!=='undefined') ocrDictCache=null; }catch(err){}
+    vtBSave(); vtBRender();
+  }
+  else if(act==='margin-write'){ vtBClose(); vtBMarginSet(true); }
+  else if(act==='margin-toggle-show'){
+    vtBMargin.show=!vtBMargin.show;
+    x.marginShow=vtBMargin.show; vtBSave(); vtBRedrawMargin(); vtBRender();
+  }
+  else if(act==='margin-undo'||act==='margin-clear'){
+    var cx=vtBCharExtras(),pageNo=vtBCurrentPage();
+    if(act==='margin-clear'){
+      if(b.dataset.vtBConfirm!=='1'){
+        b.dataset.vtBConfirm='1';
+        b.textContent='Tocca di nuovo: cancello pagina '+pageNo;
+        return;
+      }
+      cx.marginNotes=cx.marginNotes.filter(function(raw){
+        var s=vtBStrokeDecode(raw); return !s||s.p!==pageNo;});
+    } else {
+      for(var i=cx.marginNotes.length-1;i>=0;i--){
+        var s2=vtBStrokeDecode(cx.marginNotes[i]);
+        if(s2&&s2.p===pageNo){ cx.marginNotes.splice(i,1); break; }
+      }
+    }
+    vtBSave(); vtBRedrawMargin(); vtBRender();
+  }
+  else if(act==='margin-color'){ vtBMargin.color=arg; vtBRender(); }
+  else if(act==='margin-width'){ vtBMargin.width=parseFloat(arg)||2.2; vtBRender(); }
+  else if(act==='set-roll'){
+    var set=(vtBCharExtras().diceSets||[]).filter(function(s){
+      return s.id===arg;})[0];
+    if(set) vtBRollSet(set);
+  }
+  else if(act==='set-delete'){
+    var cx2=vtBCharExtras();
+    cx2.diceSets=(cx2.diceSets||[]).filter(function(s){return s.id!==arg;});
+    vtBSave(); vtBRender();
+  }
+  else if(act==='set-add'||act==='set-add-current'){
+    var expr=act==='set-add-current'?vtBCurrentDiceExpr():vtBVal('vtB-set-expr');
+    var parsed=vtBParseDiceExpr(expr);
+    if(!parsed){
+      vtBToast('Formula non valida: esempi 1d20+7, 2d6+3, 1d20 vantaggio.');
+      return;
+    }
+    var cx3=vtBCharExtras();
+    cx3.diceSets=(cx3.diceSets||[]).concat([{
+      id:vtBId('set'),
+      name:vtBVal('vtB-set-name').trim()||parsed.label,
+      expr:parsed.label}]).slice(0,30);
+    vtBSave(); vtBToast('Set salvato: '+parsed.label+'.'); vtBRender();
+  }
+  else if(act==='dice-preset'){
+    var preset=vtBApplyDicePreset(arg);
+    vtBToast('Materiale dadi: '+preset.name+'.');
+    vtBRender();
+  }
+  else if(act==='sound-preset'){
+    x.soundPreset=arg; vtBSave(); vtBRender();
+    if(arg!=='nessuno'&&arg!=='base') vtBPlayDiceSound('prova',3);
+  }
+  else if(act==='sound-test'){
+    if(x.soundPreset==='base'||x.soundPreset==='nessuno')
+      vtBPlayDiceSound('prova',3);
+    else vtBPlayDiceSound(x.soundPreset,3);
+  }
+  else if(act==='session-clear'){
+    x.sessionRolls=[]; x.sessionStart=Date.now(); vtBSave(); vtBRender();
+    vtBToast('Sessione azzerata: le statistiche ripartono da ora.');
+  }
+  else if(act==='filter-cat'){
+    var at=vtBFilter.cats.indexOf(arg);
+    if(at>=0) vtBFilter.cats.splice(at,1); else vtBFilter.cats.push(arg);
+    vtBReadFilterForm(); vtBRender();
+  }
+  else if(act==='filter-fav'){ vtBFilter.onlyFav=!vtBFilter.onlyFav; vtBReadFilterForm(); vtBRender(); }
+  else if(act==='filter-recent'){ vtBFilter.onlyRecent=!vtBFilter.onlyRecent; vtBReadFilterForm(); vtBRender(); }
+  else if(act==='filter-run') vtBRunFilter();
+  else if(act==='filter-reset'){
+    vtBFilter={query:'',cats:[],subs:[],meta:'',onlyFav:false,
+      onlyRecent:false,sort:'name'};
+    vtBResults=null; vtBRender();
+  }
+  else if(act==='filter-save'){
+    vtBReadFilterForm();
+    var name=vtBVal('vtB-filter-name').trim()
+      ||(vtBFilter.cats.join(', ')||'Filtro')+(vtBFilter.query?' \u00b7 '+vtBFilter.query:'');
+    x.compFilters=[{id:vtBId('filtro'),name:name.slice(0,60),
+      query:vtBFilter.query,cats:vtBFilter.cats.slice(),
+      subs:vtBFilter.subs.slice(),meta:vtBFilter.meta,
+      onlyFav:vtBFilter.onlyFav,onlyRecent:vtBFilter.onlyRecent,
+      sort:vtBFilter.sort,baseCat:'',baseSub:''}]
+      .concat(x.compFilters).slice(0,30);
+    vtBSave(); vtBToast('Filtro salvato: '+name+'.'); vtBRender();
+  }
+  else if(act==='filter-save-base'){
+    var baseCat='Tutte',baseSub='',baseQuery='';
+    try{
+      if(typeof compCat!=='undefined') baseCat=compCat;
+      if(typeof compSub!=='undefined') baseSub=compSub;
+      if(typeof compQuery!=='undefined') baseQuery=compQuery;
+    }catch(err){}
+    var bname=[baseCat,baseSub,baseQuery].filter(Boolean).join(' \u00b7 ');
+    x.compFilters=[{id:vtBId('filtro'),name:bname.slice(0,60)||'Compendio',
+      query:baseQuery,cats:[],subs:[],meta:'',onlyFav:false,
+      onlyRecent:false,sort:'name',baseCat:baseCat,baseSub:baseSub}]
+      .concat(x.compFilters).slice(0,30);
+    vtBSave();
+    vtBToast('Filtro del Compendio salvato: '+bname+'.');
+    vtBRender();
+  }
+  else if(act==='filter-apply'){
+    var f=x.compFilters.filter(function(y){return y.id===arg;})[0];
+    if(!f) return;
+    if(f.baseCat){ vtBApplyBaseFilter(f); return; }
+    vtBFilter={query:f.query||'',cats:(f.cats||[]).slice(),
+      subs:(f.subs||[]).slice(),meta:f.meta||'',
+      onlyFav:!!f.onlyFav,onlyRecent:!!f.onlyRecent,sort:f.sort||'name'};
+    vtBRender(); vtBRunFilter();
+  }
+  else if(act==='filter-delete'){
+    x.compFilters=x.compFilters.filter(function(y){return y.id!==arg;});
+    vtBSave(); vtBRender();
+  }
+  else if(act==='comp-open'||act==='comp-related'||act==='comp-add'){
+    var item=(typeof compById!=='undefined')?compById[arg]:null;
+    if(!item&&vtBResults)
+      item=vtBResults.filter(function(i){
+        return (i._key||i.id)===arg;})[0];
+    if(!item){ vtBToast('Voce non trovata: ricarica il compendio.'); return; }
+    if(act==='comp-open') vtBOpenCompItem(item);
+    else if(act==='comp-related'){ vtBRelatedFor=item; vtBRender(); }
+    else if(typeof compAddToSheet==='function'){
+      try{ compAddToSheet(item); }catch(err){}
+    }
+  }
+  else if(act==='hb-download'){
+    vtBDownload('homebrew-scheda-dnd.json',vtBHomebrewExportText());
+    vtBToast('JSON homebrew scaricato.');
+  }
+  else if(act==='hb-copy'){
+    if(navigator.clipboard)
+      navigator.clipboard.writeText(vtBHomebrewExportText()).then(function(){
+        vtBToast('JSON homebrew copiato: incollalo dove vuoi condividerlo.');
+      },function(){ vtBToast('Copia non riuscita su questo browser.'); });
+  }
+  else if(act==='hb-share'){
+    var text=vtBHomebrewExportText();
+    if(navigator.share){
+      var file=null;
+      try{ file=new File([text],'homebrew-scheda-dnd.json',
+        {type:'application/json'}); }catch(err){}
+      var payload=(file&&navigator.canShare&&navigator.canShare({files:[file]}))
+        ?{files:[file],title:'Homebrew Scheda D&D'}
+        :{title:'Homebrew Scheda D&D',text:text};
+      navigator.share(payload).catch(function(){});
+    } else vtBToast('Condivisione non disponibile qui: usa Scarica o Copia.');
+  }
+  else if(act==='hb-import'){
+    var replace=vtBEl('vtB-hb-replace');
+    vtBImportHomebrew(vtBVal('vtB-hb-import'),!!(replace&&replace.checked));
+  }
+  else if(act==='hb-add'){
+    var hb=vtBHasState()?(state.homebrew||[]).filter(function(i){
+      return i.id===arg;})[0]:null;
+    if(hb&&typeof compAddToSheet==='function'){
+      try{ compAddToSheet(Object.assign({},hb,{cat:'Homebrew'})); }catch(err){}
+    }
+  }
+}
+function vtBInput(e){
+  if(e.target&&e.target.id==='vtB-sound-vol'){
+    vtBExtras().soundVolume=vtBClamp(e.target.value/100,0,1,0.8);
+    vtBSave();
+  }
+  if(e.target&&e.target.id==='vtB-pen-text'){
+    /* Suggerimenti live sull'ultima parola, senza rubare il focus. */
+    var words=e.target.value.split(/\s+/).filter(Boolean);
+    if(words.length) vtBPenAnalyze();
+  }
+}
+function vtBChange(e){
+  if(e.target&&e.target.id==='vtB-hb-file'){
+    var file=e.target.files&&e.target.files[0];
+    e.target.value='';
+    if(!file) return;
+    file.text().then(function(text){
+      var ta=vtBEl('vtB-hb-import');
+      if(ta) ta.value=text;
+      vtBToast('File letto: tocca Importa per unirlo alle tue homebrew.');
+    }).catch(function(){ vtBToast('File non leggibile.'); });
+  }
+  if(e.target&&e.target.id==='vtB-comp-sort') vtBReadFilterForm();
+}
+function vtBWireBody(){
+  var preview=vtBEl('vtB-note-preview');
+  if(preview&&!preview.dataset.vtBWired){
+    preview.dataset.vtBWired='1';
+    var drawing=null;
+    preview.addEventListener('pointerdown',function(e){
+      e.preventDefault();
+      try{ preview.setPointerCapture(e.pointerId); }catch(err){}
+      drawing={p:vtBCurrentPage(),c:vtBMargin.color,w:vtBMargin.width,
+        pts:[vtBMarginPoint(preview,e)]};
+    });
+    preview.addEventListener('pointermove',function(e){
+      if(!drawing) return;
+      e.preventDefault();
+      var p=vtBMarginPoint(preview,e),last=drawing.pts[drawing.pts.length-1];
+      if(Math.hypot(p[0]-last[0],p[1]-last[1])>=2.5){
+        drawing.pts.push(p);
+        var strokes=vtBMarginStrokes(vtBCurrentPage()).concat([drawing]);
+        vtBDrawStrokes(preview.getContext('2d'),strokes,
+          preview.width,preview.height);
+      }
+    });
+    function endPreview(){
+      if(!drawing) return;
+      var cx=vtBCharExtras();
+      cx.marginNotes=cx.marginNotes.concat([vtBStrokeEncode(drawing)]).slice(-600);
+      drawing=null; vtBSave(); vtBRedrawMargin(); vtBRefreshMarginCounts();
+    }
+    preview.addEventListener('pointerup',endPreview);
+    preview.addEventListener('pointercancel',endPreview);
+  }
+}
+
+/* ---------- iniezioni leggere in compendio e dadi ---------- */
+function vtBInjectRelated(){
+  var body=vtBEl('comp-body'); if(!body) return;
+  var detail=null;
+  try{ detail=(typeof compDetail!=='undefined')?compDetail:null; }catch(e){}
+  if(!detail||!vtBCompReady()) return;
+  if(body.querySelector('.vtB-comp-related')) return;
+  var article=body.querySelector('.comp-detail'); if(!article) return;
+  var related=vtBRelated(detail,compItems,8);
+  if(!related.length) return;
+  var box=document.createElement('div');
+  box.className='vtB-comp-related';
+  box.innerHTML='<h4>Correlate</h4><div class="vtB-row">'
+    +related.map(function(r){
+      return '<button type="button" class="comp-chip" data-vtB-rel="'
+        +vtBEsc(r.item._key||r.item.id)+'" title="'+vtBEsc(r.why)+'">'
+        +vtBEsc(r.item.name)+'</button>';
+    }).join('')+'</div>';
+  box.addEventListener('click',function(e){
+    var b=e.target.closest&&e.target.closest('[data-vtB-rel]');
+    if(!b) return;
+    var item=(typeof compById!=='undefined')?compById[b.dataset.vtBRel]:null;
+    if(item) vtBOpenCompItem(item);
+  });
+  article.appendChild(box);
+}
+function vtBInjectCompBar(){
+  var tools=vtBEl('comp-tools'); if(!tools) return;
+  if(vtBEl('vtB-comp-bar')) return;
+  var bar=document.createElement('div');
+  bar.id='vtB-comp-bar';
+  bar.innerHTML='<button type="button" class="comp-chip" data-vtB-compbar="filters">Filtri combinati e salvati</button>'
+    +'<button type="button" class="comp-chip" data-vtB-compbar="save">Salva questo filtro</button>';
+  bar.addEventListener('click',function(e){
+    var b=e.target.closest&&e.target.closest('[data-vtB-compbar]');
+    if(!b) return;
+    if(b.dataset.vtBCompbar==='filters') vtBOpen('compendio');
+    else{
+      var x=vtBExtras(),baseCat='Tutte',baseSub='',baseQuery='';
+      try{
+        if(typeof compCat!=='undefined') baseCat=compCat;
+        if(typeof compSub!=='undefined') baseSub=compSub;
+        if(typeof compQuery!=='undefined') baseQuery=compQuery;
+      }catch(err){}
+      var name=[baseCat,baseSub,baseQuery].filter(Boolean).join(' \u00b7 ');
+      x.compFilters=[{id:vtBId('filtro'),name:name.slice(0,60),
+        query:baseQuery,cats:[],subs:[],meta:'',onlyFav:false,
+        onlyRecent:false,sort:'name',baseCat:baseCat,baseSub:baseSub}]
+        .concat(x.compFilters).slice(0,30);
+      vtBSave(); vtBToast('Filtro salvato: '+name+'.');
+    }
+  });
+  tools.appendChild(bar);
+}
+function vtBInjectDiceSets(){
+  var panel=document.querySelector('#dice3d .dice-panel');
+  if(!panel||vtBEl('vtB-dice-sets')) return;
+  var row=document.createElement('div');
+  row.id='vtB-dice-sets';
+  row.setAttribute('role','group');
+  row.setAttribute('aria-label','Set dadi salvati');
+  panel.insertBefore(row,panel.firstChild);
+  row.addEventListener('click',function(e){
+    var b=e.target.closest&&e.target.closest('[data-vtB-diceset]');
+    if(!b) return;
+    var set=(vtBCharExtras().diceSets||[]).filter(function(s){
+      return s.id===b.dataset.vtBDiceset;})[0];
+    if(set) vtBRollSet(set);
+  });
+  vtBRefreshDiceSets();
+}
+function vtBRefreshDiceSets(){
+  var row=vtBEl('vtB-dice-sets'); if(!row) return;
+  var sets=(vtBCharExtras().diceSets||[]).slice(0,6);
+  row.innerHTML=sets.map(function(s){
+    return '<button type="button" data-vtB-diceset="'+vtBEsc(s.id)+'">'
+      +vtBEsc(s.name)+'</button>';
+  }).join('')
+  +'<button type="button" data-vtB-diceset="__open" aria-label="Gestisci set dadi">Set\u2026</button>';
+  var open=row.querySelector('[data-vtB-diceset="__open"]');
+  if(open) open.addEventListener('click',function(){ vtBOpen('dadi'); });
+}
+
+/* ---------- avvio ---------- */
+var vtBLastSignature='';
+function vtBSignature(){
+  var sheet=vtBEl('sheet');
+  var detailKey='';
+  try{ detailKey=(typeof compDetail!=='undefined'&&compDetail)
+    ?(compDetail._key||compDetail.id):''; }catch(e){}
+  return [vtBCurrentPage(),detailKey,
+    vtBHasState()?state.active:-1,
+    vtBChar()?vtBChar().name:'',
+    sheet?sheet.clientWidth+'x'+sheet.clientHeight:'',
+    (typeof directTool!=='undefined'&&directTool)||'',
+    vtBMargin.show,vtBMargin.on].join('|');
+}
+function vtBInit(){
+  if(typeof document==='undefined') return;
+  if(!vtBHasState()){
+    /* Caricato prima della base: riprova finche' app.js parte. */
+    setTimeout(vtBInit,300);
+    return;
+  }
+  vtBHydrate();
+  vtBWrapAll();
+  vtBApplyDicePreset(vtBExtras().dicePreset);
+  vtBSyncPenHighlight();
+  vtBMarginCanvas();
+  vtBRedrawMargin();
+  vtBInjectCompBar();
+  vtBInjectDiceSets();
+  /* Osserva cambi pagina/personaggio/strumento senza toccare la
+     base: firma leggera ogni 600 ms + resize. */
+  if(typeof setInterval==='function')setInterval(function(){
+    var sig=vtBSignature();
+    if(sig!==vtBLastSignature){
+      vtBLastSignature=sig;
+      vtBHydrate();
+      vtBSyncPenHighlight();
+      vtBRedrawMargin();
+      vtBRefreshDiceSets();
+      vtBInjectCompBar();
+      vtBInjectRelated();
+    }
+  },600);
+  if(typeof window!=='undefined'&&window.addEventListener)
+    window.addEventListener('resize',function(){
+      vtBRedrawMargin();
+    });
+  document.addEventListener('keydown',function(e){
+    if(e.key==='Escape'){
+      var backdrop=vtBEl('vtB-backdrop');
+      if(backdrop&&!backdrop.hidden) vtBClose();
+      else if(vtBMargin.on) vtBMarginSet(false);
+    }
+  });
+  /* Cambio strumento penna: la classe body della base cambia
+     subito, la firma la raccoglie entro 600 ms; il click sullo
+     slider la sincronizza all'istante. */
+  document.addEventListener('click',function(e){
+    if(e.target.closest&&e.target.closest('#direct-segmented'))
+      setTimeout(vtBSyncPenHighlight,0);
+  });
+}
+if(typeof document!=='undefined'){
+  if(document.readyState==='loading')
+    document.addEventListener('DOMContentLoaded',vtBInit);
+  else vtBInit();
+}
+if(typeof window!=='undefined'){
+  window.vtBOpen=vtBOpen;
+  window.vtBClose=vtBClose;
+  window.vtBMarginSet=vtBMarginSet;
+  window.vtBRollSet=vtBRollSet;
+}
+if(typeof module!=='undefined'&&module.exports){
+  module.exports={vtBNorm:vtBNorm,vtBEditDist:vtBEditDist,
+    vtBWordSuggestions:vtBWordSuggestions,
+    vtBApplyCorrections:vtBApplyCorrections,
+    vtBJoinSplitLetters:vtBJoinSplitLetters,
+    vtBParseDiceExpr:vtBParseDiceExpr,
+    vtBDiceSetNormalize:vtBDiceSetNormalize,
+    vtBParseD20Raw:vtBParseD20Raw,vtBRollStats:vtBRollStats,
+    vtBSimplifyPoints:vtBSimplifyPoints,
+    vtBStrokeEncode:vtBStrokeEncode,vtBStrokeDecode:vtBStrokeDecode,
+    vtBStrokeNear:vtBStrokeNear,
+    vtBHomebrewSanitize:vtBHomebrewSanitize,
+    vtBHomebrewParseImport:vtBHomebrewParseImport,
+    vtBHomebrewMerge:vtBHomebrewMerge,
+    vtBCompFilter:vtBCompFilter,vtBRelated:vtBRelated,
+    vtBAddTargetFor:vtBAddTargetFor,
+    vtBAppendLineUnique:vtBAppendLineUnique,
+    vtBSanitizeExtras:vtBSanitizeExtras,
+    vtBSanitizeCharExtras:vtBSanitizeCharExtras};
+}
+})();
+
+
+/* ===== Vai tutto: c-data.js ===== */
+/* ============================================================
+   Scheda D&D interattiva — snippet C (dati), prefisso vtC.
+   22 Sync cloud asincrona (client) · 23 Backup Drive guidato
+   24 QR grafico · 25 Storico versioni con confronto.
+
+   INTEGRAZIONE (nessuna modifica alla base richiesta):
+   - caricare c-data.css dopo app.css e questo file dopo app.js
+     (oppure concatenarlo in coda ad app.js);
+   - chiamare vtCOpen() da un pulsante, es. in Strumenti:
+       <button class="ghost" onclick="vtCOpen()">Dati, cloud e QR</button>
+     vtCOpen('cloud'|'drive'|'qr'|'storico') apre una scheda precisa.
+   - usa i globali esistenti: state, C(), showDialog/closeDialog,
+     save/flushSave, renderLabels, sanitizeState, downloadBlob,
+     takeSnapshot/restoreSnapshot, announce/showToast. Ogni uso è
+     difensivo (typeof + try/catch): se manca, degrada e lo dichiara.
+
+   LIMITI ONESTI, dichiarati anche in interfaccia:
+   - 22: questo è solo il CLIENT. Non esiste nessun endpoint già
+     pronto e qui non ne viene inventato nessuno: la sync cloud
+     funziona solo se l'utente crea una Vercel Function collegata
+     a uno storage KV/Blob attivato sul suo progetto e incolla qui
+     l'URL completo di quella funzione. Contratto atteso:
+       GET  {endpoint}?room=CODICE
+            -> 200 {updatedAt, payload:{envelope cifrato}}
+            -> 404 se la stanza è vuota
+       PUT  {endpoint}?room=CODICE
+            body {room, baseUpdatedAt, updatedAt, payload}
+            -> 200 {updatedAt}
+            -> 409 {updatedAt} se baseUpdatedAt non è più quello
+               salvato (qualcun altro ha scritto nel frattempo)
+     Il server deve: salvare un JSON per stanza (chiave = hash del
+     codice stanza, non il codice in chiaro), confrontare
+     baseUpdatedAt, limitare dimensione e frequenza, tenere i
+     token KV/Blob solo lato server (variabili d'ambiente Vercel),
+     mai nel client. Se endpoint e app stanno sullo stesso progetto
+     Vercel non serve CORS; altrimenti la funzione deve rispondere
+     alle OPTIONS e consentire l'origine dell'app.
+     I dati viaggiano cifrati AES-GCM (WebCrypto, chiave da
+     passphrase con PBKDF2): il server vede solo stanza, timestamp,
+     dimensione e testo cifrato. La passphrase non viene mai
+     inviata né salvata. Stanza+passphrase non sono autenticazione
+     lato server: chi conosce il codice stanza può sovrascrivere il
+     blob cifrato (non leggerlo); trattare anche la stanza come
+     segreta e usare codici lunghi generati.
+   - 23: niente upload diretto su Google Drive: servirebbero un
+     client ID OAuth Google, consenso dell'utente e scope Drive
+     configurati dal proprietario. Qui: export JSON datato,
+     condivisione via Web Share (se il dispositivo offre Drive nel
+     foglio di condivisione) e istruzioni. Nessuna credenziale
+     viene chiesta o conservata.
+   - 24: generatore QR proprio, byte mode UTF-8, correzione M,
+     versioni 1-40 automatiche (max 2331 byte). Un link personaggio
+     più lungo non ci sta: ripiego dichiarato su link breve o testo.
+     QR molto densi (versione alta) vanno mostrati grandi.
+   - 25: confronto in sola lettura tra uno snapshot esistente
+     (state.snapshots, max 20, uno ogni 5 minuti di modifiche) e il
+     personaggio attivo; il ripristino usa restoreSnapshot della
+     base, con conferma in due tocchi.
+   Persistenza propria: solo endpoint, codice stanza e timestamp
+   di sync in localStorage 'scheda-vtC-config-v1' (mai passphrase,
+   mai personaggi). Se localStorage è negato/pieno, resta in memoria
+   per la sessione e viene dichiarato.
+   ============================================================ */
+(() => {
+'use strict';
+
+/* ---------- helper difensivi verso la base ---------- */
+const vtCEsc = s => String(s ?? '').replace(/[&<>"']/g, ch =>
+  ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+const vtCEl = id => (typeof document !== 'undefined' && document.getElementById)
+  ? document.getElementById(id) : null;
+function vtCState(){ try { return (typeof state !== 'undefined' && state) ? state : null; }
+  catch(e){ return null; } }
+function vtCCurrent(){ const st = vtCState();
+  try { if(typeof C === 'function') return C(); } catch(e){}
+  return st && Array.isArray(st.characters) ? st.characters[st.active || 0] : null; }
+function vtCToast(msg){ try { if(typeof showToast === 'function'){ showToast(msg); return; } } catch(e){}
+  vtCAnnounce(msg); }
+function vtCAnnounce(msg){ try { if(typeof announce === 'function') announce(msg); } catch(e){} }
+function vtCSaveNow(){ try { if(typeof save === 'function'){ save(true); return true; } } catch(e){}
+  try { if(typeof flushSave === 'function') return !!flushSave(true); } catch(e){}
+  return false; }
+function vtCRerender(){
+  try { if(typeof renderLabels === 'function') renderLabels(); } catch(e){}
+  try { if(typeof currentSheet !== 'undefined' && currentSheet
+        && typeof renderSheet === 'function') renderSheet(currentSheet, true); } catch(e){}
+  try { if(typeof renderHud === 'function') renderHud(); } catch(e){}
+}
+function vtCFmtWhen(at){
+  if(!at || !Number.isFinite(+at)) return 'mai';
+  try { if(typeof fmtWhen === 'function') return fmtWhen(+at); } catch(e){}
+  const d = new Date(+at);
+  return d.toLocaleDateString('it-IT') + ' ' +
+    d.toLocaleTimeString('it-IT', {hour:'2-digit', minute:'2-digit'});
+}
+function vtCSlug(name){
+  let s = '';
+  try { if(typeof norm === 'function') s = norm(name || ''); } catch(e){}
+  if(!s) s = String(name || '').toLowerCase().normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  return s.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'personaggio';
+}
+function vtCDownload(blob, name){
+  try { if(typeof downloadBlob === 'function'){ downloadBlob(blob, name); return true; } }
+  catch(e){}
+  try {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    return true;
+  } catch(e){ return false; }
+}
+const vtCAbilities = ['Forza','Destrezza','Costituzione','Intelligenza','Saggezza','Carisma'];
+
+/* ---------- configurazione persistente (difensiva) ---------- */
+const vtCConfigKey = 'scheda-vtC-config-v1';
+let vtCConfig = {endpoint:'', room:'', lastSyncAt:0, lastRemoteAt:0};
+let vtCConfigPersistent = true;
+function vtCSanitizeConfig(raw){
+  const out = {endpoint:'', room:'', lastSyncAt:0, lastRemoteAt:0};
+  if(!raw || typeof raw !== 'object') return out;
+  if(typeof raw.endpoint === 'string') out.endpoint = raw.endpoint.trim().slice(0, 500);
+  if(typeof raw.room === 'string') out.room = raw.room.trim().slice(0, 64);
+  out.lastSyncAt = Number.isFinite(+raw.lastSyncAt) ? Math.max(0, +raw.lastSyncAt) : 0;
+  out.lastRemoteAt = Number.isFinite(+raw.lastRemoteAt) ? Math.max(0, +raw.lastRemoteAt) : 0;
+  return out;
+}
+function vtCLoadConfig(){
+  try {
+    const raw = localStorage.getItem(vtCConfigKey);
+    if(raw) vtCConfig = vtCSanitizeConfig(JSON.parse(raw));
+  } catch(e){ vtCConfigPersistent = false; }
+  return vtCConfig;
+}
+function vtCSaveConfig(){
+  vtCConfig = vtCSanitizeConfig(vtCConfig);
+  try { localStorage.setItem(vtCConfigKey, JSON.stringify(vtCConfig));
+    vtCConfigPersistent = true; }
+  catch(e){ vtCConfigPersistent = false; }
+  return vtCConfigPersistent;
+}
+vtCLoadConfig();
+
+/* Stato solo di interfaccia/sessione: passphrase e anteprime non
+   vengono MAI persistite; si azzerano alla chiusura del dialogo. */
+const vtCUi = {tab:'cloud', passphrase:'', busy:false, status:{},
+  pendingPull:null, pendingConflict:null, qrMode:'auto', qrInfo:null,
+  qrFingerprint:'', snapshotIdx:0, snapshotCharIdx:null,
+  restoreArmed:false, driveStatus:''};
+function vtCClearSecrets(){
+  vtCUi.passphrase = ''; vtCUi.pendingPull = null; vtCUi.pendingConflict = null;
+  const p = vtCEl('vtC-passphrase'); if(p) p.value = '';
+}
+
+/* ---------- payload di export (stessa forma della base, v4) ---------- */
+function vtCBuildExport(opts){
+  const st = vtCState(); if(!st) return null;
+  const o = opts || {};
+  const payload = {app:'scheda-interattiva', version:4,
+    exportedAt:new Date().toISOString(), source:'vtC-data',
+    characters:JSON.parse(JSON.stringify(st.characters || [])),
+    active:st.active || 0, rollLog:o.single ? [] : (st.rollLog || []),
+    settings:st.settings, compFav:st.compFav || [], compRecent:st.compRecent || [],
+    homebrew:st.homebrew || [], personalDict:st.personalDict || {},
+    combatRound:st.combatRound || 0, lastBackupAt:st.lastBackupAt || 0};
+  if(o.single){
+    const c = vtCCurrent();
+    payload.characters = c ? [JSON.parse(JSON.stringify(c))] : [];
+    payload.active = 0;
+  }
+  if(o.includeSnapshots) payload.snapshots =
+    JSON.parse(JSON.stringify(st.snapshots || []));
+  return payload;
+}
+function vtCExportText(opts){
+  const p = vtCBuildExport(opts);
+  return p ? JSON.stringify(p, null, 2) : '';
+}
+function vtCBackupFilename(single){
+  const d = new Date(), pad = n => String(n).padStart(2, '0');
+  const stamp = d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) +
+    '-' + pad(d.getHours()) + pad(d.getMinutes());
+  if(single){ const c = vtCCurrent();
+    return 'scheda-' + vtCSlug(c && c.name) + '-' + stamp + '.json'; }
+  return 'scheda-interattiva-backup-' + stamp + '.json';
+}
+/* Applica uno stato già sanitizzato senza perdere gli snapshot
+   locali se il payload remoto non li contiene. */
+function vtCApplyState(clean, keepLocalSnapshots){
+  const st = vtCState(); if(!st || !clean) return false;
+  if(keepLocalSnapshots){
+    if(!Array.isArray(clean.snapshots) || !clean.snapshots.length)
+      clean.snapshots = Array.isArray(st.snapshots) ? st.snapshots : [];
+    if(!clean.lastBackupAt) clean.lastBackupAt = st.lastBackupAt || 0;
+  }
+  try { if(typeof takeSnapshot === 'function')
+    takeSnapshot('Prima di applicare dati esterni'); } catch(e){}
+  let replaced = false;
+  try { state = clean; replaced = true; } catch(e){}
+  if(!replaced){ /* ripiego: muta l'oggetto esistente */
+    for(const k of Object.keys(st)) delete st[k];
+    Object.assign(st, clean);
+  }
+  try { if(typeof resetTransient === 'function') resetTransient(); } catch(e){}
+  try { charVersion++; } catch(e){}
+  const saved = vtCSaveNow();
+  vtCRerender();
+  return saved;
+}
+function vtCSanitizeIncoming(parsed){
+  const repairs = [];
+  let clean = null;
+  try { if(typeof sanitizeState === 'function')
+    clean = sanitizeState(parsed, repairs); } catch(e){}
+  if(!clean) return null;
+  let summary = '';
+  try { if(typeof repairsSummary === 'function')
+    summary = repairsSummary(repairs); } catch(e){}
+  return {clean, repairs:summary};
+}
+
+/* ---------- 22 · cloud: validazione, cifratura, conflitto ---------- */
+function vtCValidateEndpoint(value){
+  const raw = String(value || '').trim();
+  if(!raw) return {ok:false, error:'Incolla l’URL completo della tua Vercel Function: senza endpoint la sync cloud non esiste e qui non ne viene inventato uno.'};
+  if(raw.length > 500) return {ok:false, error:'URL endpoint troppo lungo.'};
+  let url;
+  try { url = new URL(raw); } catch(e){
+    return {ok:false, error:'URL endpoint non valido: deve essere l’indirizzo completo della funzione che hai creato tu.'}; }
+  const local = ['localhost','127.0.0.1','[::1]'].includes(url.hostname);
+  if(url.protocol !== 'https:' && !(local && url.protocol === 'http:'))
+    return {ok:false, error:'L’endpoint deve essere HTTPS (HTTP ammesso solo in locale per prove): la passphrase non viaggia, ma stanza e blob sì.'};
+  if(url.username || url.password)
+    return {ok:false, error:'Togli utente/password dall’URL: le credenziali KV/Blob stanno solo lato server.'};
+  return {ok:true, url};
+}
+function vtCValidateRoom(value){
+  const room = String(value || '').trim();
+  if(!/^[A-Za-z0-9_-]{4,64}$/.test(room))
+    return {ok:false, error:'Codice stanza: da 4 a 64 caratteri tra lettere, cifre, trattino e underscore. Usalo identico su ogni dispositivo.'};
+  return {ok:true, room};
+}
+function vtCValidatePassphrase(value){
+  const p = String(value || '');
+  if(p.length < 10)
+    return {ok:false, error:'Passphrase troppo corta: almeno 10 caratteri, meglio una frase lunga o il codice generato. Non viene salvata né inviata: se la perdi, il blob cloud è illeggibile.'};
+  return {ok:true, passphrase:p,
+    weak:p.length < 16 ? 'Passphrase corta: 16+ caratteri sono molto più sicuri.' : ''};
+}
+function vtCRandomCode(groups, size){
+  const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const out = [];
+  const buf = new Uint8Array(groups * size);
+  if(typeof crypto !== 'undefined' && crypto.getRandomValues)
+    crypto.getRandomValues(buf);
+  else for(let i = 0; i < buf.length; i++) buf[i] = Math.floor(Math.random() * 256);
+  for(let g = 0; g < groups; g++){
+    let s = '';
+    for(let i = 0; i < size; i++) s += alphabet[buf[g * size + i] % alphabet.length];
+    out.push(s);
+  }
+  return out.join('-');
+}
+/* Decisione di conflitto (funzione pura, testabile).
+   remoteAt: timestamp del blob sul server (0 = stanza vuota).
+   lastRemoteAt: ultimo timestamp remoto noto a questo dispositivo.
+   localSavedAt/lastSyncAt: se il locale è cambiato dopo l'ultima sync. */
+function vtCConflictDecision(input){
+  const i = input || {};
+  const remoteAt = +i.remoteAt || 0, lastRemoteAt = +i.lastRemoteAt || 0;
+  const localChanged = (+i.localSavedAt || 0) > (+i.lastSyncAt || 0);
+  if(!remoteAt) return {action:'push', reason:'stanza vuota'};
+  if(remoteAt === lastRemoteAt) return {action:'push', reason:'remoto invariato'};
+  if(remoteAt > lastRemoteAt && !localChanged)
+    return {action:'pull-first', reason:'remoto più recente, locale invariato dall’ultima sync'};
+  if(remoteAt > lastRemoteAt && localChanged)
+    return {action:'conflict', reason:'sia locale sia remoto sono cambiati dall’ultima sync'};
+  return {action:'push', reason:'remoto non più recente dell’ultimo noto'};
+}
+function vtCB64UrlEncode(bytes){
+  let bin = '';
+  const CH = 0x8000;
+  for(let i = 0; i < bytes.length; i += CH)
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function vtCB64UrlDecode(text){
+  const s = String(text || '').trim().replace(/-/g, '+').replace(/_/g, '/');
+  if(!/^[A-Za-z0-9+/]*={0,2}$/.test(s)) throw new Error('base64 non valido');
+  const bin = atob(s + '='.repeat((4 - s.length % 4) % 4));
+  const out = new Uint8Array(bin.length);
+  for(let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+const vtCCryptoIterations = 600000;
+async function vtCDeriveKey(passphrase, salt, iterations){
+  if(typeof crypto === 'undefined' || !crypto.subtle)
+    throw new Error('WebCrypto non disponibile: serve un contesto sicuro (HTTPS o localhost).');
+  const material = await crypto.subtle.importKey('raw',
+    new TextEncoder().encode(passphrase), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey(
+    {name:'PBKDF2', salt, iterations, hash:'SHA-256'}, material,
+    {name:'AES-GCM', length:256}, false, ['encrypt', 'decrypt']);
+}
+async function vtCEncryptText(plaintext, passphrase, room, updatedAt){
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await vtCDeriveKey(passphrase, salt, vtCCryptoIterations);
+  const ct = await crypto.subtle.encrypt(
+    {name:'AES-GCM', iv,
+     additionalData:new TextEncoder().encode(String(room || ''))},
+    key, new TextEncoder().encode(String(plaintext)));
+  return {v:1, app:'scheda-interattiva', alg:'AES-GCM',
+    kdf:'PBKDF2-SHA256', iter:vtCCryptoIterations,
+    salt:vtCB64UrlEncode(salt), iv:vtCB64UrlEncode(iv),
+    ct:vtCB64UrlEncode(new Uint8Array(ct)),
+    updatedAt:+updatedAt || Date.now()};
+}
+function vtCValidateEnvelope(env){
+  if(!env || typeof env !== 'object') return 'envelope assente';
+  if(env.v !== 1 || env.alg !== 'AES-GCM' || env.kdf !== 'PBKDF2-SHA256')
+    return 'formato di cifratura non riconosciuto';
+  const iter = +env.iter;
+  if(!Number.isFinite(iter) || iter < 100000 || iter > 2000000)
+    return 'parametri di derivazione chiave fuori intervallo';
+  if(typeof env.salt !== 'string' || typeof env.iv !== 'string' ||
+     typeof env.ct !== 'string') return 'envelope incompleto';
+  if(env.ct.length > 12 * 1024 * 1024) return 'blob cloud troppo grande';
+  try {
+    if(vtCB64UrlDecode(env.salt).length !== 16) return 'sale non valido';
+    if(vtCB64UrlDecode(env.iv).length !== 12) return 'vettore iniziale non valido';
+  } catch(e){ return 'envelope non decodificabile'; }
+  return '';
+}
+async function vtCDecryptText(env, passphrase, room){
+  const problem = vtCValidateEnvelope(env);
+  if(problem) throw new Error(problem);
+  const key = await vtCDeriveKey(passphrase,
+    vtCB64UrlDecode(env.salt), +env.iter);
+  let plain;
+  try {
+    plain = await crypto.subtle.decrypt(
+      {name:'AES-GCM', iv:vtCB64UrlDecode(env.iv),
+       additionalData:new TextEncoder().encode(String(room || ''))},
+      key, vtCB64UrlDecode(env.ct));
+  } catch(e){
+    throw new Error('Decifratura non riuscita: passphrase o codice stanza diversi da quelli usati per caricare, oppure blob danneggiato. Personaggi locali intatti.');
+  }
+  return new TextDecoder().decode(plain);
+}
+function vtCEndpointUrl(endpoint, room){
+  const checked = vtCValidateEndpoint(endpoint);
+  if(!checked.ok) throw new Error(checked.error);
+  const url = checked.url;
+  url.searchParams.set('room', room);
+  return url.toString();
+}
+async function vtCFetchJson(url, options){
+  if(typeof fetch !== 'function') throw new Error('fetch non disponibile in questo browser.');
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), 20000) : null;
+  let res;
+  try {
+    res = await fetch(url, Object.assign({cache:'no-store',
+      credentials:'omit', referrerPolicy:'no-referrer',
+      headers:{'Accept':'application/json'}}, options || {},
+      ctrl ? {signal:ctrl.signal} : {}));
+  } catch(e){
+    throw new Error(e && e.name === 'AbortError'
+      ? 'Endpoint lento o irraggiungibile (timeout 20 s). Controlla URL, deployment Vercel e connessione.'
+      : 'Richiesta all’endpoint non riuscita: URL errato, funzione non deployata, CORS non consentito o rete assente. Nessun dato locale è stato toccato.');
+  } finally { if(timer) clearTimeout(timer); }
+  let text = '';
+  try { text = await res.text(); } catch(e){}
+  if(text.length > 12 * 1024 * 1024)
+    throw new Error('Risposta dell’endpoint troppo grande: rifiutata.');
+  let data = null;
+  if(text){ try { data = JSON.parse(text); } catch(e){} }
+  return {status:res.status, ok:res.ok, data, text:text.slice(0, 300)};
+}
+function vtCRemoteFromResponse(resp){
+  if(resp.status === 404) return null;
+  if(resp.status === 401 || resp.status === 403)
+    throw new Error('Endpoint raggiunto ma accesso negato (' + resp.status + '): controlla la tua funzione Vercel e le sue variabili d’ambiente.');
+  if(!resp.ok)
+    throw new Error('Endpoint ha risposto ' + resp.status + ': controlla log della funzione e collegamento KV/Blob sul tuo progetto Vercel.');
+  const data = resp.data || {};
+  const env = data.payload || data.envelope || (data.ct ? data : null);
+  if(!env) throw new Error('Risposta dell’endpoint senza payload cifrato: la funzione deve restituire {updatedAt, payload}.');
+  const problem = vtCValidateEnvelope(env);
+  if(problem) throw new Error('Blob remoto non valido: ' + problem + '.');
+  return {envelope:env,
+    updatedAt:+data.updatedAt || +env.updatedAt || 0};
+}
+async function vtCCloudGet(endpoint, room){
+  return vtCRemoteFromResponse(
+    await vtCFetchJson(vtCEndpointUrl(endpoint, room), {method:'GET'}));
+}
+async function vtCCloudPut(endpoint, room, envelope, baseUpdatedAt){
+  const resp = await vtCFetchJson(vtCEndpointUrl(endpoint, room), {
+    method:'PUT',
+    headers:{'Accept':'application/json', 'Content-Type':'application/json'},
+    body:JSON.stringify({room, baseUpdatedAt:+baseUpdatedAt || 0,
+      updatedAt:envelope.updatedAt, payload:envelope})});
+  if(resp.status === 409)
+    return {conflict:true,
+      updatedAt:+(resp.data && resp.data.updatedAt) || 0};
+  if(resp.status === 401 || resp.status === 403)
+    throw new Error('Endpoint raggiunto ma scrittura negata (' + resp.status + '): controlla funzione e storage KV/Blob.');
+  if(!resp.ok)
+    throw new Error('Caricamento rifiutato dall’endpoint (' + resp.status + '): controlla log Vercel, quota KV/Blob e limite dimensione nella tua funzione.');
+  return {conflict:false,
+    updatedAt:+(resp.data && resp.data.updatedAt) || envelope.updatedAt};
+}
+
+/* ---------- 24 · QR proprio: byte mode, ECC M, versioni 1-40 ----------
+   Tabelle standard ISO/IEC 18004 per il solo livello M.
+   Capacità byte note di controllo: V1=14, V10=213, V20=666,
+   V30=1370, V34=1722, V40=2331 (verificate in vtCSelfTest). */
+const vtCQrEccPerBlockM = [10,16,26,18,24,16,18,22,22,26,30,22,22,24,24,
+  28,28,26,26,26,26,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28];
+const vtCQrBlocksM = [1,1,1,2,2,4,4,4,5,5,5,8,9,9,10,10,11,13,14,16,
+  17,17,18,20,21,23,25,26,28,29,31,33,35,37,38,40,43,45,47,49];
+function vtCQrRawDataModules(version){
+  let result = (16 * version + 128) * version + 64;
+  if(version >= 2){
+    const numAlign = Math.floor(version / 7) + 2;
+    result -= (25 * numAlign - 10) * numAlign - 55;
+    if(version >= 7) result -= 36;
+  }
+  return result;
+}
+function vtCQrDataCodewords(version){
+  return Math.floor(vtCQrRawDataModules(version) / 8) -
+    vtCQrEccPerBlockM[version - 1] * vtCQrBlocksM[version - 1];
+}
+function vtCQrCapacityBytes(version){
+  const headerBits = 4 + (version <= 9 ? 8 : 16);
+  return Math.floor((vtCQrDataCodewords(version) * 8 - headerBits) / 8);
+}
+const vtCQrMaxBytes = vtCQrCapacityBytes(40); /* 2331 */
+function vtCQrUtf8(text){
+  if(typeof TextEncoder !== 'undefined') return new TextEncoder().encode(String(text));
+  const s = unescape(encodeURIComponent(String(text)));
+  const out = new Uint8Array(s.length);
+  for(let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+  return out;
+}
+function vtCQrChooseVersion(byteLength){
+  for(let v = 1; v <= 40; v++)
+    if(byteLength <= vtCQrCapacityBytes(v)) return v;
+  return 0;
+}
+/* Codeword dati: mode 0100, conteggio, byte, terminatore, pad EC/11. */
+function vtCQrDataCodewordsFor(bytes, version){
+  const capacityBits = vtCQrDataCodewords(version) * 8;
+  const countBits = version <= 9 ? 8 : 16;
+  if(4 + countBits + bytes.length * 8 > capacityBits)
+    throw new Error('Contenuto troppo lungo per la versione QR ' + version + '.');
+  const bits = [];
+  const push = (value, len) => {
+    for(let i = len - 1; i >= 0; i--) bits.push((value >>> i) & 1); };
+  push(0x4, 4); push(bytes.length, countBits);
+  for(const b of bytes) push(b, 8);
+  push(0, Math.min(4, capacityBits - bits.length));
+  while(bits.length % 8) bits.push(0);
+  const out = [];
+  for(let i = 0; i < bits.length; i += 8){
+    let byte = 0;
+    for(let j = 0; j < 8; j++) byte = (byte << 1) | bits[i + j];
+    out.push(byte);
+  }
+  for(let pad = 0xEC; out.length < vtCQrDataCodewords(version);
+      pad ^= 0xEC ^ 0x11) out.push(pad);
+  return out;
+}
+/* Reed-Solomon su GF(256), polinomio primitivo x^8+x^4+x^3+x^2+1. */
+function vtCQrGfMultiply(x, y){
+  let z = 0;
+  for(let i = 7; i >= 0; i--){
+    z = (z << 1) ^ ((z >>> 7) * 0x11D);
+    if(((y >>> i) & 1) !== 0) z ^= x;
+  }
+  return z & 0xFF;
+}
+function vtCQrRsDivisor(degree){
+  const result = new Array(degree).fill(0);
+  result[degree - 1] = 1;
+  let root = 1;
+  for(let i = 0; i < degree; i++){
+    for(let j = 0; j < result.length; j++){
+      result[j] = vtCQrGfMultiply(result[j], root);
+      if(j + 1 < result.length) result[j] ^= result[j + 1];
+    }
+    root = vtCQrGfMultiply(root, 0x02);
+  }
+  return result;
+}
+function vtCQrRsRemainder(data, divisor){
+  const result = new Array(divisor.length).fill(0);
+  for(const b of data){
+    const factor = b ^ result.shift();
+    result.push(0);
+    for(let i = 0; i < divisor.length; i++)
+      result[i] ^= vtCQrGfMultiply(divisor[i], factor);
+  }
+  return result;
+}
+/* Blocchi + interleaving dati/ECC secondo la struttura M. */
+function vtCQrInterleavedCodewords(dataCodewords, version){
+  const numBlocks = vtCQrBlocksM[version - 1];
+  const eccLen = vtCQrEccPerBlockM[version - 1];
+  const rawCodewords = Math.floor(vtCQrRawDataModules(version) / 8);
+  const numShort = numBlocks - (rawCodewords % numBlocks);
+  const shortDataLen = Math.floor(rawCodewords / numBlocks) - eccLen;
+  const divisor = vtCQrRsDivisor(eccLen);
+  const blocks = [];
+  let k = 0;
+  for(let i = 0; i < numBlocks; i++){
+    const dat = dataCodewords.slice(k, k + shortDataLen + (i < numShort ? 0 : 1));
+    k += dat.length;
+    blocks.push({data:dat, ecc:vtCQrRsRemainder(dat, divisor)});
+  }
+  const out = [];
+  const maxData = Math.max.apply(null, blocks.map(b => b.data.length));
+  for(let i = 0; i < maxData; i++)
+    for(const b of blocks) if(i < b.data.length) out.push(b.data[i]);
+  for(let i = 0; i < eccLen; i++)
+    for(const b of blocks) out.push(b.ecc[i]);
+  return out;
+}
+function vtCQrAlignmentPositions(version){
+  if(version === 1) return [];
+  const num = Math.floor(version / 7) + 2;
+  const step = version === 32 ? 26 :
+    Math.floor((version * 4 + num * 2 + 1) / (num * 2 - 2)) * 2;
+  const size = version * 4 + 17;
+  const result = new Array(num);
+  result[0] = 6;
+  let pos = size - 7;
+  for(let i = num - 1; i >= 1; i--, pos -= step) result[i] = pos;
+  return result;
+}
+function vtCQrFormatBits(mask){
+  /* Livello M: bit di livello 00. BCH (15,5), maschera 0x5412. */
+  const data = mask;
+  let rem = data;
+  for(let i = 0; i < 10; i++)
+    rem = (rem << 1) ^ (((rem >>> 9) & 1) * 0x537);
+  return ((data << 10) | rem) ^ 0x5412;
+}
+function vtCQrVersionBits(version){
+  let rem = version;
+  for(let i = 0; i < 12; i++)
+    rem = (rem << 1) ^ (((rem >>> 11) & 1) * 0x1F25);
+  return (version << 12) | rem;
+}
+function vtCQrMaskBit(mask, x, y){
+  switch(mask){
+    case 0: return (x + y) % 2 === 0;
+    case 1: return y % 2 === 0;
+    case 2: return x % 3 === 0;
+    case 3: return (x + y) % 3 === 0;
+    case 4: return (Math.floor(y / 2) + Math.floor(x / 3)) % 2 === 0;
+    case 5: { const p = x * y; return p % 2 + p % 3 === 0; }
+    case 6: { const p = x * y; return (p % 2 + p % 3) % 2 === 0; }
+    case 7: return ((x + y) % 2 + (x * y) % 3) % 2 === 0;
+    default: throw new Error('maschera QR non valida');
+  }
+}
+function vtCQrPenalty(modules, size){
+  let penalty = 0;
+  const runPenalty = line => {
+    let score = 0, runColor = line[0], runLen = 1;
+    for(let i = 1; i <= line.length; i++){
+      if(i < line.length && line[i] === runColor) runLen++;
+      else {
+        if(runLen >= 5) score += 3 + (runLen - 5);
+        if(i < line.length){ runColor = line[i]; runLen = 1; }
+      }
+    }
+    return score;
+  };
+  const finderLike = line => {
+    const s = line.join('');
+    let score = 0;
+    for(const pat of ['10111010000', '00001011101']){
+      let idx = s.indexOf(pat);
+      while(idx !== -1){ score += 40; idx = s.indexOf(pat, idx + 1); }
+    }
+    return score;
+  };
+  let dark = 0;
+  for(let y = 0; y < size; y++){
+    const row = [], col = [];
+    for(let x = 0; x < size; x++){
+      row.push(modules[y][x]); col.push(modules[x][y]);
+      if(modules[y][x]) dark++;
+    }
+    penalty += runPenalty(row) + runPenalty(col) +
+      finderLike(row) + finderLike(col);
+  }
+  for(let y = 0; y < size - 1; y++)
+    for(let x = 0; x < size - 1; x++){
+      const c = modules[y][x];
+      if(c === modules[y][x + 1] && c === modules[y + 1][x] &&
+         c === modules[y + 1][x + 1]) penalty += 3;
+    }
+  const total = size * size;
+  const k = Math.ceil(Math.abs(dark * 20 - total * 10) / total) - 1;
+  if(k > 0) penalty += k * 10;
+  return penalty;
+}
+/* Codifica completa. Ritorna {version,size,mask,byteLength,modules}
+   con modules[y][x] 0/1, senza quiet zone (aggiunta in rendering). */
+function vtCQrEncode(text, forcedVersion){
+  const bytes = vtCQrUtf8(text);
+  const version = forcedVersion || vtCQrChooseVersion(bytes.length);
+  if(!version || version < 1 || version > 40 ||
+     bytes.length > vtCQrCapacityBytes(version)){
+    const err = new Error('Contenuto di ' + bytes.length +
+      ' byte: oltre la capacità QR livello M (' + vtCQrMaxBytes +
+      ' byte, versione 40). Serve il ripiego su link breve o testo.');
+    err.code = 'vtC-qr-too-long'; err.byteLength = bytes.length;
+    throw err;
+  }
+  const size = version * 4 + 17;
+  const modules = Array.from({length:size}, () => new Array(size).fill(0));
+  const isFunction = Array.from({length:size}, () => new Array(size).fill(false));
+  const setFn = (x, y, dark) => {
+    if(x >= 0 && x < size && y >= 0 && y < size){
+      modules[y][x] = dark ? 1 : 0; isFunction[y][x] = true; } };
+  /* Timing */
+  for(let i = 0; i < size; i++){
+    setFn(6, i, i % 2 === 0); setFn(i, 6, i % 2 === 0); }
+  /* Finder + separatori */
+  const finder = (cx, cy) => {
+    for(let dy = -4; dy <= 4; dy++)
+      for(let dx = -4; dx <= 4; dx++){
+        const dist = Math.max(Math.abs(dx), Math.abs(dy));
+        setFn(cx + dx, cy + dy, dist !== 2 && dist !== 4);
+      }
+  };
+  finder(3, 3); finder(size - 4, 3); finder(3, size - 4);
+  /* Allineamento */
+  const align = vtCQrAlignmentPositions(version);
+  for(let i = 0; i < align.length; i++)
+    for(let j = 0; j < align.length; j++){
+      if((i === 0 && j === 0) || (i === 0 && j === align.length - 1) ||
+         (i === align.length - 1 && j === 0)) continue;
+      for(let dy = -2; dy <= 2; dy++)
+        for(let dx = -2; dx <= 2; dx++)
+          setFn(align[j] + dx, align[i] + dy,
+            Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+    }
+  /* Formato (provvisorio, poi per maschera) e versione */
+  const drawFormat = mask => {
+    const bits = vtCQrFormatBits(mask);
+    const bit = i => ((bits >>> i) & 1) !== 0;
+    for(let i = 0; i <= 5; i++) setFn(8, i, bit(i));
+    setFn(8, 7, bit(6)); setFn(8, 8, bit(7)); setFn(7, 8, bit(8));
+    for(let i = 9; i < 15; i++) setFn(14 - i, 8, bit(i));
+    for(let i = 0; i < 8; i++) setFn(size - 1 - i, 8, bit(i));
+    for(let i = 8; i < 15; i++) setFn(8, size - 15 + i, bit(i));
+    setFn(8, size - 8, true); /* modulo scuro */
+  };
+  drawFormat(0);
+  if(version >= 7){
+    const bits = vtCQrVersionBits(version);
+    for(let i = 0; i < 18; i++){
+      const dark = ((bits >>> i) & 1) !== 0;
+      setFn(size - 11 + i % 3, Math.floor(i / 3), dark);
+      setFn(Math.floor(i / 3), size - 11 + i % 3, dark);
+    }
+  }
+  /* Dati a zigzag, coppie di colonne da destra, saltando la 6 */
+  const codewords = vtCQrInterleavedCodewords(
+    vtCQrDataCodewordsFor(bytes, version), version);
+  const totalBits = vtCQrRawDataModules(version);
+  let bitIndex = 0;
+  for(let right = size - 1; right >= 1; right -= 2){
+    if(right === 6) right = 5;
+    for(let vert = 0; vert < size; vert++){
+      for(let j = 0; j < 2; j++){
+        const x = right - j;
+        const upward = ((right + 1) & 2) === 0;
+        const y = upward ? size - 1 - vert : vert;
+        if(!isFunction[y][x]){
+          let dark = false;
+          if(bitIndex < codewords.length * 8)
+            dark = ((codewords[bitIndex >>> 3] >>> (7 - (bitIndex & 7))) & 1) !== 0;
+          modules[y][x] = dark ? 1 : 0;
+          bitIndex++;
+        }
+      }
+    }
+  }
+  if(bitIndex !== totalBits)
+    throw new Error('Errore interno QR: moduli dati ' + bitIndex +
+      ' invece di ' + totalBits + '.');
+  /* Maschera migliore secondo le penalità standard */
+  let best = null;
+  for(let mask = 0; mask < 8; mask++){
+    const trial = modules.map(row => row.slice());
+    for(let y = 0; y < size; y++)
+      for(let x = 0; x < size; x++)
+        if(!isFunction[y][x] && vtCQrMaskBit(mask, x, y))
+          trial[y][x] ^= 1;
+    /* formato della maschera di prova, senza toccare il resto */
+    const saved = trial.map(row => row.slice());
+    const bits = vtCQrFormatBits(mask);
+    const bit = i => ((bits >>> i) & 1) !== 0;
+    const put = (x, y, dark) => { saved[y][x] = dark ? 1 : 0; };
+    for(let i = 0; i <= 5; i++) put(8, i, bit(i));
+    put(8, 7, bit(6)); put(8, 8, bit(7)); put(7, 8, bit(8));
+    for(let i = 9; i < 15; i++) put(14 - i, 8, bit(i));
+    for(let i = 0; i < 8; i++) put(size - 1 - i, 8, bit(i));
+    for(let i = 8; i < 15; i++) put(8, size - 15 + i, bit(i));
+    put(8, size - 8, true);
+    const penalty = vtCQrPenalty(saved, size);
+    if(!best || penalty < best.penalty)
+      best = {mask, penalty, modules:saved};
+  }
+  return {version, size, mask:best.mask, penalty:best.penalty,
+    byteLength:bytes.length, capacity:vtCQrCapacityBytes(version),
+    modules:best.modules};
+}
+function vtCQrSvg(qr, opts){
+  const o = opts || {};
+  const quiet = o.quiet == null ? 4 : Math.max(0, o.quiet | 0);
+  const total = qr.size + quiet * 2;
+  let d = '';
+  for(let y = 0; y < qr.size; y++){
+    let x = 0;
+    while(x < qr.size){
+      if(!qr.modules[y][x]){ x++; continue; }
+      let run = 1;
+      while(x + run < qr.size && qr.modules[y][x + run]) run++;
+      d += 'M' + (x + quiet) + ' ' + (y + quiet) + 'h' + run +
+        'v1h-' + run + 'z';
+      x += run;
+    }
+  }
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + total +
+    ' ' + total + '" width="' + (o.width || 512) + '" height="' +
+    (o.width || 512) + '" role="img" aria-label="' +
+    vtCEsc(o.label || 'Codice QR') + '">' +
+    '<rect width="' + total + '" height="' + total + '" fill="#ffffff"/>' +
+    '<path d="' + d + '" fill="#000000"/></svg>';
+}
+function vtCQrDrawCanvas(canvas, qr){
+  if(!canvas || !canvas.getContext) return false;
+  const quiet = 4, total = qr.size + quiet * 2;
+  const scale = Math.max(2, Math.floor(880 / total));
+  canvas.width = total * scale; canvas.height = total * scale;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#000000';
+  for(let y = 0; y < qr.size; y++)
+    for(let x = 0; x < qr.size; x++)
+      if(qr.modules[y][x])
+        ctx.fillRect((x + quiet) * scale, (y + quiet) * scale, scale, scale);
+  return true;
+}
+/* Scelta contenuto con ripiego dichiarato (funzione pura). */
+function vtCQrChooseContent(input){
+  const i = input || {};
+  const candidates = [
+    {kind:'personaggio', label:'Link del personaggio',
+     content:String(i.characterLink || '')},
+    {kind:'breve', label:'Link breve della scheda (senza personaggio)',
+     content:String(i.shortLink || '')},
+    {kind:'testo', label:'Testo riassuntivo del personaggio',
+     content:String(i.text || '')}
+  ];
+  const mode = i.mode || 'auto';
+  if(mode !== 'auto'){
+    const chosen = candidates.find(c => c.kind === mode) || candidates[2];
+    const len = vtCQrUtf8(chosen.content).length;
+    return Object.assign({}, chosen, {byteLength:len,
+      version:vtCQrChooseVersion(len),
+      fits:!!chosen.content && len <= vtCQrMaxBytes,
+      reason:chosen.content && len <= vtCQrMaxBytes ? ''
+        : 'Il contenuto scelto non sta in un QR livello M (max ' +
+          vtCQrMaxBytes + ' byte): passa ad Automatico o a un contenuto più corto.'});
+  }
+  for(const c of candidates){
+    if(!c.content) continue;
+    const len = vtCQrUtf8(c.content).length;
+    if(len <= vtCQrMaxBytes)
+      return Object.assign({}, c, {byteLength:len,
+        version:vtCQrChooseVersion(len), fits:true,
+        reason:c.kind === 'personaggio' ? '' :
+          'Il link completo del personaggio supera i ' + vtCQrMaxBytes +
+          ' byte di un QR livello M: questo QR contiene invece ' +
+          c.label.toLowerCase() + '.'});
+  }
+  return {kind:'testo', label:'Nessun contenuto', content:'',
+    byteLength:0, version:0, fits:false,
+    reason:'Nessun contenuto disponibile per il QR.'};
+}
+function vtCCharacterSummaryText(c){
+  if(!c) return '';
+  const lines = [
+    (c.name || 'Senza nome') + ' — ' +
+      [c.species, c.clazz, c.subclass].filter(Boolean).join(' ') +
+      ' ' + (c.level || 1) + '° livello',
+    'PF ' + c.hpCurrent + '/' + c.hpMax +
+      (c.hpTemp ? ' (+' + c.hpTemp + ' temp)' : '') +
+      ' · CA ' + c.armorClass + ' · Velocità ' + (c.speed || '—'),
+    vtCAbilities.map((a, i) => a.slice(0, 3) + ' ' +
+      (Array.isArray(c.scores) ? c.scores[i] : 10)).join(' · ')
+  ];
+  const weapons = (c.weapons || []).filter(w => w && w.name)
+    .map(w => w.name + (w.bonus ? ' ' + w.bonus : '') +
+      (w.damage ? ' ' + w.damage : ''));
+  if(weapons.length) lines.push('Armi: ' + weapons.join('; '));
+  const spells = (c.spellRows || []).filter(s => s && s.name)
+    .map(s => s.name);
+  if(spells.length) lines.push('Incantesimi: ' + spells.join(', '));
+  if((c.conditions || []).length)
+    lines.push('Condizioni: ' + c.conditions.join(', '));
+  return lines.join('\n').slice(0, 1200);
+}
+/* Link personaggio con la stessa codifica di shareLink della base
+   (gzip nel frammento, o grezzo), ma senza aprire la condivisione. */
+async function vtCBuildCharacterLink(){
+  const c = vtCCurrent(); if(!c) return '';
+  if(typeof location === 'undefined' ||
+     !/^https?:$/.test(location.protocol)) return '';
+  const payload = JSON.stringify({app:'scheda-interattiva', version:4,
+    characters:[c], active:0, rollLog:[]});
+  let encoded;
+  if(typeof CompressionStream !== 'undefined' &&
+     typeof Blob !== 'undefined' && Blob.prototype.stream){
+    const stream = new Blob([payload]).stream()
+      .pipeThrough(new CompressionStream('gzip'));
+    const buf = new Uint8Array(await new Response(stream).arrayBuffer());
+    encoded = 'g' + vtCB64UrlEncode(buf);
+  } else {
+    encoded = 'r' + vtCB64UrlEncode(vtCQrUtf8(payload));
+  }
+  return location.origin + location.pathname + '#personaggio=' + encoded;
+}
+function vtCShortLink(){
+  if(typeof location === 'undefined' ||
+     !/^https?:$/.test(location.protocol)) return '';
+  return location.origin + location.pathname;
+}
+
+/* ---------- 25 · storico: confronto snapshot / personaggio ---------- */
+const vtCDiffLabels = {
+  name:'Nome', background:'Background', clazz:'Classe', species:'Specie',
+  subclass:'Sottoclasse', level:'Livello', xp:'Punti esperienza',
+  armorClass:'Classe Armatura', shield:'Scudo', hpCurrent:'PF correnti',
+  hpMax:'PF massimi', hpTemp:'PF temporanei', hitDiceSpent:'Dadi Vita spesi',
+  hitDiceMax:'Dadi Vita massimi', hitDie:'Dado Vita',
+  deathSuccess:'TS morte riusciti', deathFail:'TS morte falliti',
+  profBonus:'Bonus di competenza', initiativeOverride:'Iniziativa (override)',
+  speed:'Velocità', size:'Taglia', inspiration:'Ispirazione',
+  training:'Addestramento', classFeatures:'Privilegi di classe',
+  speciesTraits:'Tratti della specie', feats:'Talenti',
+  spellAbility:'Caratteristica da incantatore', appearance:'Aspetto',
+  story:'Storia e tratti', alignment:'Allineamento', languages:'Lingue',
+  equipment:'Equipaggiamento', attunement:'Sintonia', concentration:'Concentrazione',
+  exhaustion:'Esaurimento', portrait:'Ritratto', sessionNotes:'Note di sessione'
+};
+function vtCDiffExcerpt(value){
+  const s = String(value ?? '').replace(/\s+/g, ' ').trim();
+  if(!s) return '(vuoto)';
+  return s.length > 180 ? s.slice(0, 180) + '… (' + s.length + ' caratteri)' : s;
+}
+function vtCDiffValue(field, value){
+  if(field === 'portrait') return value ? 'presente' : 'assente';
+  if(field === 'spellAbility')
+    return vtCAbilities[value] || String(value ?? '');
+  if(field === 'hitDie') return 'd' + value;
+  if(field === 'initiativeOverride')
+    return value == null ? 'automatica' : String(value);
+  if(typeof value === 'boolean') return value ? 'sì' : 'no';
+  if(typeof value === 'string') return vtCDiffExcerpt(value);
+  if(value == null) return '(vuoto)';
+  return String(value);
+}
+/* Confronto puro e leggibile: prima = snapshot, dopo = attuale.
+   Ritorna [{group,label,before,after}] solo per ciò che cambia.
+   I testi lunghi sono estratti, il ritratto non viene mai mostrato. */
+function vtCDiffCharacters(before, after){
+  const out = [];
+  if(!before || !after || typeof before !== 'object' || typeof after !== 'object')
+    return out;
+  const add = (group, label, b, a) => {
+    if(String(b) !== String(a)) out.push({group, label,
+      before:String(b), after:String(a)}); };
+  const scalar = (group, field) => {
+    const b = before[field], a = after[field];
+    if(field === 'portrait'){
+      if(!!b !== !!a || (b && a && b !== a))
+        out.push({group, label:vtCDiffLabels[field],
+          before:b ? 'presente' : 'assente',
+          after:a ? (b && b !== a ? 'presente (cambiato)' : 'presente') : 'assente'});
+      return;
+    }
+    if(b === a) return;
+    let afterText = vtCDiffValue(field, a);
+    if(typeof b === 'number' && typeof a === 'number' && a !== b)
+      afterText += ' (' + (a > b ? '+' : '') + (a - b) + ')';
+    out.push({group, label:vtCDiffLabels[field] || field,
+      before:vtCDiffValue(field, b), after:afterText});
+  };
+  ['name','background','clazz','species','subclass','alignment','size']
+    .forEach(f => scalar('Identità', f));
+  ['level','xp','armorClass','shield','hpCurrent','hpMax','hpTemp',
+   'hitDiceSpent','hitDiceMax','hitDie','deathSuccess','deathFail',
+   'profBonus','initiativeOverride','speed','inspiration',
+   'concentration','exhaustion','spellAbility']
+    .forEach(f => scalar('Numeri e stato', f));
+  /* Punteggi, tiri salvezza, abilità */
+  const bScores = Array.isArray(before.scores) ? before.scores : [];
+  const aScores = Array.isArray(after.scores) ? after.scores : [];
+  vtCAbilities.forEach((name, i) => {
+    if(bScores[i] !== aScores[i])
+      add('Caratteristiche', name, bScores[i] ?? '—',
+        (aScores[i] ?? '—') + (typeof bScores[i] === 'number' &&
+          typeof aScores[i] === 'number'
+          ? ' (' + (aScores[i] > bScores[i] ? '+' : '') +
+            (aScores[i] - bScores[i]) + ')' : ''));
+  });
+  const setDiff = (group, label, bList, aList, nameOf) => {
+    const b = new Set((Array.isArray(bList) ? bList : []).map(nameOf));
+    const a = new Set((Array.isArray(aList) ? aList : []).map(nameOf));
+    const added = [...a].filter(x => !b.has(x));
+    const removed = [...b].filter(x => !a.has(x));
+    if(added.length) out.push({group, label:label + ' aggiunte',
+      before:'—', after:added.join(', ')});
+    if(removed.length) out.push({group, label:label + ' rimosse',
+      before:removed.join(', '), after:'—'});
+  };
+  setDiff('Caratteristiche', 'Competenze TS', before.saveProf, after.saveProf,
+    i => vtCAbilities[i] || String(i));
+  setDiff('Caratteristiche', 'Competenze abilità', before.skillProf,
+    after.skillProf, x => String(x));
+  setDiff('Caratteristiche', 'Maestrie', before.skillExpertise,
+    after.skillExpertise, x => String(x));
+  setDiff('Numeri e stato', 'Condizioni', before.conditions,
+    after.conditions, x => String(x));
+  /* Slot e monete */
+  for(let lv = 1; lv <= 9; lv++){
+    const bT = (before.slotsTotal || [])[lv - 1] || 0;
+    const aT = (after.slotsTotal || [])[lv - 1] || 0;
+    const bS = (before.slotsSpent || [])[lv - 1] || 0;
+    const aS = (after.slotsSpent || [])[lv - 1] || 0;
+    if(bT !== aT || bS !== aS)
+      add('Incantesimi', 'Slot ' + lv + '° livello (spesi/totali)',
+        bS + '/' + bT, aS + '/' + aT);
+  }
+  const coinNames = ['Rame','Argento','Electrum','Oro','Platino'];
+  coinNames.forEach((name, i) => {
+    const b = (before.coins || [])[i] || 0, a = (after.coins || [])[i] || 0;
+    if(b !== a) add('Equipaggiamento', 'Monete di ' + name.toLowerCase(),
+      b, a + ' (' + (a > b ? '+' : '') + (a - b) + ')');
+  });
+  /* Armi e incantesimi, riga per riga */
+  const rowText = (row, fields) => fields
+    .map(f => String((row && row[f]) ?? '').trim()).filter(Boolean).join(' · ')
+    || '(vuota)';
+  for(let i = 0; i < 6; i++){
+    const b = rowText((before.weapons || [])[i],
+      ['name','bonus','damage','notes']);
+    const a = rowText((after.weapons || [])[i],
+      ['name','bonus','damage','notes']);
+    add('Armi', 'Arma ' + (i + 1), vtCDiffExcerpt(b), vtCDiffExcerpt(a));
+  }
+  for(let i = 0; i < 30; i++){
+    const br = (before.spellRows || [])[i] || {};
+    const ar = (after.spellRows || [])[i] || {};
+    const fmt = r => (r.name
+      ? (r.level === 0 ? 'Trucchetto' : r.level + '°') + ' ' + r.name +
+        (r.notes ? ' · ' + r.notes : '')
+      : '(vuota)');
+    add('Incantesimi', 'Riga incantesimo ' + (i + 1),
+      vtCDiffExcerpt(fmt(br)), vtCDiffExcerpt(fmt(ar)));
+  }
+  /* Effetti attivi ed economia azioni */
+  const effectsText = list => (Array.isArray(list) ? list : [])
+    .map(e => e.name + (e.rounds ? ' (' + e.rounds + ' round)' : '') +
+      (e.note ? ': ' + e.note : '')).join('; ') || '(nessuno)';
+  add('Numeri e stato', 'Effetti attivi',
+    vtCDiffExcerpt(effectsText(before.effects)),
+    vtCDiffExcerpt(effectsText(after.effects)));
+  const ecoText = eco => {
+    const e = eco || {};
+    const used = [['action','azione'],['bonus','azione bonus'],
+      ['reaction','reazione'],['move','movimento']]
+      .filter(([k]) => e[k]).map(([,label]) => label);
+    return used.length ? 'usati: ' + used.join(', ') : 'tutto disponibile';
+  };
+  add('Numeri e stato', 'Economia azioni',
+    ecoText(before.economy), ecoText(after.economy));
+  /* Testi lunghi */
+  ['training','classFeatures','speciesTraits','feats','appearance',
+   'story','languages','equipment','attunement','sessionNotes','portrait']
+    .forEach(f => scalar('Testi', f));
+  return out;
+}
+function vtCSnapshotList(){
+  const st = vtCState();
+  return st && Array.isArray(st.snapshots) ? st.snapshots : [];
+}
+
+/* ---------- interfaccia dialogo ---------- */
+function vtCSetStatus(tab, msg, kind){
+  vtCUi.status[tab] = {msg:String(msg || ''), kind:kind || ''};
+  const el = vtCEl('vtC-status-' + tab);
+  if(el){ el.textContent = msg || '';
+    el.className = 'vtC-status' + (kind ? ' vtC-' + kind : ''); }
+  if(msg) vtCAnnounce(msg);
+}
+function vtCStatusHtml(tab){
+  const s = vtCUi.status[tab];
+  return '<div id="vtC-status-' + tab + '" class="vtC-status' +
+    (s && s.kind ? ' vtC-' + s.kind : '') + '" role="status">' +
+    vtCEsc(s ? s.msg : '') + '</div>';
+}
+function vtCReadCloudFields(){
+  const ep = vtCEl('vtC-endpoint'), room = vtCEl('vtC-room'),
+    pass = vtCEl('vtC-passphrase');
+  if(ep) vtCConfig.endpoint = ep.value.trim().slice(0, 500);
+  if(room) vtCConfig.room = room.value.trim().slice(0, 64);
+  if(pass) vtCUi.passphrase = pass.value;
+  if(ep || room) vtCSaveConfig();
+  return {endpoint:vtCConfig.endpoint, room:vtCConfig.room,
+    passphrase:vtCUi.passphrase};
+}
+function vtCCloudHtml(){
+  const c = vtCConfig;
+  let pending = '';
+  if(vtCUi.pendingConflict){
+    const p = vtCUi.pendingConflict;
+    pending = '<div class="vtC-card vtC-warn"><h3>Conflitto da decidere</h3>' +
+      '<p>Il blob sul server è del <strong>' + vtCEsc(vtCFmtWhen(p.remoteAt)) +
+      '</strong> (' + vtCEsc(p.reason) + '). Caricare ora sovrascriverebbe ' +
+      'quella versione; scaricarla sostituirebbe i personaggi locali ' +
+      '(prima viene preso uno snapshot locale). Nessuna delle due cose ' +
+      'avviene senza il tuo tocco esplicito.</p>' +
+      '<div class="vtC-row">' +
+      '<button class="ghost vtC-btn" data-vtc="cloud-pull">Scarica e mostra anteprima</button>' +
+      '<button class="ghost vtC-btn" data-vtc="cloud-push-force">Sovrascrivi il remoto</button>' +
+      '<button class="ghost vtC-btn" data-vtc="cloud-pending-cancel">Annulla</button>' +
+      '</div></div>';
+  }
+  if(vtCUi.pendingPull){
+    const p = vtCUi.pendingPull;
+    const names = p.clean.characters.map(ch =>
+      (ch.name || 'Senza nome') + ' (' + (ch.level || 1) + '°)').join(', ');
+    pending += '<div class="vtC-card"><h3>Anteprima scaricata</h3>' +
+      '<p>Versione remota del <strong>' + vtCEsc(vtCFmtWhen(p.remoteAt)) +
+      '</strong>: ' + p.clean.characters.length + ' personaggi — ' +
+      vtCEsc(names) + '.</p>' +
+      (p.repairs ? '<p>Correzioni applicate in lettura: ' +
+        vtCEsc(p.repairs) + '.</p>' : '') +
+      '<p class="vtC-hint">Applicando, i personaggi locali vengono ' +
+      'sostituiti; gli snapshot locali restano e prima viene preso uno ' +
+      'snapshot di sicurezza.</p>' +
+      '<div class="vtC-row">' +
+      '<button class="act vtC-btn" data-vtc="cloud-pull-apply">Applica sul dispositivo</button>' +
+      '<button class="ghost vtC-btn" data-vtc="cloud-pending-cancel">Annulla</button>' +
+      '</div></div>';
+  }
+  return '<div class="vtC-card vtC-warn"><h3>Prima di tutto: serve il tuo backend</h3>' +
+    '<p>Questa scheda è solo il <strong>client</strong>. La sync cloud ' +
+    'funziona soltanto se hai creato una <strong>Vercel Function</strong> ' +
+    'collegata a uno storage <strong>KV o Blob attivato sul tuo ' +
+    'progetto</strong> e incolli qui sotto il suo URL completo. Senza ' +
+    'quella funzione non esiste nessun cloud: nessun endpoint è ' +
+    'preimpostato o inventato.</p>' +
+    '<details class="vtC-details"><summary>Contratto che la funzione deve rispettare</summary>' +
+    '<p class="vtC-code">GET  {endpoint}?room=CODICE\n' +
+    '  -&gt; 200 {updatedAt, payload:{envelope cifrato}}\n' +
+    '  -&gt; 404 se la stanza è vuota\n' +
+    'PUT  {endpoint}?room=CODICE\n' +
+    '  body {room, baseUpdatedAt, updatedAt, payload}\n' +
+    '  -&gt; 200 {updatedAt}\n' +
+    '  -&gt; 409 {updatedAt} se baseUpdatedAt è cambiato</p>' +
+    '<p class="vtC-hint">La funzione salva un JSON per stanza (chiave: ' +
+    'hash del codice stanza), confronta baseUpdatedAt, limita dimensione ' +
+    'e frequenza e tiene i token KV/Blob solo nelle variabili ' +
+    'd’ambiente Vercel, mai nel client. Stesso progetto Vercel = niente ' +
+    'CORS; progetto diverso = la funzione deve consentire l’origine ' +
+    'dell’app. Con Blob pubblici il blob cifrato sarebbe scaricabile da ' +
+    'chi ha l’URL: preferisci KV o Blob privati.</p></details></div>' +
+    '<label class="vtC-field" for="vtC-endpoint">URL della tua Vercel Function</label>' +
+    '<input class="vtC-input" id="vtC-endpoint" type="url" inputmode="url" ' +
+    'autocomplete="off" spellcheck="false" placeholder="Incolla qui l’URL completo della funzione che hai creato" ' +
+    'value="' + vtCEsc(c.endpoint) + '">' +
+    '<label class="vtC-field" for="vtC-room">Codice stanza (identico su ogni dispositivo)</label>' +
+    '<div class="vtC-row"><span class="vtC-grow">' +
+    '<input class="vtC-input" id="vtC-room" type="text" autocomplete="off" ' +
+    'spellcheck="false" placeholder="Es. generane uno lungo" value="' +
+    vtCEsc(c.room) + '"></span>' +
+    '<button class="ghost vtC-btn" data-vtc="cloud-gen-room">Genera stanza</button></div>' +
+    '<label class="vtC-field" for="vtC-passphrase">Passphrase di cifratura</label>' +
+    '<div class="vtC-row"><span class="vtC-grow">' +
+    '<input class="vtC-input" id="vtC-passphrase" type="password" ' +
+    'autocomplete="off" placeholder="Almeno 10 caratteri, meglio 16+" value="' +
+    vtCEsc(vtCUi.passphrase) + '"></span>' +
+    '<button class="ghost vtC-btn" data-vtc="cloud-gen-pass">Genera</button>' +
+    '<button class="ghost vtC-btn" data-vtc="cloud-forget-pass">Dimentica</button></div>' +
+    '<p class="vtC-hint">Cifratura AES-GCM nel browser (chiave da ' +
+    'passphrase, PBKDF2): sul server arrivano solo stanza, timestamp e ' +
+    'testo cifrato. La passphrase non viene inviata né salvata e si ' +
+    'cancella chiudendo il dialogo: se la perdi, il blob è illeggibile. ' +
+    'Endpoint e stanza sono salvati in questo browser' +
+    (vtCConfigPersistent ? '' : ' (ora solo in memoria: salvataggio locale non disponibile)') +
+    '. Chi conosce la stanza può sovrascrivere il blob senza leggerlo: ' +
+    'tratta anche la stanza come segreta.</p>' +
+    '<div class="vtC-row">' +
+    '<button class="ghost vtC-btn" data-vtc="cloud-check">Verifica endpoint</button>' +
+    '<button class="act vtC-btn" data-vtc="cloud-push">Carica cifrato</button>' +
+    '<button class="ghost vtC-btn" data-vtc="cloud-pull">Scarica e anteprima</button>' +
+    '</div>' +
+    '<p class="vtC-hint">Ultima sync riuscita da questo dispositivo: ' +
+    vtCEsc(vtCFmtWhen(c.lastSyncAt)) + ' · ultima versione remota nota: ' +
+    vtCEsc(vtCFmtWhen(c.lastRemoteAt)) +
+    '. La sync è manuale: niente caricamenti automatici a sorpresa. ' +
+    'Se locale e remoto sono entrambi cambiati, ti viene chiesto di ' +
+    'decidere, mai sovrascritto in silenzio.</p>' +
+    pending + vtCStatusHtml('cloud') +
+    '<div class="vtC-row"><button class="ghost vtC-btn" data-vtc="cloud-clear-config">' +
+    'Cancella endpoint e stanza salvati</button></div>';
+}
+function vtCDriveHtml(){
+  const st = vtCState();
+  const count = st && Array.isArray(st.characters) ? st.characters.length : 0;
+  let sizeKb = 0;
+  try { sizeKb = Math.round(vtCExportText({includeSnapshots:true}).length / 102.4) / 10; }
+  catch(e){}
+  return '<div class="vtC-card"><h3>Backup guidato su Google Drive</h3>' +
+    '<p>Backup completo: <strong>' + count + ' personaggi</strong>, ' +
+    'impostazioni, homebrew, dizionario personale e snapshot locali ' +
+    '(circa ' + sizeKb + ' KB). Il file è datato, così su Drive restano ' +
+    'versioni distinguibili.</p>' +
+    '<div class="vtC-row">' +
+    '<button class="act vtC-btn" data-vtc="drive-download">Scarica backup JSON</button>' +
+    '<button class="ghost vtC-btn" data-vtc="drive-share">Condividi file…</button>' +
+    '<button class="ghost vtC-btn" data-vtc="drive-download-one">Solo personaggio attivo</button>' +
+    '</div>' +
+    '<p class="vtC-hint">«Condividi file» usa il foglio di condivisione ' +
+    'del dispositivo: se tra le destinazioni c’è Drive, il file ci ' +
+    'arriva in un tocco; se non c’è, scarica e carica a mano. Ultimo ' +
+    'backup esportato: ' + vtCEsc(vtCFmtWhen(st && st.lastBackupAt)) + '.</p></div>' +
+    '<div class="vtC-card"><h3>Passi su Drive</h3>' +
+    '<ol class="vtC-steps">' +
+    '<li>Scarica il backup JSON qui sopra (o condividilo verso Drive).</li>' +
+    '<li>Apri l’app Google Drive, o <a href="https://drive.google.com/" ' +
+    'target="_blank" rel="noopener noreferrer">drive.google.com</a>, ' +
+    'nella cartella che preferisci.</li>' +
+    '<li>Carica il file JSON scaricato, senza rinominarlo in modo da ' +
+    'perdere la data.</li>' +
+    '<li>Per ripristinare: scarica il JSON da Drive, poi qui in app ' +
+    'Personaggi → Importa backup. L’importazione sostituisce i ' +
+    'personaggi locali e chiede conferma.</li></ol></div>' +
+    '<div class="vtC-card vtC-warn"><h3>Perché non carica da solo</h3>' +
+    '<p>L’upload diretto su Drive richiederebbe un <strong>client ID ' +
+    'OAuth Google</strong>, il consenso del tuo account e lo scope Drive ' +
+    'configurati dal proprietario dell’app. Qui non ci sono credenziali ' +
+    'e non te ne vengono chieste: <strong>non inserire mai la password ' +
+    'Google in questa app</strong>. Finché OAuth non è configurato, il ' +
+    'passaggio manuale qui sopra è la via onesta.</p></div>' +
+    vtCStatusHtml('drive');
+}
+function vtCQrFingerprint(){
+  const c = vtCCurrent();
+  const s = c ? JSON.stringify(c) : '';
+  let h = 2166136261;
+  for(let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0).toString(36) + ':' + s.length + ':' + vtCUi.qrMode;
+}
+function vtCQrHtml(){
+  const info = vtCUi.qrInfo;
+  const fresh = info && vtCUi.qrFingerprint === vtCQrFingerprint();
+  let body = '';
+  if(!fresh){
+    body = '<p role="status">Preparo il QR del personaggio attivo…</p>';
+  } else if(info.error){
+    body = '<div class="vtC-card vtC-warn"><p>' + vtCEsc(info.error) + '</p></div>';
+  } else if(info.qr){
+    const q = info.qr, choice = info.choice;
+    body = (choice.reason
+      ? '<div class="vtC-card vtC-warn"><p>' + vtCEsc(choice.reason) + '</p></div>' : '') +
+      '<div class="vtC-qr-box">' +
+      '<canvas class="vtC-qr-canvas" id="vtC-qr-canvas" width="640" height="640" ' +
+      'role="img" aria-label="Codice QR: ' + vtCEsc(choice.label) + '"></canvas>' +
+      '<p class="vtC-qr-meta"><strong>' + vtCEsc(choice.label) + '</strong><br>' +
+      'Versione ' + q.version + ' · ' + q.size + '×' + q.size + ' moduli · ' +
+      choice.byteLength + ' byte · correzione M · maschera ' + q.mask + '</p>' +
+      (q.version >= 25
+        ? '<p class="vtC-hint">QR molto denso: mostralo il più grande ' +
+          'possibile, luminosità alta, e fai una prova di lettura. Se ' +
+          'fatica, usa «Link breve» o il backup JSON.</p>' : '') +
+      '</div>' +
+      '<div class="vtC-row">' +
+      '<button class="ghost vtC-btn" data-vtc="qr-copy">Copia contenuto</button>' +
+      '<button class="ghost vtC-btn" data-vtc="qr-png">Scarica PNG</button>' +
+      '<button class="ghost vtC-btn" data-vtc="qr-svg">Scarica SVG</button>' +
+      '</div>' +
+      '<details class="vtC-details"><summary>Contenuto del QR</summary>' +
+      '<p class="vtC-code">' + vtCEsc(choice.content.length > 600
+        ? choice.content.slice(0, 600) + '… (' + choice.content.length + ' caratteri)'
+        : choice.content) + '</p>' +
+      '<p class="vtC-hint">Chi legge un QR con il link personaggio può ' +
+      'importarlo con conferma: condividilo come condivideresti la scheda.</p></details>';
+  }
+  return '<div class="vtC-card"><h3>QR del personaggio attivo</h3>' +
+    '<label class="vtC-field" for="vtC-qr-mode">Contenuto</label>' +
+    '<select class="vtC-select" id="vtC-qr-mode" data-vtc-change="qr-mode">' +
+    [['auto','Automatico (link personaggio, con ripiego dichiarato)'],
+     ['personaggio','Link completo del personaggio'],
+     ['breve','Link breve della scheda'],
+     ['testo','Testo riassuntivo']]
+    .map(([v, label]) => '<option value="' + v + '"' +
+      (vtCUi.qrMode === v ? ' selected' : '') + '>' + label + '</option>').join('') +
+    '</select>' +
+    '<p class="vtC-hint">Generatore QR proprio, byte mode UTF-8, ' +
+    'correzione M, versione automatica 1–40 (max ' + vtCQrMaxBytes +
+    ' byte). Il link personaggio contiene la scheda compressa nel ' +
+    'frammento: non passa da nessun server.</p>' +
+    '<div class="vtC-row"><button class="ghost vtC-btn" data-vtc="qr-refresh">' +
+    'Rigenera</button></div>' + body + '</div>' + vtCStatusHtml('qr');
+}
+function vtCHistoryHtml(){
+  const snaps = vtCSnapshotList();
+  const current = vtCCurrent();
+  if(!snaps.length){
+    return '<div class="vtC-card"><h3>Storico versioni</h3>' +
+      '<p>Nessuno snapshot ancora. La scheda ne conserva uno automatico ' +
+      'ogni 5 minuti di modifiche (massimo 20): torna qui dopo qualche ' +
+      'modifica, oppure creane uno ora.</p>' +
+      '<div class="vtC-row"><button class="act vtC-btn" data-vtc="history-snapshot-now">' +
+      'Crea snapshot ora</button></div></div>' + vtCStatusHtml('storico');
+  }
+  vtCUi.snapshotIdx = Math.max(0, Math.min(snaps.length - 1, vtCUi.snapshotIdx || 0));
+  const snap = snaps[vtCUi.snapshotIdx];
+  const chars = Array.isArray(snap.characters) ? snap.characters : [];
+  if(vtCUi.snapshotCharIdx == null){
+    const byName = current ? chars.findIndex(ch =>
+      String(ch.name || '').trim().toLowerCase() ===
+      String(current.name || '').trim().toLowerCase()) : -1;
+    vtCUi.snapshotCharIdx = byName >= 0 ? byName :
+      Math.max(0, Math.min(chars.length - 1, snap.active || 0));
+  }
+  vtCUi.snapshotCharIdx = Math.max(0,
+    Math.min(chars.length - 1, vtCUi.snapshotCharIdx));
+  const before = chars[vtCUi.snapshotCharIdx];
+  const diff = vtCDiffCharacters(before, current);
+  let diffHtml;
+  if(!diff.length){
+    diffHtml = '<p role="status">Nessuna differenza tra questo snapshot ' +
+      'e il personaggio attivo.</p>';
+  } else {
+    let lastGroup = '';
+    diffHtml = '<p><strong>' + diff.length + ' differenze</strong> tra ' +
+      'snapshot (prima) e personaggio attivo (ora).</p>';
+    for(const entry of diff){
+      if(entry.group !== lastGroup){
+        if(lastGroup) diffHtml += '</tbody></table>';
+        diffHtml += '<p class="vtC-group">' + vtCEsc(entry.group) + '</p>' +
+          '<table class="vtC-diff"><thead><tr><th>Voce</th><th>Prima</th>' +
+          '<th></th><th>Ora</th></tr></thead><tbody>';
+        lastGroup = entry.group;
+      }
+      diffHtml += '<tr><td>' + vtCEsc(entry.label) + '</td>' +
+        '<td class="vtC-before">' + vtCEsc(entry.before) + '</td>' +
+        '<td class="vtC-arrow" aria-hidden="true">→</td>' +
+        '<td>' + vtCEsc(entry.after) + '</td></tr>';
+    }
+    diffHtml += '</tbody></table>';
+  }
+  return '<div class="vtC-card"><h3>Storico versioni</h3>' +
+    '<label class="vtC-field" for="vtC-snapshot">Snapshot</label>' +
+    '<select class="vtC-select" id="vtC-snapshot" data-vtc-change="snapshot">' +
+    snaps.map((sn, i) => '<option value="' + i + '"' +
+      (i === vtCUi.snapshotIdx ? ' selected' : '') + '>' +
+      vtCEsc((sn.label || 'Snapshot') + ' · ' + vtCFmtWhen(sn.at) + ' · ' +
+        ((sn.characters[sn.active] || {}).name || 'Senza nome')) +
+      '</option>').join('') + '</select>' +
+    '<label class="vtC-field" for="vtC-snapshot-char">Personaggio nello snapshot</label>' +
+    '<select class="vtC-select" id="vtC-snapshot-char" data-vtc-change="snapshot-char">' +
+    chars.map((ch, i) => '<option value="' + i + '"' +
+      (i === vtCUi.snapshotCharIdx ? ' selected' : '') + '>' +
+      vtCEsc((ch.name || 'Senza nome') + ' · ' +
+        [ch.species, ch.clazz].filter(Boolean).join(' ') + ' ' +
+        (ch.level || 1) + '°') + '</option>').join('') + '</select>' +
+    '<p class="vtC-hint">Confronto in sola lettura con il personaggio ' +
+    'attivo (' + vtCEsc((current && current.name) || 'Senza nome') +
+    '). Snapshot automatici: uno ogni 5 minuti di modifiche, massimo 20.</p>' +
+    '<div class="vtC-row">' +
+    '<button class="ghost vtC-btn" data-vtc="history-snapshot-now">Snapshot ora</button>' +
+    '<button class="ghost vtC-btn" data-vtc="history-restore">' +
+    (vtCUi.restoreArmed
+      ? 'Conferma: ripristina questo snapshot'
+      : 'Ripristina questo snapshot…') + '</button></div>' +
+    (vtCUi.restoreArmed
+      ? '<p class="vtC-hint">Il ripristino sostituisce tutti i personaggi ' +
+        'con quelli dello snapshot; prima viene preso uno snapshot di ' +
+        'sicurezza. Tocca di nuovo per confermare.</p>' : '') +
+    diffHtml + '</div>' + vtCStatusHtml('storico');
+}
+function vtCDialogHtml(){
+  const tabs = [['cloud','Sync cloud'],['drive','Backup Drive'],
+    ['qr','QR'],['storico','Storico']];
+  const body = vtCUi.tab === 'drive' ? vtCDriveHtml()
+    : vtCUi.tab === 'qr' ? vtCQrHtml()
+    : vtCUi.tab === 'storico' ? vtCHistoryHtml()
+    : vtCCloudHtml();
+  return '<div class="vtC-wrap"><h2>Dati, cloud e QR</h2>' +
+    '<p class="vtC-intro small">Sincronizzazione cifrata con il tuo ' +
+    'backend, backup guidato, QR del personaggio e confronto con gli ' +
+    'snapshot. Niente viene inviato o sovrascritto senza un tuo tocco.</p>' +
+    '<div class="vtC-tabs" role="tablist" aria-label="Sezioni dati">' +
+    tabs.map(([id, label]) =>
+      '<button class="vtC-tab" role="tab" data-vtc="tab:' + id + '"' +
+      ' aria-selected="' + (vtCUi.tab === id) + '">' + label + '</button>').join('') +
+    '</div>' + body +
+    '<div class="row"><button class="act vtC-btn" data-vtc="close">Chiudi</button></div></div>';
+}
+
+let vtCFallbackOverlay = null;
+function vtCMount(){
+  const html = vtCDialogHtml();
+  const dlg = vtCEl('dialog'), backdrop = vtCEl('dialog-backdrop');
+  if(dlg && backdrop && !backdrop.hidden &&
+     dlg.querySelector && dlg.querySelector('.vtC-wrap')){
+    /* Aggiornamento in posto: niente salto di focus a ogni stato. */
+    const ae = document.activeElement;
+    const focusId = ae && ae.id && dlg.contains(ae) ? ae.id : null;
+    const sel = focusId && ae.selectionStart != null
+      ? [ae.selectionStart, ae.selectionEnd] : null;
+    dlg.innerHTML = html;
+    if(focusId){
+      const el = vtCEl(focusId);
+      if(el && el.focus){ el.focus({preventScroll:true});
+        if(sel && el.setSelectionRange)
+          try { el.setSelectionRange(sel[0], sel[1]); } catch(e){} }
+    }
+  } else if(typeof showDialog === 'function'){
+    showDialog(html);
+  } else if(typeof document !== 'undefined'){
+    if(!vtCFallbackOverlay){
+      vtCFallbackOverlay = document.createElement('div');
+      vtCFallbackOverlay.className = 'vtC-backdrop';
+      document.body.appendChild(vtCFallbackOverlay);
+    }
+    vtCFallbackOverlay.innerHTML =
+      '<div class="vtC-panel" role="dialog" aria-modal="true">' + html + '</div>';
+  }
+  if(vtCUi.tab === 'qr'){
+    const canvas = vtCEl('vtC-qr-canvas');
+    if(canvas && vtCUi.qrInfo && vtCUi.qrInfo.qr &&
+       vtCUi.qrFingerprint === vtCQrFingerprint())
+      vtCQrDrawCanvas(canvas, vtCUi.qrInfo.qr);
+    else vtCEnsureQr(false);
+  }
+}
+function vtCClose(){
+  vtCClearSecrets();
+  vtCUi.restoreArmed = false;
+  if(vtCFallbackOverlay){ vtCFallbackOverlay.remove(); vtCFallbackOverlay = null; return; }
+  try { if(typeof closeDialog === 'function') closeDialog(false); } catch(e){}
+}
+let vtCWatchingBackdrop = false;
+function vtCWatchBackdrop(){
+  if(vtCWatchingBackdrop || typeof MutationObserver === 'undefined') return;
+  const backdrop = vtCEl('dialog-backdrop');
+  if(!backdrop) return;
+  vtCWatchingBackdrop = true;
+  new MutationObserver(() => {
+    if(backdrop.hidden) vtCClearSecrets();
+  }).observe(backdrop, {attributes:true, attributeFilter:['hidden']});
+}
+function vtCOpen(tab){
+  if(!vtCState()){
+    vtCToast('Dati non disponibili: la scheda non è ancora pronta.');
+    return false;
+  }
+  if(['cloud','drive','qr','storico'].includes(tab)) vtCUi.tab = tab;
+  vtCUi.restoreArmed = false;
+  vtCWatchBackdrop();
+  vtCMount();
+  return true;
+}
+
+/* ---------- azioni cloud ---------- */
+async function vtCWithBusy(tab, fn){
+  if(vtCUi.busy){
+    vtCSetStatus(tab, 'Operazione già in corso: aspetta che finisca.', 'err');
+    return;
+  }
+  vtCUi.busy = true;
+  try { await fn(); }
+  catch(e){ vtCSetStatus(tab, String(e && e.message || e), 'err'); }
+  finally { vtCUi.busy = false; }
+}
+function vtCCloudInputs(requirePassphrase){
+  const fields = vtCReadCloudFields();
+  const ep = vtCValidateEndpoint(fields.endpoint);
+  if(!ep.ok) throw new Error(ep.error);
+  const room = vtCValidateRoom(fields.room);
+  if(!room.ok) throw new Error(room.error);
+  let weak = '';
+  if(requirePassphrase){
+    const pass = vtCValidatePassphrase(fields.passphrase);
+    if(!pass.ok) throw new Error(pass.error);
+    weak = pass.weak;
+  }
+  return {endpoint:fields.endpoint, room:room.room,
+    passphrase:fields.passphrase, weak};
+}
+async function vtCCloudCheck(){
+  const input = vtCCloudInputs(false);
+  vtCSetStatus('cloud', 'Verifico l’endpoint…');
+  const remote = await vtCCloudGet(input.endpoint, input.room);
+  vtCSetStatus('cloud', remote
+    ? 'Endpoint raggiungibile. Nella stanza c’è una versione del ' +
+      vtCFmtWhen(remote.updatedAt) + '. Per leggerla serve la passphrase ' +
+      'usata per caricarla.'
+    : 'Endpoint raggiungibile e stanza vuota: il primo caricamento ' +
+      'creerà il blob cifrato.', 'ok');
+}
+async function vtCCloudPush(force){
+  const input = vtCCloudInputs(true);
+  const st = vtCState();
+  const payload = vtCBuildExport({});
+  const text = JSON.stringify(payload);
+  if(text.length > 8 * 1024 * 1024)
+    throw new Error('Dati troppo grandi per la sync cloud (' +
+      Math.round(text.length / 104857.6) / 10 +
+      ' MB, ritratti inclusi): usa il backup JSON.');
+  vtCSetStatus('cloud', 'Controllo la versione remota…');
+  const remote = await vtCCloudGet(input.endpoint, input.room);
+  const remoteAt = remote ? remote.updatedAt : 0;
+  const decision = vtCConflictDecision({remoteAt,
+    lastRemoteAt:vtCConfig.lastRemoteAt,
+    localSavedAt:st && st.savedAt, lastSyncAt:vtCConfig.lastSyncAt});
+  if(!force && (decision.action === 'conflict' ||
+                 decision.action === 'pull-first')){
+    vtCUi.pendingConflict = {remoteAt, reason:decision.reason};
+    vtCMount();
+    vtCSetStatus('cloud', 'Non ho caricato nulla: ' + decision.reason +
+      '. Scegli sopra come procedere.', 'err');
+    return;
+  }
+  vtCSetStatus('cloud', 'Cifro e carico…');
+  const updatedAt = Math.max(Date.now(), remoteAt + 1);
+  const envelope = await vtCEncryptText(text, input.passphrase,
+    input.room, updatedAt);
+  const result = await vtCCloudPut(input.endpoint, input.room,
+    envelope, remoteAt);
+  if(result.conflict){
+    vtCUi.pendingConflict = {remoteAt:result.updatedAt,
+      reason:'qualcun altro ha caricato mentre preparavi questo caricamento'};
+    vtCMount();
+    vtCSetStatus('cloud', 'Conflitto rilevato dal server (409): ' +
+      'nessuna sovrascrittura. Scegli sopra come procedere.', 'err');
+    return;
+  }
+  vtCUi.pendingConflict = null;
+  vtCConfig.lastRemoteAt = result.updatedAt || updatedAt;
+  vtCConfig.lastSyncAt = Date.now();
+  vtCSaveConfig();
+  vtCMount();
+  vtCSetStatus('cloud', 'Caricato cifrato il ' +
+    vtCFmtWhen(vtCConfig.lastRemoteAt) + '. Il server ha solo il blob ' +
+    'cifrato.' + (input.weak ? ' ' + input.weak : ''), 'ok');
+}
+async function vtCCloudPullPreview(){
+  const input = vtCCloudInputs(true);
+  vtCSetStatus('cloud', 'Scarico e decifro…');
+  const remote = await vtCCloudGet(input.endpoint, input.room);
+  if(!remote){
+    vtCSetStatus('cloud', 'Stanza vuota: non c’è ancora nulla da ' +
+      'scaricare. Carica prima da un dispositivo.', 'err');
+    return;
+  }
+  const text = await vtCDecryptText(remote.envelope,
+    input.passphrase, input.room);
+  let parsed;
+  try { parsed = JSON.parse(text); }
+  catch(e){ throw new Error('Blob decifrato ma contenuto non leggibile: personaggi locali intatti.'); }
+  const incoming = vtCSanitizeIncoming(parsed);
+  if(!incoming)
+    throw new Error('Blob decifrato senza personaggi riconosciuti: personaggi locali intatti.');
+  vtCUi.pendingPull = {clean:incoming.clean, repairs:incoming.repairs,
+    remoteAt:remote.updatedAt};
+  vtCUi.pendingConflict = null;
+  vtCMount();
+  vtCSetStatus('cloud', 'Anteprima pronta: controlla personaggi e data, ' +
+    'poi applica. Finché non applichi, i dati locali non cambiano.', 'ok');
+}
+function vtCCloudPullApply(){
+  const pending = vtCUi.pendingPull;
+  if(!pending) return;
+  const saved = vtCApplyState(pending.clean, true);
+  vtCConfig.lastRemoteAt = pending.remoteAt || vtCConfig.lastRemoteAt;
+  vtCConfig.lastSyncAt = Date.now();
+  vtCSaveConfig();
+  vtCUi.pendingPull = null;
+  vtCMount();
+  vtCSetStatus('cloud', saved
+    ? 'Versione cloud applicata e salvata su questo dispositivo.'
+    : 'Versione cloud applicata ma salvataggio locale non riuscito ' +
+      '(spazio pieno?): esporta subito un backup JSON.', saved ? 'ok' : 'err');
+  const c = vtCCurrent();
+  vtCToast('Personaggio attivo: ' + ((c && c.name) || 'Senza nome'));
+}
+
+/* ---------- azioni Drive ---------- */
+function vtCDriveDownload(single){
+  const text = vtCExportText(single ? {single:true}
+    : {includeSnapshots:true});
+  if(!text){ vtCSetStatus('drive', 'Nessun dato da esportare.', 'err'); return; }
+  const name = vtCBackupFilename(single);
+  const ok = vtCDownload(new Blob([text], {type:'application/json'}), name);
+  if(ok && !single){
+    const st = vtCState();
+    if(st){ st.lastBackupAt = Date.now(); vtCSaveNow(); }
+  }
+  vtCMount();
+  vtCSetStatus('drive', ok
+    ? 'Scaricato ' + name + ': ora caricalo nella tua cartella Drive ' +
+      '(passi qui sopra).'
+    : 'Download non riuscito in questo browser: prova «Condividi file».',
+    ok ? 'ok' : 'err');
+}
+async function vtCDriveShare(){
+  const text = vtCExportText({includeSnapshots:true});
+  const name = vtCBackupFilename(false);
+  let file = null;
+  try { file = new File([text], name, {type:'application/json'}); } catch(e){}
+  if(file && typeof navigator !== 'undefined' && navigator.share &&
+     (!navigator.canShare || navigator.canShare({files:[file]}))){
+    try {
+      await navigator.share({title:'Backup Scheda D&D', files:[file]});
+      const st = vtCState();
+      if(st){ st.lastBackupAt = Date.now(); vtCSaveNow(); }
+      vtCMount();
+      vtCSetStatus('drive', 'File condiviso: se hai scelto Drive, ' +
+        'controlla che compaia nella cartella giusta.', 'ok');
+      return;
+    } catch(e){
+      if(e && e.name === 'AbortError'){
+        vtCSetStatus('drive', 'Condivisione annullata: nessun file inviato.');
+        return;
+      }
+    }
+  }
+  vtCSetStatus('drive', 'Questo dispositivo non offre la condivisione ' +
+    'di file (o Drive non è tra le destinazioni): scarico il JSON, poi ' +
+    'caricalo a mano su Drive.', 'err');
+  vtCDriveDownload(false);
+}
+
+/* ---------- azioni QR ---------- */
+let vtCQrBuilding = '';
+async function vtCEnsureQr(force){
+  const fingerprint = vtCQrFingerprint();
+  if(!force && vtCUi.qrInfo && vtCUi.qrFingerprint === fingerprint) return;
+  if(vtCQrBuilding === fingerprint) return;
+  vtCQrBuilding = fingerprint;
+  try {
+    const c = vtCCurrent();
+    let characterLink = '';
+    try { characterLink = await vtCBuildCharacterLink(); } catch(e){}
+    const choice = vtCQrChooseContent({mode:vtCUi.qrMode,
+      characterLink, shortLink:vtCShortLink(),
+      text:vtCCharacterSummaryText(c)});
+    let qr = null, error = '';
+    if(choice.fits){
+      try { qr = vtCQrEncode(choice.content); }
+      catch(e){ error = String(e && e.message || e); }
+    } else {
+      error = choice.reason ||
+        'Contenuto non disponibile: apri la scheda online per il link, ' +
+        'oppure scegli il testo riassuntivo.';
+      if(vtCUi.qrMode === 'personaggio' && !characterLink)
+        error = 'Link personaggio non generabile da qui (serve la ' +
+          'versione online https): scegli Automatico o Testo.';
+      if(vtCUi.qrMode === 'breve' && !vtCShortLink())
+        error = 'Link breve non disponibile fuori dalla versione ' +
+          'online https: scegli Automatico o Testo.';
+    }
+    vtCUi.qrInfo = {choice, qr, error};
+    vtCUi.qrFingerprint = fingerprint;
+  } finally {
+    if(vtCQrBuilding === fingerprint) vtCQrBuilding = '';
+  }
+  if(vtCUi.tab === 'qr') vtCMount();
+}
+async function vtCQrCopy(){
+  const info = vtCUi.qrInfo;
+  if(!info || !info.choice || !info.choice.content) return;
+  try {
+    await navigator.clipboard.writeText(info.choice.content);
+    vtCSetStatus('qr', 'Contenuto del QR copiato.', 'ok');
+  } catch(e){
+    vtCSetStatus('qr', 'Copia automatica non riuscita: apri ' +
+      '«Contenuto del QR» e copialo a mano.', 'err');
+  }
+}
+function vtCQrDownload(kind){
+  const info = vtCUi.qrInfo;
+  if(!info || !info.qr) return;
+  const c = vtCCurrent();
+  const base = 'qr-' + vtCSlug(c && c.name);
+  if(kind === 'svg'){
+    const ok = vtCDownload(new Blob(
+      [vtCQrSvg(info.qr, {label:info.choice.label})],
+      {type:'image/svg+xml'}), base + '.svg');
+    vtCSetStatus('qr', ok ? 'QR SVG scaricato.' : 'Download non riuscito.',
+      ok ? 'ok' : 'err');
+    return;
+  }
+  const canvas = vtCEl('vtC-qr-canvas') || document.createElement('canvas');
+  vtCQrDrawCanvas(canvas, info.qr);
+  if(canvas.toBlob){
+    canvas.toBlob(blob => {
+      const ok = blob && vtCDownload(blob, base + '.png');
+      vtCSetStatus('qr', ok ? 'QR PNG scaricato.' : 'Download non riuscito.',
+        ok ? 'ok' : 'err');
+    }, 'image/png');
+  } else {
+    vtCSetStatus('qr', 'PNG non supportato qui: scarica l’SVG.', 'err');
+  }
+}
+
+/* ---------- azioni storico ---------- */
+function vtCHistorySnapshotNow(){
+  let done = false;
+  try {
+    if(typeof takeSnapshot === 'function'){
+      takeSnapshot('Manuale'); done = true; }
+  } catch(e){}
+  if(!done){
+    const st = vtCState();
+    if(st){
+      st.snapshots = [{at:Date.now(), label:'Manuale',
+        active:st.active || 0,
+        characters:JSON.parse(JSON.stringify(st.characters || []))},
+        ...(Array.isArray(st.snapshots) ? st.snapshots : [])].slice(0, 20);
+      done = true;
+    }
+  }
+  if(done) vtCSaveNow();
+  vtCUi.snapshotIdx = 0; vtCUi.snapshotCharIdx = null;
+  vtCUi.restoreArmed = false;
+  vtCMount();
+  vtCSetStatus('storico', done ? 'Snapshot creato ora.'
+    : 'Snapshot non riuscito.', done ? 'ok' : 'err');
+}
+function vtCHistoryRestore(){
+  const snaps = vtCSnapshotList();
+  const snap = snaps[vtCUi.snapshotIdx];
+  if(!snap) return;
+  if(!vtCUi.restoreArmed){
+    vtCUi.restoreArmed = true;
+    vtCMount();
+    return;
+  }
+  vtCUi.restoreArmed = false;
+  let restored = false;
+  try {
+    if(typeof restoreSnapshot === 'function'){
+      restoreSnapshot(vtCUi.snapshotIdx); restored = true; }
+  } catch(e){}
+  if(!restored){
+    const incoming = vtCSanitizeIncoming({characters:snap.characters,
+      active:snap.active, rollLog:[]});
+    if(incoming) restored = vtCApplyState(incoming.clean, true) || true;
+    vtCClose();
+  }
+  if(restored) vtCToast('Snapshot ripristinato.');
+}
+
+/* ---------- delega eventi (una sola volta) ---------- */
+function vtCBindEvents(){
+  if(typeof document === 'undefined' || !document.addEventListener) return;
+  if(document.documentElement &&
+     document.documentElement.dataset.vtcDataBound) return;
+  if(document.documentElement)
+    document.documentElement.dataset.vtcDataBound = '1';
+  document.addEventListener('click', event => {
+    const btn = event.target && event.target.closest
+      ? event.target.closest('[data-vtc]') : null;
+    if(!btn) return;
+    const action = btn.dataset.vtc;
+    if(action.startsWith('tab:')){
+      if(vtCUi.tab === 'cloud') vtCReadCloudFields();
+      vtCUi.tab = action.slice(4);
+      vtCUi.restoreArmed = false;
+      vtCMount();
+      return;
+    }
+    switch(action){
+      case 'close': vtCClose(); break;
+      case 'cloud-gen-room': {
+        const room = vtCRandomCode(4, 4);
+        vtCConfig.room = room; vtCSaveConfig();
+        const el = vtCEl('vtC-room'); if(el) el.value = room;
+        vtCSetStatus('cloud', 'Stanza generata: usala identica sugli ' +
+          'altri dispositivi e trattala come segreta.', 'ok');
+        break; }
+      case 'cloud-gen-pass': {
+        vtCUi.passphrase = vtCRandomCode(5, 4);
+        const el = vtCEl('vtC-passphrase');
+        if(el){ el.value = vtCUi.passphrase; el.type = 'text'; }
+        vtCSetStatus('cloud', 'Passphrase generata e mostrata in chiaro ' +
+          'una volta: salvala nel tuo gestore password. Non viene ' +
+          'conservata qui.', 'ok');
+        break; }
+      case 'cloud-forget-pass':
+        vtCUi.passphrase = '';
+        { const el = vtCEl('vtC-passphrase');
+          if(el){ el.value = ''; el.type = 'password'; } }
+        vtCSetStatus('cloud', 'Passphrase dimenticata da questa sessione.', 'ok');
+        break;
+      case 'cloud-clear-config':
+        vtCConfig = {endpoint:'', room:'', lastSyncAt:0, lastRemoteAt:0};
+        vtCSaveConfig(); vtCClearSecrets(); vtCMount();
+        vtCSetStatus('cloud', 'Endpoint, stanza e timestamp cancellati ' +
+          'da questo browser. Il blob sul tuo server non è stato toccato.', 'ok');
+        break;
+      case 'cloud-check':
+        vtCWithBusy('cloud', vtCCloudCheck); break;
+      case 'cloud-push':
+        vtCWithBusy('cloud', () => vtCCloudPush(false)); break;
+      case 'cloud-push-force':
+        vtCWithBusy('cloud', () => vtCCloudPush(true)); break;
+      case 'cloud-pull':
+        vtCWithBusy('cloud', vtCCloudPullPreview); break;
+      case 'cloud-pull-apply': vtCCloudPullApply(); break;
+      case 'cloud-pending-cancel':
+        vtCUi.pendingPull = null; vtCUi.pendingConflict = null;
+        vtCMount();
+        vtCSetStatus('cloud', 'Annullato: dati locali e remoti intatti.', 'ok');
+        break;
+      case 'drive-download': vtCDriveDownload(false); break;
+      case 'drive-download-one': vtCDriveDownload(true); break;
+      case 'drive-share': vtCWithBusy('drive', vtCDriveShare); break;
+      case 'qr-refresh':
+        vtCUi.qrInfo = null; vtCUi.qrFingerprint = '';
+        vtCMount(); vtCEnsureQr(true);
+        break;
+      case 'qr-copy': vtCQrCopy(); break;
+      case 'qr-png': vtCQrDownload('png'); break;
+      case 'qr-svg': vtCQrDownload('svg'); break;
+      case 'history-snapshot-now': vtCHistorySnapshotNow(); break;
+      case 'history-restore': vtCHistoryRestore(); break;
+    }
+  });
+  document.addEventListener('change', event => {
+    const el = event.target;
+    if(!el || !el.dataset || !el.dataset.vtcChange) return;
+    const kind = el.dataset.vtcChange;
+    if(kind === 'qr-mode'){
+      vtCUi.qrMode = el.value;
+      vtCUi.qrInfo = null; vtCUi.qrFingerprint = '';
+      vtCMount(); vtCEnsureQr(true);
+    } else if(kind === 'snapshot'){
+      vtCUi.snapshotIdx = +el.value || 0;
+      vtCUi.snapshotCharIdx = null;
+      vtCUi.restoreArmed = false;
+      vtCMount();
+    } else if(kind === 'snapshot-char'){
+      vtCUi.snapshotCharIdx = +el.value || 0;
+      vtCUi.restoreArmed = false;
+      vtCMount();
+    }
+  });
+}
+vtCBindEvents();
+
+/* ---------- autotest puri (vettori noti, nessuna rete/DOM) ---------- */
+function vtCSelfTest(){
+  const checks = [];
+  const check = (name, condition) => {
+    checks.push({name, ok:!!condition});
+    if(!condition) throw new Error('vtCSelfTest fallito: ' + name);
+  };
+  /* Capacità byte ECC M da tabella standard */
+  const capacities = {1:14, 2:26, 3:42, 4:62, 5:84, 6:106, 7:122,
+    8:152, 9:180, 10:213, 11:251, 15:412, 20:666, 25:997, 30:1370,
+    31:1452, 34:1722, 35:1809, 40:2331};
+  for(const [v, cap] of Object.entries(capacities))
+    check('capacità V' + v + '-M=' + cap,
+      vtCQrCapacityBytes(+v) === cap);
+  check('massimo QR M 2331 byte', vtCQrMaxBytes === 2331);
+  /* Vettore dati noto: "HELLO WORLD" byte mode, V1-M */
+  const hello = vtCQrDataCodewordsFor(vtCQrUtf8('HELLO WORLD'), 1);
+  check('codeword HELLO WORLD V1-M',
+    JSON.stringify(hello) === JSON.stringify(
+      [0x40,0xB4,0x84,0x54,0xC4,0xC4,0xF2,0x05,
+       0x74,0xF5,0x24,0xC4,0x40,0xEC,0x11,0xEC]));
+  /* Bit di formato/versione noti */
+  check('formato M maschera 0',
+    vtCQrFormatBits(0) === 0b101010000010010);
+  check('versione 7 info', vtCQrVersionBits(7) === 0x07C94);
+  check('versione 40 info', vtCQrVersionBits(40) === 0x28C69);
+  /* Posizioni allineamento note */
+  check('allineamento V2',
+    JSON.stringify(vtCQrAlignmentPositions(2)) === '[6,18]');
+  check('allineamento V7',
+    JSON.stringify(vtCQrAlignmentPositions(7)) === '[6,22,38]');
+  check('allineamento V40',
+    JSON.stringify(vtCQrAlignmentPositions(40)) ===
+      '[6,30,58,86,114,142,170]');
+  /* Reed-Solomon: sindrome nulla su dati deterministici */
+  const divisor = vtCQrRsDivisor(10);
+  const sample = [0x40,0xB4,0x84,0x54,0xC4,0xC4,0xF2,0x05,0x74,0xF5,
+    0x24,0xC4,0x40,0xEC,0x11,0xEC];
+  const ecc = vtCQrRsRemainder(sample, divisor);
+  check('RS sindrome nulla',
+    vtCQrRsRemainder(sample.concat(ecc), divisor).every(x => x === 0));
+  /* Struttura matrice V1 e scelta versione automatica */
+  const qr1 = vtCQrEncode('HELLO WORLD');
+  check('HELLO WORLD versione 1, 21 moduli',
+    qr1.version === 1 && qr1.size === 21);
+  check('finder alto-sinistra',
+    qr1.modules[0][0] === 1 && qr1.modules[0][6] === 1 &&
+    qr1.modules[1][1] === 0 && qr1.modules[3][3] === 1);
+  check('modulo scuro V1', qr1.modules[13][8] === 1);
+  check('timing', qr1.modules[6][8] === 1 && qr1.modules[6][9] === 0);
+  check('UTF-8 conta byte', vtCQrUtf8('é').length === 2);
+  check('versione automatica al limite',
+    vtCQrEncode('a'.repeat(14)).version === 1 &&
+    vtCQrEncode('a'.repeat(15)).version === 2 &&
+    vtCQrEncode('a'.repeat(213)).version === 10 &&
+    vtCQrEncode('a'.repeat(214)).version === 11);
+  let tooLong = false;
+  try { vtCQrEncode('a'.repeat(2332)); }
+  catch(e){ tooLong = e.code === 'vtC-qr-too-long'; }
+  check('oltre 2331 byte rifiutato', tooLong);
+  const qr40 = vtCQrEncode('a'.repeat(2331));
+  check('2331 byte in versione 40', qr40.version === 40 && qr40.size === 177);
+  check('SVG con quiet zone',
+    vtCQrSvg(qr1).includes('viewBox="0 0 29 29"'));
+  /* Ripiego contenuto QR */
+  const fallback = vtCQrChooseContent({mode:'auto',
+    characterLink:'x'.repeat(3000), shortLink:'https://example.invalid/scheda',
+    text:'Mira'});
+  check('ripiego QR su link breve',
+    fallback.kind === 'breve' && fallback.fits && !!fallback.reason);
+  /* Conflitto cloud */
+  check('conflitto: stanza vuota',
+    vtCConflictDecision({remoteAt:0}).action === 'push');
+  check('conflitto: remoto nuovo, locale fermo',
+    vtCConflictDecision({remoteAt:200, lastRemoteAt:100,
+      localSavedAt:50, lastSyncAt:100}).action === 'pull-first');
+  check('conflitto: entrambi cambiati',
+    vtCConflictDecision({remoteAt:200, lastRemoteAt:100,
+      localSavedAt:150, lastSyncAt:100}).action === 'conflict');
+  check('conflitto: remoto invariato',
+    vtCConflictDecision({remoteAt:100, lastRemoteAt:100,
+      localSavedAt:150, lastSyncAt:100}).action === 'push');
+  /* Validazioni */
+  check('endpoint http non locale rifiutato',
+    !vtCValidateEndpoint('http://example.invalid/api').ok);
+  check('endpoint https accettato',
+    vtCValidateEndpoint('https://example.invalid/api').ok);
+  check('stanza con spazi rifiutata', !vtCValidateRoom('a b').ok);
+  check('passphrase corta rifiutata', !vtCValidatePassphrase('corta').ok);
+  /* Diff storico */
+  const before = {name:'Mira', level:1, hpCurrent:9, hpMax:12,
+    scores:[10,16,14,11,14,12], saveProf:[0,1],
+    skillProf:['Percezione'], skillExpertise:[], conditions:[],
+    slotsTotal:[2,0,0,0,0,0,0,0,0], slotsSpent:[0,0,0,0,0,0,0,0,0],
+    coins:[0,0,0,15,0], weapons:[{name:'Arco',bonus:'+5',damage:'1d8'}],
+    spellRows:[{level:0,name:'Guida'}], portrait:'data:image/png;base64,x',
+    story:'Prima.'};
+  const after = JSON.parse(JSON.stringify(before));
+  after.level = 2; after.hpCurrent = 12; after.scores[1] = 17;
+  after.conditions = ['Avvelenato']; after.slotsSpent[0] = 1;
+  after.coins[3] = 20; after.story = 'Dopo.';
+  const diff = vtCDiffCharacters(before, after);
+  const labels = diff.map(d => d.label);
+  check('diff trova livello/PF/condizioni/slot/monete',
+    ['Livello','PF correnti','Condizioni aggiunte',
+     'Slot 1° livello (spesi/totali)','Monete di oro']
+      .every(l => labels.includes(l)));
+  check('diff non mostra il ritratto',
+    !JSON.stringify(diff).includes('base64'));
+  check('diff identico vuoto',
+    vtCDiffCharacters(before, JSON.parse(JSON.stringify(before))).length === 0);
+  /* Config difensiva: niente passphrase persistita */
+  const cfg = vtCSanitizeConfig({endpoint:' https://x.invalid/a ',
+    room:' stanza-1 ', passphrase:'segreta', lastSyncAt:'5'});
+  check('config sanitizzata senza passphrase',
+    cfg.endpoint === 'https://x.invalid/a' && cfg.room === 'stanza-1' &&
+    !('passphrase' in cfg) && cfg.lastSyncAt === 5);
+  return {ok:true, checks:checks.length,
+    names:checks.map(c => c.name)};
+}
+async function vtCSelfTestCrypto(){
+  const env = await vtCEncryptText('{"personaggi":[]}',
+    'passphrase-di-prova-lunga', 'stanza-prova', 123456789);
+  const plain = await vtCDecryptText(env,
+    'passphrase-di-prova-lunga', 'stanza-prova');
+  if(plain !== '{"personaggi":[]}')
+    throw new Error('vtCSelfTestCrypto: andata/ritorno fallito');
+  let rejected = false;
+  try {
+    await vtCDecryptText(env, 'passphrase-sbagliata-lunga', 'stanza-prova');
+  } catch(e){ rejected = true; }
+  if(!rejected)
+    throw new Error('vtCSelfTestCrypto: passphrase errata accettata');
+  let wrongRoom = false;
+  try {
+    await vtCDecryptText(env, 'passphrase-di-prova-lunga', 'altra-stanza');
+  } catch(e){ wrongRoom = true; }
+  if(!wrongRoom)
+    throw new Error('vtCSelfTestCrypto: stanza errata accettata');
+  return {ok:true, checks:3};
+}
+
+/* ---------- export ---------- */
+const vtCDataApi = {vtCOpen, vtCClose, vtCSelfTest, vtCSelfTestCrypto,
+  vtCQrEncode, vtCQrSvg, vtCQrCapacityBytes, vtCQrMaxBytes,
+  vtCQrDataCodewordsFor, vtCQrFormatBits, vtCQrVersionBits,
+  vtCQrAlignmentPositions, vtCQrRsDivisor, vtCQrRsRemainder,
+  vtCQrChooseContent, vtCConflictDecision, vtCValidateEndpoint,
+  vtCValidateRoom, vtCValidatePassphrase, vtCEncryptText,
+  vtCDecryptText, vtCDiffCharacters, vtCBuildExport,
+  vtCCharacterSummaryText};
+if(typeof window !== 'undefined'){
+  window.vtCOpen = vtCOpen;
+  window.vtCClose = vtCClose;
+  window.vtCData = vtCDataApi;
+}
+if(typeof module !== 'undefined' && module.exports)
+  module.exports = vtCDataApi;
+})();
 
 init().catch(err=>{
   /* Mai schermo morto: il riquadro di avvio resta con istruzioni
