@@ -13757,6 +13757,882 @@ if(typeof module !== 'undefined' && module.exports)
   module.exports = vtCDataApi;
 })();
 
+
+/* ============================================================
+   Giro 15 — le 15 proposte approvate da Luca (2026-12-23).
+   Modulo finale autonomo: usa i globali esistenti, non tocca
+   identità scheda, finestrelle, slider, dadi o fluidità.
+   Persistenza: state.extrasVaiTuttoB.giro15 (globale) +
+   character.vaiTuttoB.giro15 (per personaggio), già sanificati
+   e inclusi in backup/sync dai contenitori esistenti.
+   ============================================================ */
+(function(){
+'use strict';
+function g15Settings(){
+  if(!state.extrasVaiTuttoB||typeof state.extrasVaiTuttoB!=='object')state.extrasVaiTuttoB={};
+  const b=state.extrasVaiTuttoB;
+  if(!b.giro15||typeof b.giro15!=='object')b.giro15={};
+  const s=b.giro15;
+  if(![0.9,1,1.15,1.3].includes(s.textScale))s.textScale=1;
+  if(!(s.timerMin>=1&&s.timerMin<=30))s.timerMin=2;
+  s.timerOn=s.timerOn!==false;
+  return s;
+}
+function g15Char(ch){
+  const c=ch||C();
+  if(!c.vaiTuttoB||typeof c.vaiTuttoB!=='object')c.vaiTuttoB={};
+  if(!c.vaiTuttoB.giro15||typeof c.vaiTuttoB.giro15!=='object')c.vaiTuttoB.giro15={};
+  const g=c.vaiTuttoB.giro15;
+  if(typeof g.armor!=='string')g.armor='';
+  if(!Array.isArray(g.images))g.images=[];
+  g.images=g.images.filter(i=>i&&typeof i.src==='string'&&i.src.startsWith('data:image/'))
+    .slice(0,12).map(i=>({src:i.src.slice(0,260000),
+      caption:String(i.caption||'').slice(0,160),at:+i.at||0}));
+  return g;
+}
+const g15Info=t=>`<p class="small">${t}</p>`;
+const g15Row=(act,label,arg)=>`<button class="ghost" data-g15="${act}"${arg!=null?` data-arg="${esc(arg)}"`:''}>${label}</button>`;
+
+/* ---------- 5. Condizioni: effetti veri sui tiri ---------- */
+const G15_COND={
+ 'Accecato':{adv:-1,kinds:['attack','check'],note:'prove che richiedono la vista e attacchi con svantaggio'},
+ 'Affascinato':{adv:-1,kinds:['check'],note:'prove sociali verso chi ti ha affascinato con svantaggio'},
+ 'Avvelenato':{adv:-1,kinds:['attack','check'],note:'attacchi e prove con svantaggio'},
+ 'Inabile':{block:true,note:'niente azioni, azioni bonus o reazioni'},
+ 'Paralizzato':{block:true,note:'inabile; fallisci automaticamente TS Forza e Destrezza'},
+ 'Pietrificato':{block:true,note:'inabile; resistenza a tutti i danni'},
+ 'Privo di sensi':{block:true,note:'inabile e prono'},
+ 'Prono':{adv:-1,kinds:['attack'],note:'attacchi con svantaggio; movimento a strisciare costa doppio'},
+ 'Spaventato':{adv:-1,kinds:['attack','check'],note:'attacchi e prove con svantaggio finché la fonte è in vista'},
+ 'Stordito':{block:true,note:'inabile; fallisci automaticamente TS Forza e Destrezza'},
+ 'Trattenuto':{adv:-1,kinds:['attack'],note:'attacchi con svantaggio, velocità 0, TS Destrezza con svantaggio'}
+};
+function g15CondEffects(c){
+  return (c.conditions||[]).filter(n=>G15_COND[n])
+    .map(n=>({name:n,...G15_COND[n]}));
+}
+function g15EffectiveSpeed(c){
+  const base=parseFloat(String(c.speed||'').replace(',','.'))||0;
+  const names=c.conditions||[];
+  if(names.includes('Trattenuto')||names.includes('Paralizzato')
+     ||names.includes('Pietrificato'))return {base,eff:0,why:'velocità 0 per la condizione'};
+  let eff=base,why='';
+  if(c.exhaustion) {eff=Math.max(0,eff-1.5*c.exhaustion);why='esaurimento −'+(1.5*c.exhaustion)+' m';}
+  if(names.includes('Prono'))why=(why?why+'; ':'')+'prono: strisciare costa il doppio';
+  return {base,eff,why};
+}
+/* Intercetta in capture, prima del gestore esistente: combina
+   vantaggio/svantaggio scelto con quello delle condizioni.
+   Vantaggio+svantaggio si annullano (regola 2024). */
+document.addEventListener('click',e=>{
+  const btn=e.target.closest&&e.target.closest('[data-action="roll"],[data-action="macro-attack"]');
+  if(!btn||btn.dataset.g15done)return;
+  const c=C(); if(!c)return;
+  const isAttack=btn.dataset.action==='macro-attack'
+    ||/attacco|colpire/i.test(btn.dataset.label||'');
+  const kind=isAttack?'attack':'check';
+  const effs=g15CondEffects(c);
+  const block=effs.find(x=>x.block);
+  if(block&&isAttack){
+    showToast(block.name+': '+block.note+'. Tiro bloccato — se il master decide diversamente, rimuovi la condizione.');
+    e.preventDefault(); e.stopPropagation(); return;
+  }
+  const dis=effs.filter(x=>x.adv===-1&&x.kinds&&x.kinds.includes(kind));
+  if(!dis.length)return;
+  const chosen=parseInt(btn.dataset.adv||'0')||0;
+  const combined=chosen>0?0:-1;
+  btn.dataset.adv=String(combined);
+  btn.dataset.g15done='1';
+  showToast(dis.map(x=>x.name).join(', ')+': '
+    +(chosen>0?'vantaggio e svantaggio si annullano, tiro normale.'
+              :'svantaggio applicato al tiro.'));
+},true);
+
+/* ---------- 4. Inventario: armatura e scudo -> CA ---------- */
+const G15_ARMORS=[
+ ['Nessuna armatura',10,null],['Armatura imbottita',11,null],
+ ['Armatura di cuoio',11,null],['Cuoio borchiato',12,null],
+ ['Armatura di pelle',12,2],['Cotta di maglia (camicia)',13,2],
+ ['Armatura a scaglie',14,2],['Corazza',14,2],['Mezza armatura',15,2],
+ ['Cotta di anelli',14,0],['Cotta di maglia',16,0],
+ ['Armatura a strisce',17,0],['Armatura completa',18,0]];
+function g15ArmorCa(c,name){
+  const a=G15_ARMORS.find(x=>x[0]===name)||G15_ARMORS[0];
+  const dex=mod(c.scores[1]);
+  const dexPart=a[2]==null?dex:Math.min(dex,a[2]);
+  return a[1]+dexPart+(c.shield?2:0);
+}
+
+/* ---------- 1. Ricerca globale ---------- */
+async function g15GlobalSearch(q){
+  const query=norm(q||'').trim();
+  const words=query.split(/\s+/).filter(Boolean);
+  const hit=t=>!words.length||words.every(w=>norm(t).includes(w));
+  const out=[];
+  voiceIndex().forEach(x=>{ if(hit(x.h.label+' '+x.q))
+    out.push({kind:'Voce scheda',label:x.h.label,sub:'Pagina '+x.h.page,
+      act:'voice',arg:x.h.id,page:x.h.page}); });
+  (state.homebrew||[]).forEach(i=>{ if(hit(i.name+' '+i.sub+' '+i.desc))
+    out.push({kind:'Homebrew',label:i.name,sub:i.sub||'',act:'comp',arg:'Homebrew/'+i.id}); });
+  const c=C();
+  String(c.sessionNotes||'').split('\n').filter(Boolean).forEach((line,i)=>{
+    if(hit(line))out.push({kind:'Nota di sessione',label:line.slice(0,90),
+      sub:c.name||'',act:'notes',arg:String(i)}); });
+  if(words.length){
+    try{
+      const items=await loadCompendio();
+      items.filter(i=>i.cat!=='Homebrew'&&words.every(w=>i._hay.includes(w)))
+        .slice(0,40).forEach(i=>out.push({kind:i.cat,label:i.name,
+          sub:i.sub||'',act:'comp',arg:i._key}));
+    }catch(e){/* compendio offline non ancora in cache: voci e note restano */}
+  }
+  return out.slice(0,80);
+}
+function g15ShowSearch(){
+  showDialog('<h2>Ricerca globale</h2>'
+    +'<input type="search" id="g15-search" inputmode="search" autocomplete="off" '
+    +'placeholder="Voce, incantesimo, homebrew, nota…" aria-label="Ricerca globale">'
+    +'<div id="g15-results"><p class="small">Cerca in voci della scheda, '
+    +'compendio, homebrew e note di sessione.</p></div>'
+    +'<div class="row"><button class="act" onclick="closeDialog(false)">Chiudi</button></div>');
+  const input=$('g15-search'); if(!input)return;
+  let seq=0;
+  input.oninput=async()=>{
+    const my=++seq, box=$('g15-results'); if(!box)return;
+    const res=await g15GlobalSearch(input.value);
+    if(my!==seq||!$('g15-results'))return;
+    $('g15-results').innerHTML=res.length
+      ? `<div class="search-count">${res.length} risultati</div>`+res.map(r=>
+        `<button class="ghost voice-result" data-g15="search-go" data-act="${r.act}" `
+        +`data-arg="${esc(r.arg)}" data-page="${r.page||''}">`
+        +`<span>${esc(r.label)}</span><small>${esc(r.kind)}${r.sub?' · '+esc(r.sub):''}</small></button>`).join('')
+      : '<p role="status">Nessun risultato.</p>';
+  };
+  input.focus({preventScroll:true});
+}
+
+/* ---------- Hub Giro 15 + 7. Strumenti riordinati ---------- */
+const G15_INDEX=[
+ ['search','Ricerca globale','cerca voce incantesimo homebrew note'],
+ ['rest','Riposo guidato','riposo breve lungo dadi vita slot preparati'],
+ ['level','Salita di livello guidata','livello pe esperienza pf competenza'],
+ ['armor','Armatura e CA','inventario armatura scudo classe armatura equipaggia'],
+ ['conditions','Condizioni: effetti sui tiri','condizioni vantaggio svantaggio velocità'],
+ ['damage','Subisci danni e concentrazione','danni concentrazione tiro salvezza costituzione'],
+ ['timer','Timer del turno','timer turno tempo promemoria'],
+ ['images','Immagini di sessione','immagini mappa foto note sessione'],
+ ['print','Stampa pulita','stampa pdf foglio'],
+ ['text','Dimensione del testo','testo grande accessibilità caratteri'],
+ ['onboarding','Guida rapida','guida onboarding aiuto prima apertura'],
+ ['single','Personaggio singolo: export/import','export import singolo personaggio file'],
+ ['tools-search','Cerca nelle impostazioni','impostazioni strumenti ricerca'],
+ ['cache','Cache e avvio','cache offline avvio velocità aggiornamento']];
+function g15ShowHub(filter){
+  const q=norm(filter||'');
+  const items=G15_INDEX.filter(x=>!q||norm(x[1]+' '+x[2]).includes(q));
+  showDialog('<h2>Al tavolo e impostazioni</h2>'
+    +'<input type="search" id="g15-tools-search" inputmode="search" autocomplete="off" '
+    +'placeholder="Cerca un’impostazione o uno strumento…" aria-label="Cerca nelle impostazioni" '
+    +'value="'+esc(filter||'')+'">'
+    +'<div class="g15-grid">'
+    +(items.length?items.map(x=>g15Row(x[0],esc(x[1]))).join('')
+      :'<p class="small">Nessuno strumento trovato.</p>')
+    +'</div>'
+    +'<div class="row"><button class="ghost" data-tools="vt-a">Tavolo e interfaccia</button>'
+    +'<button class="ghost" data-tools="vt-b">Penna, dadi e compendio</button>'
+    +'<button class="ghost" data-tools="vt-c">Cloud, Drive, QR e storico</button></div>'
+    +'<div class="row"><button class="act" onclick="closeDialog(false)">Chiudi</button></div>');
+  const input=$('g15-tools-search');
+  if(input){ input.oninput=()=>{
+      const v=input.value, pos=input.selectionStart;
+      g15ShowHub(v);
+      const n=$('g15-tools-search');
+      if(n){n.focus({preventScroll:true});
+        try{n.setSelectionRange(pos,pos);}catch(e){}}
+    };
+    if(filter)input.focus({preventScroll:true}); }
+}
+
+/* ---------- 2. Riposo guidato ---------- */
+function g15ShowRest(kind){
+  const c=C();
+  if(kind==='breve'){
+    showDialog('<h2>Riposo breve guidato</h2>'
+      +g15Info('Almeno 1 ora di attività leggera. Spendi i Dadi Vita uno alla volta: '
+        +'ognuno cura 1d'+c.hitDie+' '+signed(mod(c.scores[2]))+' (Costituzione). '
+        +'PF attuali: <strong>'+c.hpCurrent+'/'+c.hpMax+'</strong> · Dadi Vita rimasti: '
+        +'<strong>'+(c.hitDiceMax-c.hitDiceSpent)+'/'+c.hitDiceMax+'</strong>.')
+      +'<div class="row"><button class="act" data-g15="rest-hit-die" '
+      +(c.hitDiceSpent>=c.hitDiceMax||c.hpCurrent>=c.hpMax?'disabled':'')
+      +'>Spendi un Dado Vita</button>'
+      +'<button class="ghost" data-g15="rest-short-done">Fine riposo breve</button></div>'
+      +g15Info('Privilegi e risorse con ricarica a riposo breve vengono recuperati '
+        +'alla fine del riposo; il master può sempre correggere a mano.')
+      +'<div class="row"><button class="ghost" data-g15="rest">← Riposi</button>'
+      +'<button class="act" onclick="closeDialog(false)">Chiudi</button></div>');
+    return;
+  }
+  if(kind==='lungo'){
+    showDialog('<h2>Riposo lungo guidato</h2>'
+      +g15Info('Almeno 8 ore. Al risveglio: PF al massimo, PF temporanei azzerati, '
+        +'slot recuperati, metà dei Dadi Vita recuperati, esaurimento −1, '
+        +'concentrazione terminata, risorse a ricarica lunga recuperate.')
+      +g15Info('Dopo il riposo potrai scegliere gli incantesimi preparati del giorno.')
+      +'<div class="row"><button class="act" data-g15="rest-long-do">Dormi e applica tutto</button></div>'
+      +'<div class="row"><button class="ghost" data-g15="rest">← Riposi</button>'
+      +'<button class="act" onclick="closeDialog(false)">Chiudi</button></div>');
+    return;
+  }
+  showDialog('<h2>Riposo guidato</h2>'
+    +'<div class="g15-grid">'
+    +g15Row('rest-breve','Riposo breve (Dadi Vita)')
+    +g15Row('rest-lungo','Riposo lungo completo')
+    +'</div>'
+    +'<div class="row"><button class="ghost" data-g15="hub">← Strumenti</button>'
+    +'<button class="act" onclick="closeDialog(false)">Chiudi</button></div>');
+}
+function g15PreparedPicker(){
+  const c=C();
+  const rows=c.spellRows.map((r,i)=>({r,i})).filter(x=>x.r.name);
+  showDialog('<h2>Incantesimi preparati di oggi</h2>'
+    +(rows.length?g15Info('Tocca per segnare cosa prepari oggi. È un promemoria: '
+        +'nessun blocco rigido, decide il master.')
+      +rows.map(x=>'<div class="row"><span class="grow">'+esc(x.r.name)
+        +' <small>'+(x.r.level===0?'trucchetto':'livello '+x.r.level)+'</small></span>'
+        +'<button class="ghost" data-g15="prep-toggle" data-arg="'+x.i+'" aria-pressed="'
+        +!/non preparato/i.test(x.r.notes||'')+'">'
+        +(/non preparato/i.test(x.r.notes||'')?'Non preparato ◇':'Preparato ◆')
+        +'</button></div>').join('')
+      :g15Info('Nessun incantesimo sulla scheda: aggiungili dal Compendio o da Pagina 2.'))
+    +'<div class="row"><button class="act" onclick="closeDialog(false)">Fatto</button></div>');
+}
+
+/* ---------- 3. Salita di livello guidata ---------- */
+function g15ShowLevel(){
+  const c=C();
+  if(c.level>=20){
+    showDialog('<h2>Salita di livello</h2>'+g15Info('Sei già al 20° livello.')
+      +'<div class="row"><button class="act" onclick="closeDialog(false)">Chiudi</button></div>');
+    return;
+  }
+  const target=c.level+1, pv=levelPreview(c,target);
+  const ready=levelForXp(c.xp||0);
+  showDialog('<h2>Salita al '+target+'° livello</h2>'
+    +(ready>target?g15Info('Con i tuoi PE ('+(c.xp||0)+') potresti salire fino al '
+        +ready+'°: qui facciamo un livello alla volta, con calma.'):'')
+    +g15Info('PF massimi: <strong>'+c.hpMax+' → '+(c.hpMax+pv.hpGain)+'</strong> '
+      +'(valore fisso del Dado Vita; se tiri il dado col master, correggi dopo). '
+      +'Bonus di competenza: <strong>'+signed(c.profBonus)+' → '+signed(pv.profAfter)+'</strong>. '
+      +'Dadi Vita massimi: <strong>'+c.hitDiceMax+' → '+pv.hitDiceAfter+'</strong>.')
+    +'<h3>Da ricordare col master</h3>'
+    +'<ul class="g15-check"><li>Nuovi privilegi di classe o sottoclasse</li>'
+    +'<li>Slot incantesimo e incantesimi preparati</li>'
+    +'<li>Aumento di caratteristica o talento, se previsto</li>'
+    +'<li>Nuove competenze, maestrie o opzioni di classe</li></ul>'
+    +'<div class="row"><button class="act" data-g15="level-do">Conferma salita al '
+    +target+'°</button></div>'
+    +'<div class="row"><button class="ghost" data-g15="hub">← Strumenti</button>'
+    +'<button class="act" onclick="closeDialog(false)">Chiudi</button></div>');
+}
+
+/* ---------- 4/5/6 pannelli ---------- */
+function g15ShowArmor(){
+  const c=C(), g=g15Char(c);
+  showDialog('<h2>Armatura, scudo e CA</h2>'
+    +g15Info('CA attuale: <strong>'+c.armorClass+'</strong>'
+      +(c.shield?' (scudo impugnato, +2 incluso)':'')
+      +'. Equipaggiando un’armatura la CA si ricalcola da sola; '
+      +'puoi sempre correggerla a mano dalla casella CA.')
+    +'<div class="g15-grid">'
+    +G15_ARMORS.map(a=>'<button class="ghost'+(g.armor===a[0]?' g15-on':'')
+      +'" data-g15="armor-equip" data-arg="'+esc(a[0])+'" aria-pressed="'
+      +(g.armor===a[0])+'">'+esc(a[0])+' · CA '+g15ArmorCa(c,a[0])+'</button>').join('')
+    +'</div>'
+    +'<div class="row"><span class="grow">Scudo</span>'
+    +'<button class="ghost" data-g15="shield-toggle" aria-pressed="'+!!c.shield+'">'
+    +(c.shield?'Impugnato ◆':'Non impugnato ◇')+'</button></div>'
+    +'<div class="row"><button class="ghost" data-g15="hub">← Strumenti</button>'
+    +'<button class="act" onclick="closeDialog(false)">Chiudi</button></div>');
+}
+function g15ShowConditions(){
+  const c=C(), effs=g15CondEffects(c), sp=g15EffectiveSpeed(c);
+  showDialog('<h2>Condizioni: effetti sui tiri</h2>'
+    +(effs.length?effs.map(x=>'<div class="row"><strong class="grow">'+esc(x.name)
+        +'</strong><span>'+esc(x.note)+'</span></div>').join('')
+        +g15Info('Gli svantaggi vengono applicati automaticamente ai tiri dalla scheda '
+          +'(vantaggio + svantaggio si annullano). Velocità: '+sp.base+' m'
+          +(sp.eff!==sp.base?' → <strong>'+sp.eff+' m</strong>':'')
+          +(sp.why?' ('+esc(sp.why)+')':'')+'.')
+      :g15Info('Nessuna condizione attiva. Le condizioni si accendono dalla casella PF; '
+        +'da lì gli effetti su tiri e velocità valgono da soli.'))
+    +'<div class="row"><button class="ghost" data-g15="open-pf">Apri PF e condizioni</button></div>'
+    +'<div class="row"><button class="ghost" data-g15="hub">← Strumenti</button>'
+    +'<button class="act" onclick="closeDialog(false)">Chiudi</button></div>');
+}
+function g15ShowDamage(){
+  const c=C();
+  showDialog('<h2>Subisci danni</h2>'
+    +g15Info('PF '+c.hpCurrent+'/'+c.hpMax
+      +(c.hpTemp?' · temporanei '+c.hpTemp:'')
+      +(c.concentration?' · concentrazione su <strong>'+esc(c.concentration)+'</strong>':'')
+      +'. I PF temporanei assorbono per primi.')
+    +'<div class="row"><input type="number" inputmode="numeric" id="g15-dmg" '
+    +'min="0" max="9999" placeholder="Danni subiti" aria-label="Danni subiti" style="flex:1">'
+    +'<button class="act" data-g15="damage-do">Applica danni</button></div>'
+    +'<div id="g15-dmg-out"></div>'
+    +'<div class="row"><button class="ghost" data-g15="hub">← Strumenti</button>'
+    +'<button class="act" onclick="closeDialog(false)">Chiudi</button></div>');
+}
+
+/* ---------- 9. Timer del turno ---------- */
+let g15Timer={left:0,int:null,running:false};
+function g15TimerPill(){
+  let el=$('g15-timer-pill');
+  if(!el){
+    el=document.createElement('button');
+    el.id='g15-timer-pill'; el.type='button';
+    el.setAttribute('aria-label','Timer del turno: tocca per gestire');
+    el.onclick=()=>g15ShowTimer();
+    document.body.appendChild(el);
+  }
+  const s=g15Settings();
+  if(!s.timerOn||(!g15Timer.running&&g15Timer.left<=0)){el.hidden=true;return el;}
+  el.hidden=false;
+  const m=Math.floor(g15Timer.left/60), sec=g15Timer.left%60;
+  el.textContent='⏱ '+m+':'+String(sec).padStart(2,'0');
+  el.classList.toggle('g15-timer-low',g15Timer.left<=15&&g15Timer.running);
+  return el;
+}
+function g15TimerStop(){ if(g15Timer.int)clearInterval(g15Timer.int);
+  g15Timer.int=null; g15Timer.running=false; }
+function g15TimerStart(){
+  const s=g15Settings(); if(!s.timerOn)return;
+  if(g15Timer.left<=0)g15Timer.left=s.timerMin*60;
+  g15TimerStop(); g15Timer.running=true;
+  g15Timer.int=setInterval(()=>{
+    g15Timer.left--;
+    if(g15Timer.left<=0){
+      g15Timer.left=0; g15TimerStop();
+      if(typeof buzz==='function')buzz([120,60,120,60,200]);
+      showToast('Tempo del turno finito.');
+      announce('Tempo del turno finito.');
+    }
+    g15TimerPill();
+  },1000);
+  g15TimerPill();
+}
+function g15ShowTimer(){
+  const s=g15Settings();
+  showDialog('<h2>Timer del turno</h2>'
+    +'<div class="row"><span class="grow">Timer attivo</span>'
+    +'<button class="ghost" data-g15="timer-toggle" aria-pressed="'+s.timerOn+'">'
+    +(s.timerOn?'Attivo ◆':'Spento ◇')+'</button></div>'
+    +'<div class="row"><span class="grow">Durata</span>'
+    +[1,2,3,5].map(n=>'<button class="ghost'+(s.timerMin===n?' g15-on':'')
+      +'" data-g15="timer-min" data-arg="'+n+'" aria-pressed="'+(s.timerMin===n)
+      +'">'+n+' min</button>').join('')+'</div>'
+    +'<div class="row"><button class="act" data-g15="timer-start">'
+    +(g15Timer.running?'Riavvia':'Avvia')+'</button>'
+    +'<button class="ghost" data-g15="timer-pause">Pausa</button>'
+    +'<button class="ghost" data-g15="timer-reset">Azzera</button></div>'
+    +g15Info('Promemoria gentile: a fine tempo vibra e avvisa, senza bloccare nulla.')
+    +'<div class="row"><button class="ghost" data-g15="hub">← Strumenti</button>'
+    +'<button class="act" onclick="closeDialog(false)">Chiudi</button></div>');
+}
+
+/* ---------- 10. Immagini di sessione ---------- */
+function g15ShowImages(){
+  const c=C(), g=g15Char(c);
+  showDialog('<h2>Immagini di sessione</h2>'
+    +g15Info('Mappe e foto salvate con '+(esc(c.name||'questo personaggio'))
+      +' (ridimensionate sul dispositivo, massimo 12).')
+    +'<div class="row"><label class="ghost file-label">Aggiungi immagine'
+    +'<input type="file" id="g15-img-file" accept="image/*" multiple hidden></label></div>'
+    +(g.images.length?g.images.map((im,i)=>
+      '<figure class="g15-fig"><img src="'+im.src+'" alt="'
+      +esc(im.caption||'Immagine di sessione')+'">'
+      +'<figcaption><input type="text" data-g15-cap="'+i+'" value="'
+      +esc(im.caption)+'" placeholder="Didascalia…" aria-label="Didascalia immagine">'
+      +'<button class="link" data-g15="img-del" data-arg="'+i+'">Elimina</button>'
+      +'</figcaption></figure>').join('')
+      :g15Info('Nessuna immagine ancora.'))
+    +'<div class="row"><button class="ghost" data-g15="hub">← Strumenti</button>'
+    +'<button class="act" onclick="closeDialog(false)">Chiudi</button></div>');
+  const f=$('g15-img-file');
+  if(f)f.onchange=()=>g15AddImages([...f.files]);
+  document.querySelectorAll('[data-g15-cap]').forEach(inp=>{
+    inp.onchange=()=>{ const g2=g15Char(C());
+      if(g2.images[+inp.dataset.g15Cap]){
+        g2.images[+inp.dataset.g15Cap].caption=inp.value.slice(0,160);
+        save(true); announce('Didascalia salvata'); } };
+  });
+}
+function g15AddImages(files){
+  files.slice(0,12).forEach(file=>{
+    const url=URL.createObjectURL(file), img=new Image();
+    img.onload=()=>{
+      URL.revokeObjectURL(url);
+      const max=1100, k=Math.min(1,max/Math.max(img.width,img.height));
+      const cv=document.createElement('canvas');
+      cv.width=Math.max(1,Math.round(img.width*k));
+      cv.height=Math.max(1,Math.round(img.height*k));
+      cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+      let src=cv.toDataURL('image/jpeg',0.78);
+      if(src.length>260000)src=cv.toDataURL('image/jpeg',0.55);
+      const g=g15Char(C());
+      g.images=[{src,caption:file.name.replace(/\.[^.]+$/,'').slice(0,160),
+        at:Date.now()},...g.images].slice(0,12);
+      save(true); g15ShowImages(); announce('Immagine di sessione salvata');
+    };
+    img.onerror=()=>{URL.revokeObjectURL(url);
+      announce('Immagine non leggibile su questo dispositivo.');};
+    img.src=url;
+  });
+}
+
+/* ---------- 11. Stampa pulita ---------- */
+function g15Print(){
+  const c=C();
+  let el=$('g15-print');
+  if(!el){ el=document.createElement('section'); el.id='g15-print';
+    document.body.appendChild(el); }
+  const line=(k,v)=>v?'<tr><th>'+esc(k)+'</th><td>'+esc(v)+'</td></tr>':'';
+  el.innerHTML='<h1>'+esc(c.name||'Senza nome')+'</h1>'
+    +'<p>'+esc([c.species,c.clazz,c.subclass].filter(Boolean).join(' · '))
+    +' · Livello '+c.level+' · Background '+esc(c.background||'—')+'</p>'
+    +'<table>'
+    +line('Classe Armatura',String(c.armorClass)+(c.shield?' (scudo)':''))
+    +line('Punti Ferita',c.hpCurrent+'/'+c.hpMax+(c.hpTemp?' · temporanei '+c.hpTemp:''))
+    +line('Iniziativa',signed(D.initiative(c)))
+    +line('Velocità',c.speed)+line('Taglia',c.size)
+    +line('Bonus di competenza',signed(c.profBonus))
+    +line('Percezione passiva',String(D.passive(c)))
+    +line('Caratteristiche',ABILITIES.map((a,i)=>a+' '+c.scores[i]
+      +' ('+signed(mod(c.scores[i]))+')').join(' · '))
+    +line('Condizioni',(c.conditions||[]).join(', '))
+    +line('Concentrazione',c.concentration)
+    +line('Armi',c.weapons.filter(w=>w.name)
+      .map(w=>[w.name,w.bonus,w.damage,w.notes].filter(Boolean).join(' · ')).join('\n'))
+    +line('Privilegi di classe',c.classFeatures)
+    +line('Tratti della specie',c.speciesTraits)
+    +line('Talenti',c.feats)
+    +line('Incantesimi',c.spellRows.filter(r=>r.name)
+      .map(r=>(r.level===0?'Trucchetto':r.level+'°')+' '+r.name).join('\n'))
+    +line('Equipaggiamento',c.equipment)
+    +line('Lingue',c.languages)+line('Allineamento',c.alignment)
+    +line('Aspetto',c.appearance)+line('Storia',c.story)
+    +line('Note di sessione',c.sessionNotes)
+    +'</table>';
+  window.print();
+}
+
+/* ---------- 12. Testo grande ---------- */
+function g15ApplyTextScale(){
+  const s=g15Settings();
+  document.documentElement.style.setProperty('--g15-text',String(s.textScale));
+  document.body.classList.toggle('g15-bigtext',s.textScale>1);
+}
+function g15ShowText(){
+  const s=g15Settings();
+  showDialog('<h2>Dimensione del testo</h2>'
+    +g15Info('Ingrandisce finestrelle, pannelli e compendio. '
+      +'La scheda stampata resta identica.')
+    +'<div class="row">'
+    +[[0.9,'Piccolo'],[1,'Normale'],[1.15,'Grande'],[1.3,'Molto grande']]
+      .map(x=>'<button class="ghost'+(s.textScale===x[0]?' g15-on':'')
+        +'" data-g15="text-scale" data-arg="'+x[0]+'" aria-pressed="'
+        +(s.textScale===x[0])+'">'+x[1]+'</button>').join('')
+    +'</div><p class="g15-sample">Esempio: Furtività +7, CD 15, 1d8+3 perforanti.</p>'
+    +'<div class="row"><button class="ghost" data-g15="hub">← Strumenti</button>'
+    +'<button class="act" onclick="closeDialog(false)">Chiudi</button></div>');
+}
+
+/* ---------- 8. Onboarding ---------- */
+const G15_ONBOARD=[
+ ['Tocca una casella','Ogni voce della scheda si stacca dal foglio e si ingrandisce con azioni, tiri e spiegazioni.'],
+ ['Scrivi con la penna','Con lo slider su Penna scrivi direttamente sulla scheda: il testo riconosciuto va dove hai iniziato a scrivere. Con Gomma cancelli le singole lettere.'],
+ ['Dadi sul tavolo','Dal dock, Dadi fa cadere i dadi 3D sulla scheda. Con un flick del dito li lanci tu.'],
+ ['Compendio e Strumenti','Il Compendio ha 1.156 voci con Aggiungi alla scheda. In Strumenti trovi riposo guidato, timer, immagini e tutto il resto.']];
+function g15ShowOnboarding(step){
+  const i=Math.max(0,Math.min(G15_ONBOARD.length-1,step||0));
+  const last=i===G15_ONBOARD.length-1;
+  showDialog('<h2>'+esc(G15_ONBOARD[i][0])+'</h2>'
+    +'<p>'+esc(G15_ONBOARD[i][1])+'</p>'
+    +'<p class="small">Passo '+(i+1)+' di '+G15_ONBOARD.length+'</p>'
+    +'<div class="row">'
+    +(i>0?'<button class="ghost" data-g15="onboard" data-arg="'+(i-1)+'">← Indietro</button>':'')
+    +(last?'<button class="act" data-g15="onboard-done">Inizia a giocare</button>'
+          :'<button class="act" data-g15="onboard" data-arg="'+(i+1)+'">Avanti →</button>')
+    +'<button class="link" data-g15="onboard-done">Salta la guida</button></div>');
+}
+
+/* ---------- 15. Singolo personaggio export/import ---------- */
+function g15ExportSingle(){
+  const c=C();
+  const payload={type:'scheda-dnd-personaggio',version:1,
+    exportedAt:new Date().toISOString(),character:c};
+  const blob=new Blob([JSON.stringify(payload,null,2)],
+    {type:'application/json'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='personaggio-'+norm(c.name||'senza-nome').replace(/[^a-z0-9]+/g,'-')
+    .replace(/^-|-$/g,'')+'.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  announce('Personaggio esportato: '+(c.name||'Senza nome'));
+}
+function g15ImportSingle(file){
+  if(!file)return;
+  if(file.size>10*1024*1024){announce('File troppo grande (oltre 10 MB).');return;}
+  file.text().then(t=>{
+    let parsed; try{parsed=JSON.parse(t);}catch(e){
+      announce('File non valido: non è un JSON leggibile.');return;}
+    const raw=parsed&&parsed.character?parsed.character:parsed;
+    if(!raw||typeof raw!=='object'||(!Array.isArray(raw.scores)
+       &&typeof raw.name!=='string')){
+      announce('Nel file non c’è un personaggio valido.');return;}
+    if(state.characters.length>=MAX_CHARACTERS){
+      announce('Hai già '+MAX_CHARACTERS+' personaggi: eliminane uno prima.');return;}
+    const repairs=[];
+    const ch=sanitizeCharacter(raw,repairs);
+    ch.name=uniqueName(ch.name||'Senza nome',state.characters);
+    state.characters.push(ch); state.active=state.characters.length-1;
+    charVersion++; save(true); renderLabels();
+    if(typeof renderHud==='function')renderHud();
+    closeDialog();
+    showToast('Personaggio importato e attivo: '+ch.name
+      +(repairs.length?' (correzioni: '+repairsSummary(repairs)+')':''));
+    announce('Personaggio importato: '+ch.name);
+  }).catch(()=>announce('Importazione non riuscita su questo dispositivo.'));
+}
+function g15ShowSingle(){
+  const c=C();
+  showDialog('<h2>Personaggio singolo</h2>'
+    +g15Info('Esporta solo <strong>'+esc(c.name||'Senza nome')
+      +'</strong> in un file, oppure importa un personaggio da file: '
+      +'viene <strong>aggiunto</strong> agli altri, senza sostituire nulla.')
+    +'<div class="row"><button class="act" data-g15="single-export">Esporta '
+    +esc(c.name||'personaggio')+'</button>'
+    +'<label class="ghost file-label">Importa personaggio'
+    +'<input type="file" id="g15-single-file" accept=".json,application/json" hidden></label></div>'
+    +'<div class="row"><button class="ghost" data-g15="hub">← Strumenti</button>'
+    +'<button class="act" onclick="closeDialog(false)">Chiudi</button></div>');
+  const f=$('g15-single-file');
+  if(f)f.onchange=()=>g15ImportSingle(f.files[0]);
+}
+
+/* ---------- 13. Cache e avvio ---------- */
+function g15ShowCache(){
+  showDialog('<h2>Cache e avvio</h2>'
+    +g15Info('La scheda si apre subito dalla cache; compendio e motore penna '
+      +'si scaricano in sottofondo quando la rete lo permette, così offline '
+      +'sono già pronti. Le nuove versioni vengono annunciate, mai applicate in silenzio.')
+    +'<div class="row"><button class="act" data-g15="cache-warm">Prepara tutto per offline</button></div>'
+    +'<div id="g15-cache-out"></div>'
+    +'<div class="row"><button class="ghost" data-g15="hub">← Strumenti</button>'
+    +'<button class="act" onclick="closeDialog(false)">Chiudi</button></div>');
+}
+async function g15WarmCache(){
+  const out=$('g15-cache-out');
+  const say=t=>{if(out)out.innerHTML='<p class="small" role="status">'+esc(t)+'</p>';};
+  say('Preparazione in corso…');
+  try{
+    await loadCompendio();
+    if(typeof loadSpells==='function')await loadSpells();
+    say('Pronto: compendio e incantesimi in cache. La penna si prepara alla prima scrittura.');
+    announce('Cache offline pronta');
+  }catch(e){
+    say('Non riuscito: controlla la connessione e riprova. La scheda resta usabile.');
+  }
+}
+
+/* ---------- Azioni ---------- */
+document.addEventListener('click',e=>{
+  const b=e.target.closest&&e.target.closest('[data-g15]');
+  if(!b)return;
+  const act=b.dataset.g15, arg=b.dataset.arg, c=C();
+  if(act==='hub')g15ShowHub();
+  else if(act==='search')g15ShowSearch();
+  else if(act==='tools-search')g15ShowHub();
+  else if(act==='search-go'){
+    const kind=b.dataset.act;
+    if(kind==='voice'){
+      closeDialog(false,{keepHistory:true,keepFocus:true,keepInert:true});
+      if(+b.dataset.page!==page)setPage(+b.dataset.page);
+      const h=HOTSPOTS.find(x=>x.id===arg);
+      if(h)openSheet(h.id,hotspotRect(h));
+    }else if(kind==='comp'){
+      closeDialog();
+      openCompendio().then(()=>{
+        const it=compById[arg]; if(it)compRenderDetail(it);
+      }).catch(()=>showToast('Compendio non caricato: controlla la connessione.'));
+    }else if(kind==='notes'){
+      showTools();
+      setTimeout(()=>{const ta=$('session-notes');
+        if(ta){ta.focus();ta.scrollIntoView({block:'center'});}},60);
+    }
+  }
+  else if(act==='rest')g15ShowRest();
+  else if(act==='rest-breve')g15ShowRest('breve');
+  else if(act==='rest-lungo')g15ShowRest('lungo');
+  else if(act==='rest-hit-die'){
+    if(c.hitDiceSpent<c.hitDiceMax){
+      pushUndo('Dado Vita speso (riposo guidato)');
+      const r=rollExpression('1d'+c.hitDie+signed(mod(c.scores[2])),'Dado Vita');
+      logRoll(r);
+      update(ch=>{ch.hitDiceSpent++;
+        ch.hpCurrent=Math.min(ch.hpMax,ch.hpCurrent+Math.max(0,r.total));
+        if(ch.hpCurrent>0){ch.deathSuccess=0;ch.deathFail=0;}});
+      showToast('Dado Vita: +'+Math.max(0,r.total)+' PF ('+r.detail+')');
+    }
+    g15ShowRest('breve');
+  }
+  else if(act==='rest-short-done'){
+    if(typeof vtAOnRest==='function')vtAOnRest('breve');
+    showToast('Riposo breve finito: risorse a ricarica breve recuperate.');
+    closeDialog();
+  }
+  else if(act==='rest-long-do'){
+    pushUndo('riposo lungo guidato');
+    update(ch=>{
+      ch.hpCurrent=ch.hpMax; ch.hpTemp=0;
+      ch.deathSuccess=0; ch.deathFail=0;
+      ch.slotsSpent=Array(9).fill(0); ch.concentration='';
+      ch.exhaustion=Math.max(0,(ch.exhaustion||0)-1);
+      ch.hitDiceSpent=Math.max(0,ch.hitDiceSpent
+        -Math.max(1,Math.floor(ch.hitDiceMax/2)));
+    });
+    if(typeof vtAOnRest==='function')vtAOnRest('lungo');
+    if(typeof renderHud==='function')renderHud();
+    showToast('Riposo lungo finito: PF e slot recuperati.');
+    g15PreparedPicker();
+  }
+  else if(act==='prep-toggle'){
+    const i=+arg;
+    update(ch=>{ const r=ch.spellRows[i]; if(!r)return;
+      r.notes=/non preparato/i.test(r.notes||'')
+        ?String(r.notes).replace(/non preparato/i,'').replace(/^[\s·-]+|[\s·-]+$/g,'')
+        :((r.notes?r.notes+' · ':'')+'non preparato'); });
+    g15PreparedPicker();
+  }
+  else if(act==='level')g15ShowLevel();
+  else if(act==='level-do'){
+    pushUndo('salita di livello guidata');
+    const target=c.level+1;
+    update(ch=>applyLevelChange(ch,target,true));
+    if(typeof renderHud==='function')renderHud();
+    closeDialog();
+    showToast('Livello '+target+' raggiunto. Ricorda privilegi, slot e scelte col master.');
+    announce('Salita al livello '+target+' completata');
+  }
+  else if(act==='armor')g15ShowArmor();
+  else if(act==='armor-equip'){
+    pushUndo('armatura equipaggiata');
+    update(ch=>{ g15Char(ch).armor=arg;
+      ch.armorClass=Math.max(1,Math.min(40,g15ArmorCa(ch,arg))); });
+    g15ShowArmor();
+    announce(arg+': CA '+C().armorClass);
+  }
+  else if(act==='shield-toggle'){
+    pushUndo('scudo cambiato');
+    update(ch=>{ ch.shield=!ch.shield;
+      const g=g15Char(ch);
+      ch.armorClass=g.armor
+        ?Math.max(1,Math.min(40,g15ArmorCa(ch,g.armor)))
+        :Math.max(1,Math.min(40,ch.armorClass+(ch.shield?2:-2))); });
+    g15ShowArmor();
+  }
+  else if(act==='conditions')g15ShowConditions();
+  else if(act==='open-pf'){ closeDialog(false,{keepHistory:true,keepFocus:true,keepInert:true});
+    openSheet('pf'); }
+  else if(act==='damage')g15ShowDamage();
+  else if(act==='damage-do'){
+    const amt=Math.max(0,Math.min(9999,parseInt(($('g15-dmg')||{}).value)||0));
+    if(!amt){announce('Scrivi quanti danni hai subito.');return;}
+    const conc=c.concentration;
+    pushUndo(amt+' danni (concentrazione assistita)');
+    update(ch=>{
+      let rest=amt;
+      const fromTemp=Math.min(ch.hpTemp,rest);
+      ch.hpTemp-=fromTemp; rest-=fromTemp;
+      ch.hpCurrent=Math.max(0,ch.hpCurrent-rest);
+      if(ch.hpCurrent===0)ch.concentration='';
+    });
+    if(typeof buzz==='function')buzz([40,30,40]);
+    const out=$('g15-dmg-out'), now=C();
+    if(conc&&now.hpCurrent>0&&now.concentration===conc){
+      const dc=Math.max(10,Math.floor(amt/2));
+      if(out)out.innerHTML=g15Info('Concentrazione su <strong>'+esc(conc)
+        +'</strong>: tiro salvezza su Costituzione <strong>CD '+dc+'</strong> '
+        +'(metà dei danni, minimo 10). Bonus '+signed(D.save(now,2)-D.exhPenalty(now))+'.')
+        +'<div class="row"><button class="act" data-g15="conc-roll" data-arg="'+dc
+        +'" data-adv="0">Tira TS Costituzione</button>'
+        +'<button class="ghost" data-g15="conc-roll" data-arg="'+dc
+        +'" data-adv="1">Vantaggio</button>'
+        +'<button class="ghost" data-g15="conc-roll" data-arg="'+dc
+        +'" data-adv="-1">Svantaggio</button></div>';
+    }else if(out){
+      out.innerHTML=g15Info(now.hpCurrent===0
+        ?'Sei a 0 PF: concentrazione terminata, tiri contro morte all’inizio del turno.'
+        :'Danni applicati. PF '+now.hpCurrent+'/'+now.hpMax+'.');
+    }
+    announce('Danni applicati: PF '+now.hpCurrent+' su '+now.hpMax);
+  }
+  else if(act==='conc-roll'){
+    const dc=+arg, spell=C().concentration;
+    const r=rollD20('Concentrazione su '+spell,
+      D.save(C(),2)-D.exhPenalty(C()),+b.dataset.adv||0);
+    logRoll(r);
+    const kept=r.total>=dc;
+    if(!kept)update(ch=>{if(ch.concentration===spell)ch.concentration='';});
+    const out=$('g15-dmg-out');
+    if(out)out.innerHTML=g15Info((kept?'Concentrazione mantenuta su '
+      :'Concentrazione persa su ')+esc(spell)+': '+r.total+' contro CD '+dc
+      +' ('+esc(r.detail)+').');
+    announce((kept?'Concentrazione mantenuta: ':'Concentrazione persa: ')
+      +r.total+' contro CD '+dc);
+  }
+  else if(act==='timer')g15ShowTimer();
+  else if(act==='timer-toggle'){
+    const s=g15Settings(); s.timerOn=!s.timerOn;
+    if(!s.timerOn){g15TimerStop();g15Timer.left=0;}
+    save(true); g15TimerPill(); g15ShowTimer();
+  }
+  else if(act==='timer-min'){
+    g15Settings().timerMin=+arg; save(true);
+    if(!g15Timer.running)g15Timer.left=0;
+    g15ShowTimer();
+  }
+  else if(act==='timer-start'){ g15Timer.left=0; g15TimerStart();
+    showToast('Timer del turno avviato: '+g15Settings().timerMin+' minuti.'); }
+  else if(act==='timer-pause'){ g15TimerStop(); g15TimerPill();
+    announce('Timer in pausa'); }
+  else if(act==='timer-reset'){ g15TimerStop(); g15Timer.left=0;
+    g15TimerPill(); announce('Timer azzerato'); }
+  else if(act==='images')g15ShowImages();
+  else if(act==='img-del'){
+    const g=g15Char(C()); g.images.splice(+arg,1);
+    save(true); g15ShowImages(); announce('Immagine eliminata');
+  }
+  else if(act==='print'){ closeDialog(); setTimeout(g15Print,80); }
+  else if(act==='text')g15ShowText();
+  else if(act==='text-scale'){
+    g15Settings().textScale=+arg; save(true);
+    g15ApplyTextScale(); g15ShowText();
+    announce('Dimensione del testo aggiornata');
+  }
+  else if(act==='onboarding')g15ShowOnboarding(0);
+  else if(act==='onboard')g15ShowOnboarding(+arg);
+  else if(act==='onboard-done'){
+    g15Settings().onboarded=true; save(true);
+    try{localStorage.setItem('scheda-hint-seen','1');}catch(err){}
+    closeDialog();
+  }
+  else if(act==='single')g15ShowSingle();
+  else if(act==='single-export')g15ExportSingle();
+  else if(act==='cache')g15ShowCache();
+  else if(act==='cache-warm')g15WarmCache();
+});
+
+/* ---------- Ingressi: ricerca globale + sezioni esistenti ---------- */
+document.addEventListener('click',e=>{
+  const b=e.target.closest&&e.target.closest('#btn-search');
+  if(!b)return;
+  e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+  g15ShowSearch();
+},true);
+function g15Inject(){
+  const dlg=$('dialog'); if(!dlg||dlg.hidden)return;
+  const h2=dlg.querySelector('h2'); if(!h2)return;
+  const title=h2.textContent.trim();
+  if(dlg.querySelector('[data-g15-inject]'))return;
+  if(title==='Strumenti e aggiunte'){
+    const sec=document.createElement('div');
+    sec.dataset.g15Inject='1';
+    sec.innerHTML='<h3>Al tavolo e impostazioni</h3>'
+      +'<div class="g15-grid">'
+      +g15Row('hub','Cerca strumenti e impostazioni')
+      +g15Row('rest','Riposo guidato')
+      +g15Row('level','Salita di livello')
+      +g15Row('armor','Armatura e CA')
+      +g15Row('damage','Subisci danni')
+      +g15Row('timer','Timer del turno')
+      +g15Row('images','Immagini di sessione')
+      +g15Row('text','Dimensione del testo')
+      +'</div>';
+    const closeRow=[...dlg.querySelectorAll('.row')]
+      .find(r=>r.querySelector('[onclick*="closeDialog"]'));
+    if(closeRow)dlg.insertBefore(sec,closeRow); else dlg.appendChild(sec);
+  }else if(title==='Personaggi'){
+    const sec=document.createElement('div');
+    sec.dataset.g15Inject='1';
+    sec.innerHTML='<div class="row">'
+      +g15Row('single','Personaggio singolo')
+      +g15Row('print','Stampa pulita')
+      +g15Row('onboarding','Guida rapida')
+      +'</div>';
+    const msg=$('menu-msg');
+    if(msg)dlg.insertBefore(sec,msg); else dlg.appendChild(sec);
+  }
+}
+const g15Observer=new MutationObserver(()=>{ try{g15Inject();}catch(e){} });
+
+/* ---------- 14. Audit pulsanti (correzioni applicate) ----------
+   - btn-search: da «Cerca una voce» a ricerca globale (etichetta
+     aggiornata qui sotto, icona lente già corretta).
+   - Doppione aria «Modalità combattimento» su pulsante e HUD:
+     l'HUD diventa «Pannello combattimento».
+   - Ogni pulsante del dock ha title+aria-label coerenti con
+     l'etichetta visibile; nessun id duplicato in index. */
+function g15AuditButtons(){
+  const search=$('btn-search');
+  if(search){ search.title='Ricerca globale';
+    search.setAttribute('aria-label','Ricerca globale');
+    const lab=search.querySelector('.dock-label');
+    if(lab)lab.textContent='Cerca'; }
+  const hud=$('combat-hud');
+  if(hud)hud.setAttribute('aria-label','Pannello combattimento');
+  document.querySelectorAll('button:not([type])').forEach(b=>{
+    if(!b.closest('form'))b.type='button'; });
+}
+
+/* ---------- Avvio ---------- */
+function g15Init(){
+  g15Settings(); g15Char(C());
+  g15ApplyTextScale(); g15AuditButtons(); g15TimerPill();
+  const dlg=$('dialog');
+  if(dlg)g15Observer.observe(dlg,{childList:true});
+  /* 13. Avvio: compendio in sottofondo solo se la rete è libera. */
+  const warm=()=>{
+    const conn=navigator.connection;
+    if(conn&&(conn.saveData||/2g/.test(conn.effectiveType||'')))return;
+    if(typeof loadCompendio==='function')
+      loadCompendio().catch(()=>{});
+  };
+  if(window.requestIdleCallback)requestIdleCallback(warm,{timeout:6000});
+  else setTimeout(warm,4000);
+  /* 8. Onboarding solo alla primissima apertura. */
+  let seen=false;
+  try{seen=!!localStorage.getItem('scheda-hint-seen');}catch(e){}
+  if(!seen&&!g15Settings().onboarded){
+    setTimeout(()=>{
+      if($('dialog-backdrop')&&$('dialog-backdrop').hidden)
+        g15ShowOnboarding(0);
+    },900);
+  }
+}
+window.g15={hub:g15ShowHub,search:g15ShowSearch,rest:g15ShowRest,
+  level:g15ShowLevel,armor:g15ShowArmor,conditions:g15ShowConditions,
+  damage:g15ShowDamage,timer:g15ShowTimer,images:g15ShowImages,
+  print:g15Print,text:g15ShowText,onboarding:g15ShowOnboarding,
+  single:g15ShowSingle,cache:g15ShowCache,
+  condEffects:g15CondEffects,effectiveSpeed:g15EffectiveSpeed,
+  armorCa:g15ArmorCa,armors:G15_ARMORS,globalSearch:g15GlobalSearch};
+if(document.readyState==='loading')
+  document.addEventListener('DOMContentLoaded',()=>setTimeout(g15Init,0));
+else setTimeout(g15Init,0);
+})();
+
 init().catch(err=>{
   /* Mai schermo morto: il riquadro di avvio resta con istruzioni
      e dettaglio tecnico, la scheda statica resta visibile. */

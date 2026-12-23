@@ -4,7 +4,7 @@
    (sono pesanti: non bloccare l'installazione).
    Aggiornamento MAI silenzioso: il nuovo worker aspetta,
    la pagina avvisa e Luca decide quando aggiornare. */
-const VERSION = 'scheda-2026-12-23-tutto';
+const VERSION = 'scheda-2026-12-23-giro15';
 const CORE = [
   './', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest',
   'icon-192.png', 'icon-512.png',

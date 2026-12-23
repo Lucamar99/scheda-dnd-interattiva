@@ -2310,3 +2310,28 @@ body.vtB-dice-perla #dice-canvas{filter:saturate(.85) brightness(1.03)}
 @media (prefers-reduced-motion:reduce){
   .vtC-wrap *{transition:none!important;animation:none!important}
 }
+
+/* ===== Giro 15 ===== */
+.g15-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.g15-grid .ghost{min-height:48px;text-align:left}
+.g15-on{outline:2px solid #9b2226;outline-offset:-2px;font-weight:700}
+.g15-check{margin:6px 0 12px;padding-left:22px;line-height:1.5}
+.g15-sample{font-size:calc(16px*var(--g15-text,1))}
+.g15-fig{margin:12px 0}
+.g15-fig img{width:100%;height:auto;border-radius:12px;display:block}
+.g15-fig figcaption{display:flex;gap:8px;align-items:center;margin-top:6px}
+.g15-fig figcaption input{flex:1;min-height:44px}
+#g15-timer-pill{position:fixed;right:calc(14px + env(safe-area-inset-right));bottom:calc(96px + env(safe-area-inset-bottom));z-index:70;min-height:48px;padding:10px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.35);background:rgba(28,20,14,.88);color:#f7ead2;font:700 17px/1 system-ui,sans-serif;box-shadow:0 10px 28px rgba(0,0,0,.4);cursor:pointer}
+#g15-timer-pill.g15-timer-low{background:#9b2226;color:#fff}
+body.g15-bigtext #dialog,body.g15-bigtext #bottom-sheet,body.g15-bigtext #compendio{font-size:calc(16px*var(--g15-text,1))}
+body.g15-bigtext #dialog p,body.g15-bigtext #dialog li,body.g15-bigtext #bottom-sheet p{line-height:1.55}
+#g15-print{display:none}
+@media print{
+  body>*{display:none!important}
+  #g15-print{display:block!important;color:#111;background:#fff;font:14px/1.5 Georgia,serif;padding:24px}
+  #g15-print h1{font-size:26px;margin:0 0 4px}
+  #g15-print table{width:100%;border-collapse:collapse;margin-top:14px}
+  #g15-print th{text-align:left;vertical-align:top;padding:6px 12px 6px 0;width:32%;border-bottom:1px solid #ccc}
+  #g15-print td{padding:6px 0;border-bottom:1px solid #ccc;white-space:pre-wrap}
+}
+@media (max-width:430px){.g15-grid{grid-template-columns:1fr 1fr}}
