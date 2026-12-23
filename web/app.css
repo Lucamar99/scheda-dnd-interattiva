@@ -2922,3 +2922,74 @@ body.pg2-left #bar{justify-content:flex-start}
 body.pg2-right #bar{justify-content:flex-end}
 @media(max-width:560px){body.pg2-left .pg-quickbar,body.pg2-right .pg-quickbar{max-width:82vw}}
 @media(prefers-reduced-motion:reduce){.pg2-bar span{transition:none}}
+
+/* ===== Fix test live 2026-12-23: niente sovrapposizioni ===== */
+/* Barra rapida e tiri pinnati spariscono sotto dialoghi, finestrella
+   PF, compendio, HUD, penna e dadi: mai sopra i pannelli. */
+body.dice-open #pg-quickbar,body.dice-open #gna-pinbar,body.dice-open #gna-glance,
+body:has(#dialog-backdrop:not([hidden])) #pg-quickbar,
+body:has(#dialog-backdrop:not([hidden])) #gna-pinbar,
+body:has(#dialog-backdrop:not([hidden])) #gna-glance,
+body:has(#bottom-sheet:not([hidden])) #pg-quickbar,
+body:has(#bottom-sheet:not([hidden])) #gna-pinbar,
+body:has(#bottom-sheet:not([hidden])) #gna-glance,
+body:has(#compendio:not([hidden])) #pg-quickbar,
+body:has(#compendio:not([hidden])) #gna-pinbar,
+body:has(#compendio:not([hidden])) #gna-glance,
+body:has(#combat-hud:not([hidden])) #pg-quickbar,
+body:has(#combat-hud:not([hidden])) #gna-pinbar,
+body:has(#pen-backdrop:not([hidden])) #pg-quickbar,
+body:has(#pen-backdrop:not([hidden])) #gna-pinbar{display:none!important}
+/* Righe contenute nel viewport, scorrimento orizzontale pulito. */
+.pg-quickbar{box-sizing:border-box;max-width:calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  overflow-x:auto;overflow-y:hidden;scrollbar-width:none;white-space:nowrap;
+  bottom:calc(82px + env(safe-area-inset-bottom));z-index:44}
+.pg-quickbar::-webkit-scrollbar{display:none}
+.pg-quickbar>*{flex:0 0 auto}
+#gna-pinbar{box-sizing:border-box;max-width:calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  bottom:calc(148px + env(safe-area-inset-bottom));overflow-x:auto;overflow-y:hidden;z-index:44}
+#gna-pinbar .gna-pin-gear{position:sticky;right:0;z-index:1;
+  background:linear-gradient(145deg,rgba(255,250,235,.97),rgba(255,244,220,.94));
+  box-shadow:-8px 0 14px rgba(255,250,235,.85)}
+body.pg2-left .pg-quickbar,body.pg2-right .pg-quickbar{max-width:calc(100vw - 20px - env(safe-area-inset-left) - env(safe-area-inset-right))}
+/* Toast sopra tutto, breve, mai tagliato. */
+#hint.toast{position:fixed;left:50%;transform:translateX(-50%);
+  top:calc(74px + env(safe-area-inset-top));bottom:auto;z-index:200;
+  box-sizing:border-box;width:max-content;max-width:min(92vw,520px);
+  white-space:normal;overflow-wrap:anywhere;text-align:center;border-radius:18px}
+/* Dialoghi: parte dall'alto, footer sempre raggiungibile,
+   parole mai spezzate. */
+#dialog{box-sizing:border-box;max-height:calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overscroll-behavior:contain;scroll-padding-top:8px}
+#dialog>.row:last-child{position:sticky;bottom:-18px;z-index:2;margin:14px -20px -18px;
+  padding:12px 20px calc(14px + env(safe-area-inset-bottom));
+  background:linear-gradient(180deg,rgba(247,242,228,.88),#f7f2e4 34%);
+  border-top:1px solid rgba(90,65,35,.18)}
+#dialog button{overflow-wrap:normal;word-break:normal;hyphens:none}
+.pg-grid{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}
+.pg-card{width:100%;box-sizing:border-box;overflow-wrap:normal;word-break:normal;hyphens:none}
+/* Semplice sopra dialoghi e barre, con feedback visibile. */
+.pg-simple{z-index:90}
+.pg-simple[hidden]{display:none!important}
+/* Dock: Adatta mai tagliata, 7 voci dentro il viewport. */
+.glass-dock{box-sizing:border-box;width:max-content;
+  max-width:calc(100vw - 8px - env(safe-area-inset-left) - env(safe-area-inset-right))}
+@media (max-width:899px){
+  .glass-dock button.ctl-btn{flex:1 1 0;min-width:0}
+  .glass-dock .dock-label{white-space:nowrap}
+}
+@media (max-width:430px){
+  .glass-dock{left:50%;right:auto}
+  .glass-dock button.ctl-btn{min-width:0;padding:5px 1px 4px}
+  .glass-dock .dock-label{font-size:8.5px}
+}
+/* Barra superiore stabile: una mano non la sposta più. */
+#bar{flex-wrap:nowrap;justify-content:space-between!important}
+#bar .glass-group{flex:0 1 auto;min-width:0}
+@media (max-width:619px){#bar button.ctl-btn .ctl-label{display:none!important}}
+@media (orientation:landscape) and (max-height:560px),
+       (orientation:landscape) and (min-width:900px) and (min-height:561px){
+  .glass-dock{width:auto;max-width:none}
+  .pg-quickbar{bottom:calc(14px + env(safe-area-inset-bottom))}
+  #gna-pinbar{bottom:calc(80px + env(safe-area-inset-bottom))}
+}

@@ -552,7 +552,8 @@ function announce(msg){
 let toastUntil=0;
 function showToast(msg){ const h=$('hint'); announce(msg); if(!h) return;
   toastUntil=Date.now()+4200;
-  h.textContent=msg; h.classList.add('toast'); h.style.display=''; h.style.opacity='1';
+  const short=String(msg).length>96?String(msg).slice(0,93).trimEnd()+'…':String(msg);
+  h.textContent=short; h.title=String(msg); h.classList.add('toast'); h.style.display=''; h.style.opacity='1';
   clearTimeout(showToast.t); showToast.t=setTimeout(()=>{h.style.opacity='0';h.classList.remove('toast');},4200); }
 function focusSignature(el){
   if(!el||el===document.body) return null;
@@ -5636,9 +5637,10 @@ function showDialog(html){
   if(heading) heading.id='dialog-title';
   $('dialog-backdrop').hidden = false;
   markBackdropOpened('dialog-backdrop');
-  const first=$('dialog').querySelector
-    ? $('dialog').querySelector('input,button:not([disabled])') : null;
-  (first||$('dialog')).focus({preventScroll:true});
+  if(heading) heading.setAttribute('tabindex','-1');
+  (heading||$('dialog')).focus({preventScroll:true});
+  $('dialog').scrollTop=0;
+  requestAnimationFrame(()=>{ $('dialog').scrollTop=0; });
 }
 function closeDialog(fromPopstate=false, opts={}){
   if($('dialog-backdrop').hidden) return;
@@ -6182,10 +6184,14 @@ function compFiltered(){
   if(compCat==='Preferiti')base=base.filter(i=>(state.compFav||[]).includes(i._key));
   else if(compCat==='Recenti'){const order=new Map((state.compRecent||[]).map((k,n)=>[k,n]));
     base=base.filter(i=>order.has(i._key)).sort((a,b)=>order.get(a._key)-order.get(b._key));}
-  return base.filter(i=>
+  const out=base.filter(i=>
     (compCat==='Tutte'||compCat==='Preferiti'||compCat==='Recenti'||i.cat===compCat)
     &&(!compSub||i.sub===compSub||i.sub.startsWith(compSub+' ·'))&&
     words.every(w=>i._hay.includes(w)||norm(i.desc).includes(w)));
+  if(words.length){ const q=words.join(' ');
+    const rank=i=>{const n=norm(i.name);return n===q?0:n.startsWith(q)?1:n.includes(q)?2:3;};
+    out.sort((a,b)=>rank(a)-rank(b)||a.name.localeCompare(b.name,'it')); }
+  return out;
 }
 function compRenderCats(){
   const counts={}; (compItems||[]).forEach(i=>counts[i.cat]=(counts[i.cat]||0)+1);
@@ -19644,9 +19650,11 @@ function remindersCheck(){
 }
 function renderQuick(){
  var el=document.getElementById('pg-quickbar');if(!el)return;
- var c=ch();el.innerHTML='<button data-pg="hub" aria-label="Giocatore facile">⚡</button>'
-  +'<button data-pg="hp" data-arg="-1">PF−</button><span>'+c.hpCurrent+'/'+c.hpMax+'</span><button data-pg="hp" data-arg="1">PF+</button>'
-  +'<button data-pg="cards">🃏</button><button data-pg="simple">Semplice</button>';
+ var c=ch();el.innerHTML='<button type="button" data-pg="hub" aria-label="Giocatore facile">⚡</button>'
+  +'<button type="button" data-pg="hp" data-arg="-1">PF−</button><span>'+c.hpCurrent+'/'+c.hpMax+'</span><button type="button" data-pg="hp" data-arg="1">PF+</button>'
+  +'<button type="button" data-pg="cards" aria-label="Carte incantesimo">🃏</button>'
+  +'<button type="button" data-pg2="now" title="Cosa posso fare ora?" aria-label="Cosa posso fare ora?">❓</button>'
+  +'<button type="button" data-pg="simple" aria-pressed="'+(!!G().simple)+'">Semplice</button>';
  el.hidden=G().simple;
 }
 function renderSimple(){
@@ -19687,7 +19695,7 @@ function handle(act,arg){
  else if(act==='photo')openPhoto();
  else if(act==='compare')openCompare();
  else if(act==='diary')openDiary();
- else if(act==='simple'){G().simple=!G().simple;persist();refresh();if(G().simple&&typeof closeDialog==='function')closeDialog();}
+ else if(act==='simple'){G().simple=!G().simple;if(G().simple&&typeof closeDialog==='function')closeDialog();persist();refresh();renderSimple();toast(G().simple?'Modalità semplicissima attiva':'Modalità semplicissima chiusa');if(G().simple){var ex=document.querySelector('#pg-simple [data-pg="simple"]');if(ex)ex.focus({preventScroll:true});}}
  else if(act==='reminders'){G().reminders=!G().reminders;persist();openHub();if(G().reminders)remindersCheck();}
  else if(act==='hp')hpDelta(+arg);
  else if(act==='init'){var r=rollD20('Iniziativa',D.initiative(c),0);logRoll(r);diary('Iniziativa: '+r.total);toast('Iniziativa: '+r.total);persist();}
@@ -20088,8 +20096,10 @@ function inject(){
   if(grid){var b=document.createElement('button');b.type='button';b.className='ghost pg-card';b.setAttribute('data-pg2','hub');b.textContent='🧭 Turno e personaggio facile';grid.appendChild(b);}
  }
  var bar=document.getElementById('pg-quickbar');
- if(bar&&!bar.querySelector('[data-pg2="now"]')){
-  var q=document.createElement('button');q.type='button';q.setAttribute('data-pg2','now');q.textContent='❓';q.title='Cosa posso fare ora?';q.setAttribute('aria-label','Cosa posso fare ora?');bar.appendChild(q);
+ if(bar){var qs=bar.querySelectorAll('[data-pg2="now"]');
+  for(var i=1;i<qs.length;i++)qs[i].remove();
+  var simpleBtn=bar.querySelector('[data-pg="simple"]');
+  if(qs[0]&&simpleBtn&&qs[0].nextElementSibling!==simpleBtn)bar.insertBefore(qs[0],simpleBtn);
  }
 }
 function init(){
