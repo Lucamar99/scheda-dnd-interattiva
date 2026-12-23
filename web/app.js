@@ -1267,9 +1267,21 @@ function renderLabels(){
       return `<div class="label ${l.cls}" data-size="${l.size}" data-shrink="1" data-wscale="${k}"${l.meta?` data-direct-target="${esc(l.meta)}"`:''} style="left:${(l.cx-l.w/2)/10}%;top:${(l.cy-l.h/2)/10}%;` +
       `width:${l.w/10}%;height:${l.h/10}%;font-size:16px"><span class="label-text" style="transform:scale(${k})">${esc(fit.text)}</span></div>`;
     }
+    const mark=/\b(mark|diamond|star|star-empty)\b/.test(l.cls||'');
+    if(mark){
+      return `<div class="label ${l.cls}" data-size="${l.size}" data-shrink="1"${l.meta?` data-direct-target="${esc(l.meta)}"`:''} style="left:${(l.cx-l.w/2)/10}%;top:${(l.cy-l.h/2)/10}%;` +
+      `width:${l.w/10}%;height:${l.h/10}%;font-size:${l.size*fs}px"><span class="label-text">${esc(l.text)}</span></div>`;
+    }
+    /* Font base 16px + transform scale come le celle Armi: il
+       font-size calcolato (spesso <9px) sta sotto il minimo che
+       i browser impongono e veniva reso piu' grande, con
+       micro-troncamenti (Addestramento/Strumenti). Lo span e'
+       largo 100/k% cosi' il wrap avviene alla misura reale. */
     const cached = shrinkCache.get(shrinkKey(l));
-    return `<div class="label ${l.cls}" data-size="${l.size}" data-shrink="${cached==null?'':'1'}"${l.meta?` data-direct-target="${esc(l.meta)}"`:''} style="left:${(l.cx-l.w/2)/10}%;top:${(l.cy-l.h/2)/10}%;` +
-    `width:${l.w/10}%;height:${l.h/10}%;font-size:${cached==null?l.size*fs:cached}px"><span class="label-text">${esc(l.text)}</span></div>`;
+    const k = cached==null ? (l.size*fs)/16 : cached;
+    const block=(l.cls||'').includes('block');
+    return `<div class="label ${l.cls}" data-size="${l.size}" data-shrink="${cached==null?'':'1'}" data-kscale="${k}"${l.meta?` data-direct-target="${esc(l.meta)}"`:''} style="left:${(l.cx-l.w/2)/10}%;top:${(l.cy-l.h/2)/10}%;` +
+    `width:${l.w/10}%;height:${l.h/10}%;font-size:16px"><span class="label-text" style="flex:0 0 auto;width:${(100/Math.max(k,.01)).toFixed(2)}%;transform:scale(${k});transform-origin:${block?'50% 0':'50% 50%'}">${esc(l.text)}</span></div>`;
   }).join('');
   // Riduzione automatica: valori lunghi restano centrati nella casella.
   // Batch: prima tutte le letture, poi le scritture (niente layout
@@ -1292,26 +1304,32 @@ function renderLabels(){
   const measure=el=>{ range.selectNodeContents(el); const r=range.getBoundingClientRect();
     return {w:r.width, h:r.height, bw:el.clientWidth, bh:el.clientHeight}; };
   const shrunk=[];
+  const applyK=(el,k)=>{
+    el.dataset.kscale=String(k);
+    const span=el.querySelector('.label-text');
+    if(span){ span.style.width=(100/Math.max(k,.01)).toFixed(2)+'%';
+      span.style.transform=`scale(${k})`; }
+  };
   for(const el of els){
     const m=measure(el);
     if(m.w<=m.bw+1 && m.h<=m.bh+2) continue;
-    const size=parseFloat(el.dataset.size)*fs, min=7.5*fs;
-    const k=Math.min(m.bw/Math.max(m.w,1), m.bh/Math.max(m.h,1));
-    const next=Math.max(min, size*k*0.985);
-    if(next<size){ el.style.fontSize=next+'px'; shrunk.push([el,next,min]); }
+    const k0=parseFloat(el.dataset.kscale)||1, min=(6.5*fs)/16;
+    const ratio=Math.min(m.bw/Math.max(m.w,1), m.bh/Math.max(m.h,1));
+    const next=Math.max(min, k0*ratio*0.985);
+    if(next<k0){ applyK(el,next); shrunk.push([el,next,min]); }
   }
-  for(const [el,size,min] of shrunk){
+  for(const [el,k0,min] of shrunk){
     const m=measure(el);
     if(m.w<=m.bw+1 && m.h<=m.bh+2) continue;
-    const k=Math.min(m.bw/Math.max(m.w,1), m.bh/Math.max(m.h,1));
-    el.style.fontSize=Math.max(min, size*k*0.985)+'px';
+    const ratio=Math.min(m.bw/Math.max(m.w,1), m.bh/Math.max(m.h,1));
+    applyK(el,Math.max(min, k0*ratio*0.985));
   }
   // Memorizza la misura finale di ogni etichetta appena misurata.
   if(shrinkCache.size > 800) shrinkCache.clear();
   const all=[...document.querySelectorAll('#labels .label')];
   all.forEach((el,i)=>{
-    if(labels[i]) shrinkCache.set(shrinkKey(labels[i]),
-      parseFloat(el.style.fontSize) || labels[i].size*fs);
+    if(labels[i] && el.dataset.kscale) shrinkCache.set(shrinkKey(labels[i]),
+      parseFloat(el.dataset.kscale) || (labels[i].size*fs)/16);
   });
 }
 const pageImageSrc = p => (window.SHEET_IMAGES && window.SHEET_IMAGES[p]) || `pagina${p}.webp`;
@@ -2444,9 +2462,13 @@ function enhancePenButtons(root){
     if(parent&&parent.classList&&parent.classList.contains('row')){
       parent.insertBefore(btn,field.nextSibling);
     } else if(parent){
+      /* Campo e matita nella stessa riga: la matita resta
+         agganciata al suo campo (prima cadeva sotto, scollegata
+         a destra, es. nei campi Homebrew). */
       const wrap=document.createElement('div');
-      wrap.className='pen-actions'; wrap.appendChild(btn);
-      parent.insertBefore(wrap,field.nextSibling);
+      wrap.className='pen-field';
+      parent.insertBefore(wrap,field);
+      wrap.appendChild(field); wrap.appendChild(btn);
     }
     added++;
   });
@@ -7815,8 +7837,8 @@ function showTools(){
     +'<div class="row"><button class="ghost" data-tools="notes-save">Salva note</button>'
     +'<button class="ghost" data-tools="notes-stamp">Aggiungi data e ora</button></div>'
     +'<h3>Homebrew nel compendio</h3>'
-    +'<input type="text" id="hb-name" placeholder="Nome (es. Spada del crepuscolo)" aria-label="Nome homebrew">'
-    +'<input type="text" id="hb-sub" placeholder="Tipo (es. Oggetto magico, Talento, Incantesimo)" aria-label="Tipo homebrew">'
+    +'<input type="text" id="hb-name" placeholder="Nome: Spada del crepuscolo" aria-label="Nome homebrew">'
+    +'<input type="text" id="hb-sub" placeholder="Tipo: oggetto, talento…" aria-label="Tipo homebrew">'
     +'<textarea id="hb-desc" rows="3" placeholder="Descrizione completa…" aria-label="Descrizione homebrew"></textarea>'
     +'<div class="row hb-add-row"><button class="ghost" data-tools="hb-add">Aggiungi al compendio</button></div>'
     +((state.homebrew||[]).map(i=>`<div class="row"><span class="grow">${esc(i.name)} <small>${esc(i.sub)}</small></span>
