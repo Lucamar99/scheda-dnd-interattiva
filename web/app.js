@@ -10196,6 +10196,7 @@ function vtBSanitizeExtras(raw){
   if(!raw||typeof raw!=='object') return x;
   if(raw.giro15&&typeof raw.giro15==='object')x.giro15=raw.giro15;
   if(raw.giro10&&typeof raw.giro10==='object')x.giro10=raw.giro10;
+  for(const k of ['giroNextA','giroNextB','giroNextC']) if(raw[k]&&typeof raw[k]==='object')x[k]=raw[k];
   x.cursive=!!raw.cursive;
   x.penHighlight=raw.penHighlight!==false;
   x.marginShow=raw.marginShow!==false;
@@ -10243,6 +10244,7 @@ function vtBSanitizeCharExtras(raw){
   if(!raw||typeof raw!=='object') return x;
   if(raw.giro15&&typeof raw.giro15==='object')x.giro15=raw.giro15;
   if(raw.giro10&&typeof raw.giro10==='object')x.giro10=raw.giro10;
+  for(const k of ['giroNextA','giroNextB','giroNextC']) if(raw[k]&&typeof raw[k]==='object')x[k]=raw[k];
   x.marginNotes=(Array.isArray(raw.marginNotes)?raw.marginNotes:[])
     .slice(0,600).map(vtBStrokeDecode).filter(Boolean)
     .map(vtBStrokeEncode);
@@ -16722,4 +16724,2658 @@ document.addEventListener('click',e=>{
 let g10cWarnId=null;
 
 window.__g10c={open:g10cOpen,calc:g10cCalc};
+})();
+
+/* === giro-next modA.js === */
+
+/* ============================================================
+   Giro Next · Modulo A — proposte 1, 2, 3, 4.
+   Snippet da incollare in FONDO a web/app.js (dopo g10c),
+   CSS compagno in fondo a web/app.css. Nessuna modifica base.
+   1) Checklist prova tablet (penna, gesti, sync, offline/PWA,
+      dadi, schermo intero) con spunte, note e rilevamenti auto.
+   2) Pulizia Strumenti: hub unico cercabile che indicizza le
+      voci del dialogo Strumenti + scorciatoie dei moduli noti;
+      duplicati evidenti nascosti SOLO nell'hub.
+   3) Colpo d'occhio: pillola fissa PF bassi / slot finiti /
+      condizioni / concentrazione, toccabile, disattivabile,
+      zero layout shift (position:fixed, solo transform/opacity).
+   4) Tiri rapidi pinnabili (abilita', salvezze, iniziativa,
+      percezione) con vantaggio/svantaggio, registro e toast.
+   Persistenza: state.extrasVaiTuttoB.giroNextA (globale:
+   checklist, pillola, barra) + C().vaiTuttoB.giroNextA (per
+   personaggio: pin). VERIFICA base 310966f: sanitizeCharacter
+   e sanitizeExtras conservano i contenitori interi (backup e
+   sync li includono), MA vtBSanitizeExtras/vtBSanitizeCharExtras
+   hanno whitelist giro15/giro10 e vtBHydrate() scarta
+   giroNextA: come g10a/g10c teniamo specchio localStorage e
+   riagganciamo l'oggetto a ogni accesso. Cura vera (2 righe,
+   a carico integratore): ammettere giroNextA in quei sanitize.
+   Globali usati (verificati): state, C(), $, esc, save,
+   showDialog, closeDialog, showToast, announce, D, SKILLS,
+   ABILITIES, rollD20, logRoll, signed; con guardie: showTools,
+   openSheet, openDice, openCompendio, toggleHud,
+   toggleFullscreen, showSync, showMaster, vtAOpen/B/C,
+   window.g15/__g10a/__g10b/__g10c.
+   Ingresso: voce in "Strumenti e aggiunte" (data-gna) +
+   window.__gna.open(sezione?).
+   ============================================================ */
+(function(){
+'use strict';
+
+/* ---------- utilita' pure (testabili fuori dal browser) ---------- */
+var escA = (typeof esc === 'function') ? esc : function(s){
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function(ch){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]; }); };
+function gnaNorm(s){
+  return String(s || '').toLowerCase().normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim(); }
+function gnaSigned(v){ return (v >= 0 ? '+' : '') + v; }
+function gnaIsObj(v){ return !!v && typeof v === 'object' && !Array.isArray(v); }
+
+/* ---------- 4 · catalogo tiri pinnabili ---------- */
+var GNA_ABILITIES = ['Forza','Destrezza','Costituzione',
+  'Intelligenza','Saggezza','Carisma'];
+var GNA_SKILLS = (typeof SKILLS !== 'undefined' && Array.isArray(SKILLS))
+  ? SKILLS : [['Atletica',0],['Acrobazia',1],['Furtività',1],
+    ['Rapidità di mano',1],['Arcano',3],['Indagare',3],['Natura',3],
+    ['Religione',3],['Storia',3],['Addestrare animali',4],
+    ['Intuizione',4],['Medicina',4],['Percezione',4],
+    ['Sopravvivenza',4],['Inganno',5],['Intimidire',5],
+    ['Intrattenere',5],['Persuasione',5]];
+/* id stabili: ini, skill:<nome>, save:<indice> */
+function gnaCatalog(){
+  var out = [{id:'ini', label:'Iniziativa', group:'Rapidi'}];
+  GNA_SKILLS.forEach(function(s){
+    out.push({id:'skill:' + s[0], label:s[0],
+      group:'Abilità · ' + GNA_ABILITIES[s[1]]}); });
+  GNA_ABILITIES.forEach(function(a, i){
+    out.push({id:'save:' + i, label:'TS ' + a, group:'Tiri salvezza'}); });
+  return out;
+}
+var GNA_CATALOG = gnaCatalog();
+var GNA_BY_ID = {};
+GNA_CATALOG.forEach(function(x){ GNA_BY_ID[x.id] = x; });
+var GNA_DEFAULT_PINS = ['ini', 'skill:Percezione', 'skill:Furtività'];
+
+/* Bonus totale del tiro, esaurimento incluso come nella base
+   (D.exhPenalty: -2 per livello, gia' applicato ai tiri scheda). */
+function gnaBonus(c, id){
+  if(!c || !GNA_BY_ID[id]) return 0;
+  var scores = Array.isArray(c.scores) ? c.scores : [10,10,10,10,10,10];
+  var prof = +c.profBonus || 0;
+  var m = function(i){ return Math.floor(((+scores[i] || 10) - 10) / 2); };
+  var base;
+  if(id === 'ini')
+    base = (c.initiativeOverride != null) ? +c.initiativeOverride : m(1);
+  else if(id.indexOf('save:') === 0){
+    var i = +id.slice(5);
+    base = m(i) + ((c.saveProf || []).indexOf(i) >= 0 ? prof : 0);
+  }else{
+    var name = id.slice(6);
+    var row = GNA_SKILLS.filter(function(s){ return s[0] === name; })[0];
+    base = m(row ? row[1] : 4)
+      + ((c.skillExpertise || []).indexOf(name) >= 0 ? prof * 2
+        : (c.skillProf || []).indexOf(name) >= 0 ? prof : 0);
+  }
+  return base - 2 * Math.max(0, Math.min(6, +c.exhaustion || 0));
+}
+/* Calcolo puro del tiro: rolls = dadi gia' estratti (1 o 2). */
+function gnaRollCalc(label, bonus, adv, rolls){
+  var kept = adv > 0 ? Math.max.apply(null, rolls)
+    : adv < 0 ? Math.min.apply(null, rolls) : rolls[0];
+  var detail = rolls.length > 1
+    ? 'd20 ' + (adv > 0 ? 'vantaggio' : 'svantaggio') + ' ['
+      + rolls.join(', ') + '] → ' + kept + ' ' + gnaSigned(bonus)
+    : 'd20 ' + kept + ' ' + gnaSigned(bonus);
+  return {label:label, detail:detail, total:kept + bonus, raw:kept};
+}
+
+/* ---------- 3 · colpo d'occhio: logica pura ---------- */
+/* Ritorna [{kind, text, level:'rosso'|'ambra'|'info'}].
+   PF: 0 = rosso, <=25% dei massimi = ambra (come la scheda).
+   Slot: solo se esistono slot e sono TUTTI spesi. */
+function gnaAlerts(c){
+  var out = [];
+  if(!c) return out;
+  var hp = +c.hpCurrent || 0, max = Math.max(1, +c.hpMax || 1);
+  if(hp <= 0) out.push({kind:'pf', level:'rosso',
+    text:'PF 0/' + max + ' · tiri contro morte'});
+  else if(hp <= max / 4) out.push({kind:'pf', level:'ambra',
+    text:'PF ' + hp + '/' + max});
+  var tot = Array.isArray(c.slotsTotal) ? c.slotsTotal : [];
+  var spent = Array.isArray(c.slotsSpent) ? c.slotsSpent : [];
+  var has = tot.some(function(t){ return (+t || 0) > 0; });
+  var free = tot.reduce(function(n, t, i){
+    return n + Math.max(0, (+t || 0) - (+spent[i] || 0)); }, 0);
+  if(has && free === 0)
+    out.push({kind:'slot', level:'ambra', text:'Slot finiti'});
+  var conds = Array.isArray(c.conditions) ? c.conditions : [];
+  if(conds.length) out.push({kind:'cond', level:'info',
+    text:conds.join(', ')});
+  if(c.concentration) out.push({kind:'conc', level:'info',
+    text:'Concentrazione: ' + c.concentration});
+  if((+c.exhaustion || 0) > 0) out.push({kind:'exh', level:'ambra',
+    text:'Esaurimento ' + c.exhaustion});
+  return out;
+}
+
+/* ---------- 2 · hub: dedupe e ricerca puri ---------- */
+/* Chiave duplicato: etichetta normalizzata senza simboli di
+   stato (◆◇●), conteggi finali e punteggiatura. */
+function gnaDupKey(label){
+  return gnaNorm(label).replace(/[◆◇●○]/g, '')
+    .replace(/\(\d+\)\s*$/, '').replace(/[….\s]+$/, '').trim(); }
+function gnaDedupe(items){
+  var seen = {}, out = [];
+  (items || []).forEach(function(it){
+    if(!it || !it.label) return;
+    var k = gnaDupKey(it.label);
+    if(!k || seen[k]) return;
+    seen[k] = 1; out.push(it); });
+  return out;
+}
+function gnaFilter(items, query){
+  var q = gnaNorm(query);
+  if(!q) return (items || []).slice();
+  return (items || []).filter(function(it){
+    return gnaNorm(it.label + ' ' + (it.keywords || '') + ' '
+      + (it.group || '')).indexOf(q) >= 0; });
+}
+
+/* ---------- 1 · checklist: voci ---------- */
+var GNA_CHECKS = [
+  ['pen-write', 'Penna: scrittura immediata sulla pagina',
+    'Scrivi su una casella: inchiostro fermo finché la penna è poggiata, non pixellato.', 'pen'],
+  ['pen-insert', 'Penna: testo nel punto iniziale',
+    'Il riconosciuto entra dove hai iniziato a scrivere, non in fondo alla parola rimasta.', null],
+  ['pen-erase', 'Gomma: cancella le singole lettere',
+    'Slider su Gomma (o tasto S Pen se attivo): via solo le lettere toccate.', null],
+  ['slider', 'Slider Mano / Penna / Gomma',
+    'Pulsanti fluttuanti: cambio strumento senza fasce alto/basso che coprono la scheda.', null],
+  ['gestures', 'Gesti: pinch, pagina, finestrella',
+    'Zoom a due dita, cambio pagina, casella che si stacca e torna al suo posto.', null],
+  ['fullscreen', 'Schermo intero',
+    'Entra ed esci dallo schermo intero: controlli raggiungibili, niente barre bloccanti.', 'fullscreen'],
+  ['dice', 'Dadi 3D sulla scheda',
+    'Tira 10d20: cadono casualmente sulla scheda, facce giuste, interfaccia minimale.', null],
+  ['compendio', 'Compendio: 1.156 voci',
+    'Apri il Compendio, cerca un incantesimo, descrizione completa leggibile.', null],
+  ['sync', 'Sync telefono ↔ tablet',
+    'Collega i due dispositivi e modifica un PF: l’altro si aggiorna.', null],
+  ['offline', 'Offline: riapertura senza rete',
+    'Modalità aereo, chiudi e riapri: scheda, penna e compendio funzionano.', 'sw'],
+  ['pwa', 'PWA installata',
+    'Installa da menu browser / Aggiungi a schermata Home e aprila dall’icona.', 'standalone'],
+  ['backup', 'Backup esportato',
+    'Esporta un backup dal menu Personaggi e conservalo fuori dal tablet.', null]
+];
+var GNA_CHECK_IDS = {};
+GNA_CHECKS.forEach(function(r){ GNA_CHECK_IDS[r[0]] = 1; });
+
+/* ---------- persistenza (specchio + riaggancio) ---------- */
+var GNA_MIRROR_KEY = 'scheda-giro-next-a-v1';
+var gnaMem = null; /* {global:{...}, chars:{key:{pins,adv}}} */
+function gnaGlobalDefaults(){
+  return {v:1, glanceOn:true, barOn:true,
+    checklist:{done:{}, notes:{}, auto:{}}}; }
+function gnaSanitizeGlobal(raw){
+  var g = gnaGlobalDefaults();
+  if(!gnaIsObj(raw)) return g;
+  g.glanceOn = raw.glanceOn !== false;
+  g.barOn = raw.barOn !== false;
+  var cl = gnaIsObj(raw.checklist) ? raw.checklist : {};
+  var done = gnaIsObj(cl.done) ? cl.done : {};
+  var notes = gnaIsObj(cl.notes) ? cl.notes : {};
+  Object.keys(done).forEach(function(k){
+    if(GNA_CHECK_IDS[k] && done[k]) g.checklist.done[k] = +done[k] || 1; });
+  Object.keys(notes).forEach(function(k){
+    if(GNA_CHECK_IDS[k] && typeof notes[k] === 'string' && notes[k].trim())
+      g.checklist.notes[k] = notes[k].slice(0, 300); });
+  if(gnaIsObj(cl.auto))
+    Object.keys(cl.auto).slice(0, 20).forEach(function(k){
+      if(cl.auto[k]) g.checklist.auto[k.slice(0, 40)] = 1; });
+  return g;
+}
+function gnaSanitizeChar(raw){
+  var out = {v:1, pins:null, adv:{}};
+  if(!gnaIsObj(raw)) return out;
+  if(Array.isArray(raw.pins)){
+    var seen = {};
+    out.pins = raw.pins.filter(function(id){
+      if(!GNA_BY_ID[id] || seen[id]) return false;
+      seen[id] = 1; return true; }).slice(0, 12);
+  }
+  if(gnaIsObj(raw.adv))
+    Object.keys(raw.adv).forEach(function(id){
+      var v = +raw.adv[id];
+      if(GNA_BY_ID[id] && (v === 1 || v === -1)) out.adv[id] = v; });
+  return out;
+}
+function gnaCharKey(ch){
+  var i = -1;
+  try{ if(typeof state !== 'undefined' && state && state.characters)
+    i = state.characters.indexOf(ch); }catch(e){}
+  return i + '|' + gnaNorm(ch && ch.name);
+}
+function gnaLoad(){
+  if(gnaMem) return gnaMem;
+  var mem = {global:null, chars:{}};
+  try{
+    var raw = localStorage.getItem(GNA_MIRROR_KEY);
+    var m = raw ? JSON.parse(raw) : null;
+    if(gnaIsObj(m)){
+      mem.global = gnaSanitizeGlobal(m.global);
+      if(gnaIsObj(m.chars)) Object.keys(m.chars).forEach(function(k){
+        mem.chars[k] = gnaSanitizeChar(m.chars[k]); });
+    }
+  }catch(e){ /* specchio assente o illeggibile */ }
+  try{ /* state vince sullo specchio, se non e' stato ripulito */
+    var g = state.extrasVaiTuttoB && state.extrasVaiTuttoB.giroNextA;
+    if(gnaIsObj(g)) mem.global = gnaSanitizeGlobal(g);
+    (state.characters || []).forEach(function(ch){
+      var cg = ch && ch.vaiTuttoB && ch.vaiTuttoB.giroNextA;
+      if(gnaIsObj(cg)) mem.chars[gnaCharKey(ch)] = gnaSanitizeChar(cg);
+    });
+  }catch(e){ /* state non pronto: vale lo specchio */ }
+  if(!mem.global) mem.global = gnaGlobalDefaults();
+  gnaMem = mem;
+  return mem;
+}
+/* Riaggancia giroNextA nei contenitori esistenti (backup/sync
+   li includono gia') e restituisce le impostazioni globali. */
+function gnaSettings(){
+  var mem = gnaLoad();
+  try{
+    if(!gnaIsObj(state.extrasVaiTuttoB)) state.extrasVaiTuttoB = {};
+    state.extrasVaiTuttoB.giroNextA = mem.global;
+  }catch(e){}
+  return mem.global;
+}
+function gnaChar(ch){
+  var c = ch || ((typeof C === 'function') ? C() : null);
+  var mem = gnaLoad();
+  var key = gnaCharKey(c);
+  if(!mem.chars[key]) mem.chars[key] = gnaSanitizeChar(null);
+  var data = mem.chars[key];
+  if(data.pins === null) data.pins = GNA_DEFAULT_PINS.slice();
+  try{
+    if(c){
+      if(!gnaIsObj(c.vaiTuttoB)) c.vaiTuttoB = {};
+      c.vaiTuttoB.giroNextA = data;
+    }
+  }catch(e){}
+  return data;
+}
+function gnaPersist(){
+  gnaSettings(); gnaChar();
+  try{ localStorage.setItem(GNA_MIRROR_KEY, JSON.stringify(gnaMem)); }
+  catch(e){ /* quota: resta la persistenza in state */ }
+  if(typeof save === 'function'){ try{ save(true); }catch(e){} }
+}
+function gnaToast(msg){
+  if(typeof showToast === 'function') showToast(msg);
+  else if(typeof announce === 'function') announce(msg);
+}
+
+/* ============================================================
+   Da qui in poi serve il DOM: in Node restano solo le pure.
+   ============================================================ */
+var api = {catalog:gnaCatalog, bonus:gnaBonus, rollCalc:gnaRollCalc,
+  alerts:gnaAlerts, dedupe:gnaDedupe, filter:gnaFilter,
+  dupKey:gnaDupKey, sanitizeGlobal:gnaSanitizeGlobal,
+  sanitizeChar:gnaSanitizeChar, checks:GNA_CHECKS};
+if(typeof module !== 'undefined' && module.exports) module.exports = api;
+if(typeof document === 'undefined') return;
+
+/* ---------- 1 · rilevamenti automatici ---------- */
+function gnaAutoStatus(){
+  var auto = gnaSettings().checklist.auto;
+  var sw = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
+  var standalone = false;
+  try{ standalone = window.matchMedia('(display-mode: standalone)').matches
+    || navigator.standalone === true; }catch(e){}
+  return {
+    online: navigator.onLine !== false,
+    sw: sw,
+    swSupported: 'serviceWorker' in navigator,
+    pen: !!auto.pen,
+    fullscreen: !!(document.fullscreenElement
+      || document.webkitFullscreenElement),
+    fullscreenSupported: !!(document.documentElement
+      && (document.documentElement.requestFullscreen
+        || document.documentElement.webkitRequestFullscreen)),
+    standalone: standalone
+  };
+}
+function gnaAutoChip(kind){
+  var s = gnaAutoStatus();
+  if(kind === 'pen') return s.pen ? 'Penna rilevata ✓'
+    : 'Penna non ancora vista in questa app';
+  if(kind === 'fullscreen') return s.fullscreen ? 'Ora a schermo intero ✓'
+    : (s.fullscreenSupported ? 'Schermo intero disponibile'
+      : 'Schermo intero non supportato qui');
+  if(kind === 'sw') return s.sw ? 'Service worker attivo: offline pronto ✓'
+    : (s.swSupported ? 'Service worker non ancora attivo: apri online una volta'
+      : 'Service worker non supportato qui');
+  if(kind === 'standalone') return s.standalone
+    ? 'Aperta come app installata ✓' : 'Aperta dal browser (non installata)';
+  return '';
+}
+function gnaRefreshAutoChips(){
+  document.querySelectorAll('[data-gna-auto]').forEach(function(el){
+    el.textContent = gnaAutoChip(el.dataset.gnaAuto); });
+  var net = document.getElementById('gna-net');
+  if(net) net.textContent = gnaAutoStatus().online
+    ? 'Rete: online' : 'Rete: offline (ora puoi provare la riapertura)';
+}
+
+/* ---------- 1 · checklist ---------- */
+var gnaResetArmed = false;
+function gnaShowChecklist(){
+  var g = gnaSettings(), cl = g.checklist;
+  var doneCount = GNA_CHECKS.filter(function(r){
+    return cl.done[r[0]]; }).length;
+  var html = '<h2>Checklist prova tablet</h2>'
+    + '<p class="small">Prova sul Tab S9 FE e spunta: le spunte e le '
+    + 'note restano salvate. I rilevamenti automatici aiutano, ma la '
+    + 'spunta la metti tu dopo la prova vera.</p>'
+    + '<div class="gna-progress" role="progressbar" aria-valuemin="0" '
+    + 'aria-valuemax="' + GNA_CHECKS.length + '" aria-valuenow="'
+    + doneCount + '" aria-label="Prove completate">'
+    + '<span style="width:' + Math.round(100 * doneCount / GNA_CHECKS.length)
+    + '%"></span></div>'
+    + '<p class="small"><strong>' + doneCount + ' / ' + GNA_CHECKS.length
+    + '</strong> · <span id="gna-net"></span></p>';
+  GNA_CHECKS.forEach(function(r){
+    var id = r[0], done = !!cl.done[id];
+    html += '<div class="gna-check' + (done ? ' gna-done' : '') + '">'
+      + '<label class="gna-check-main">'
+      + '<input type="checkbox" data-gna-check="' + id + '"'
+      + (done ? ' checked' : '') + '>'
+      + '<span><strong>' + escA(r[1]) + '</strong>'
+      + '<small>' + escA(r[2]) + '</small>'
+      + (r[3] ? '<small class="gna-auto" data-gna-auto="' + r[3]
+          + '"></small>' : '')
+      + '</span></label>'
+      + '<input type="text" class="gna-note" data-gna-note="' + id
+      + '" maxlength="300" placeholder="Nota (facoltativa)…" '
+      + 'aria-label="Nota: ' + escA(r[1]) + '" value="'
+      + escA(cl.notes[id] || '') + '"></div>';
+  });
+  html += '<div class="row">'
+    + '<button type="button" class="ghost" data-gna="check-reset">'
+    + (gnaResetArmed ? 'Tocca ancora per azzerare tutto'
+      : 'Azzera checklist') + '</button>'
+    + '<button type="button" class="ghost" data-gna="hub">← Novità</button>'
+    + '<button type="button" class="act" data-gna="close">Chiudi</button>'
+    + '</div>';
+  showDialog(html);
+  gnaRefreshAutoChips();
+  /* Stato SW asincrono: aggiorna solo le chip, mai il dialogo
+     (niente perdita di focus mentre scrive una nota). */
+  if(navigator.serviceWorker && navigator.serviceWorker.getRegistration)
+    navigator.serviceWorker.getRegistration()
+      .then(function(){ gnaRefreshAutoChips(); }).catch(function(){});
+}
+
+/* ---------- 2 · hub unico cercabile ---------- */
+var gnaScraped = []; /* voci catturate dal dialogo Strumenti */
+var GNA_SKIP_TOOLS = {'hb-del':1, 'snapshot-restore':1};
+function gnaScrapeTools(dlg){
+  var items = [];
+  dlg.querySelectorAll('button').forEach(function(b){
+    if(b.closest('[data-gna-inject]') || b.disabled) return;
+    var label = (b.textContent || '').replace(/\s+/g, ' ').trim();
+    if(!label || label === 'Chiudi') return;
+    var attrs = {};
+    ['data-tools','data-g15','data-g10a','data-g10b','data-g10c',
+     'data-menu','data-action'].forEach(function(a){
+      if(b.hasAttribute(a)) attrs[a] = b.getAttribute(a); });
+    if(!Object.keys(attrs).length) return;
+    if(attrs['data-tools'] && GNA_SKIP_TOOLS[attrs['data-tools']]) return;
+    items.push({label:label, group:'Dagli Strumenti',
+      keywords:'strumenti aggiunte', replay:{attrs:attrs,
+        arg:b.getAttribute('data-arg') || ''}});
+  });
+  if(items.length) gnaScraped = items;
+}
+function gnaKnownShortcuts(){
+  var out = [];
+  function add(label, group, keywords, fn){
+    out.push({label:label, group:group, keywords:keywords,
+      run:(typeof fn === 'function') ? fn : null}); }
+  add('Checklist prova tablet', 'Novità · Modulo A',
+    'penna gomma gesti sync offline pwa dadi schermo intero prova',
+    gnaShowChecklist);
+  add('Colpo d’occhio: PF, slot, condizioni', 'Novità · Modulo A',
+    'pillola avvisi pf bassi slot finiti concentrazione', gnaShowGlance);
+  add('Tiri rapidi pinnabili', 'Novità · Modulo A',
+    'pin barra iniziativa percezione abilità salvezze vantaggio',
+    gnaShowPins);
+  add('Dadi', 'Al tavolo', 'dadi tiro 3d', window.openDice);
+  add('Compendio', 'Al tavolo', 'incantesimi voci ricerca',
+    window.openCompendio);
+  add('Modalità combattimento', 'Al tavolo', 'hud combattimento iniziativa',
+    function(){ if(typeof toggleHud === 'function'){
+      closeDialog(); toggleHud(true); } });
+  add('Schermo intero', 'Al tavolo', 'fullscreen tablet',
+    window.toggleFullscreen);
+  add('Sync telefono ↔ tablet', 'Al tavolo', 'sincronizzazione dispositivi',
+    window.showSync);
+  add('Vista master', 'Al tavolo', 'master gruppo', window.showMaster);
+  add('Strumenti e aggiunte (dialogo originale)', 'Al tavolo',
+    'ritratto pdf note homebrew snapshot backup impostazioni',
+    window.showTools);
+  if(window.g15){
+    add('Ricerca globale', 'Moduli', 'cerca voce incantesimo homebrew',
+      window.g15.search);
+    add('Riposo guidato', 'Moduli', 'riposo breve lungo dadi vita',
+      window.g15.rest);
+    add('Salita di livello', 'Moduli', 'livello pe competenza',
+      window.g15.level);
+    add('Armatura e CA', 'Moduli', 'armatura scudo classe armatura',
+      window.g15.armor);
+    add('Timer del turno', 'Moduli', 'timer turno', window.g15.timer);
+    add('Immagini di sessione', 'Moduli', 'immagini mappa foto',
+      window.g15.images);
+    add('Dimensione del testo', 'Moduli', 'testo grande accessibilità',
+      window.g15.text);
+    add('Cache e avvio offline', 'Moduli', 'cache offline pwa',
+      window.g15.cache);
+  }
+  if(window.__g10a) add('Ricerca, addestramento e tema', 'Moduli',
+    'tema pergamena notte addestramento leggibile', window.__g10a.open);
+  if(window.__g10b) add('Gesti, fine sessione e diario', 'Moduli',
+    'gesti scorciatoie diario fine sessione', window.__g10b.open);
+  if(window.__g10c) add('Oggetti, famiglio, forme, multiclase', 'Moduli',
+    'oggetti magici sintonia famiglio forme selvatiche multiclase',
+    window.__g10c.open);
+  add('Tavolo e interfaccia', 'Moduli', 'interfaccia tavolo',
+    window.vtAOpen);
+  add('Penna, dadi e compendio (impostazioni)', 'Moduli',
+    'penna corsivo dadi set compendio filtri', window.vtBOpen);
+  add('Cloud, Drive, QR e storico', 'Moduli', 'cloud drive qr storico',
+    window.vtCOpen);
+  return out.filter(function(it){ return !!it.run; });
+}
+var gnaHubItems = [];
+function gnaHubListHtml(items){
+  if(!items.length)
+    return '<p class="small" role="status">Nessuno strumento trovato.</p>';
+  var html = '', lastGroup = null;
+  items.forEach(function(it){
+    if(it.group !== lastGroup){
+      lastGroup = it.group;
+      html += '<h3 class="gna-hub-group">' + escA(lastGroup) + '</h3>'; }
+    html += '<button type="button" class="ghost gna-hub-btn" '
+      + 'data-gna-hub="' + gnaHubItems.indexOf(it) + '">'
+      + escA(it.label) + '</button>';
+  });
+  return html;
+}
+function gnaShowToolsHub(){
+  /* Scorciatoie note prima: nel dedupe vincono loro, le voci
+     scrape con la stessa etichetta spariscono solo qui. */
+  gnaHubItems = gnaDedupe(gnaKnownShortcuts().concat(gnaScraped));
+  showDialog('<h2>Strumenti: cerca tutto</h2>'
+    + '<p class="small">Un solo elenco cercabile: novità, moduli e voci '
+    + 'del dialogo Strumenti, senza doppioni. Il dialogo originale '
+    + 'resta com’è.</p>'
+    + '<input type="search" id="gna-hub-search" inputmode="search" '
+    + 'autocomplete="off" placeholder="Cerca…" '
+    + 'aria-label="Cerca negli strumenti">'
+    + '<div id="gna-hub-list" class="gna-hub-list">'
+    + gnaHubListHtml(gnaHubItems) + '</div>'
+    + '<div class="row"><button type="button" class="act" '
+    + 'data-gna="close">Chiudi</button></div>');
+  var input = document.getElementById('gna-hub-search');
+  if(input) input.oninput = function(){
+    var list = document.getElementById('gna-hub-list');
+    if(list) list.innerHTML = gnaHubListHtml(
+      gnaFilter(gnaHubItems, input.value));
+  };
+}
+function gnaReplay(item){
+  if(typeof showTools !== 'function'){
+    gnaToast('Voce non raggiungibile in questa versione.'); return; }
+  showTools();
+  var dlg = document.getElementById('dialog');
+  if(!dlg) return;
+  var found = null;
+  dlg.querySelectorAll('button').forEach(function(b){
+    if(found) return;
+    var ok = Object.keys(item.replay.attrs).every(function(a){
+      return b.getAttribute(a) === item.replay.attrs[a]; });
+    if(ok && (b.getAttribute('data-arg') || '') === item.replay.arg
+       && gnaDupKey(b.textContent) === gnaDupKey(item.label)) found = b;
+  });
+  if(found) found.click();
+  else gnaToast('Voce non più presente negli Strumenti: '
+    + 'resta nel dialogo originale.');
+}
+
+/* ---------- 3 · colpo d'occhio ---------- */
+var gnaPill = null, gnaPillSig = null;
+function gnaEnsurePill(){
+  if(gnaPill && document.contains(gnaPill)) return gnaPill;
+  gnaPill = document.createElement('button');
+  gnaPill.type = 'button';
+  gnaPill.id = 'gna-glance';
+  gnaPill.dataset.gna = 'glance-open';
+  gnaPill.hidden = true;
+  document.body.appendChild(gnaPill);
+  return gnaPill;
+}
+function gnaRenderGlance(){
+  if(!document.body) return;
+  var pill = gnaEnsurePill();
+  var c = (typeof C === 'function') ? C() : null;
+  var alerts = gnaSettings().glanceOn ? gnaAlerts(c) : [];
+  var sig = alerts.map(function(a){
+    return a.kind + ':' + a.level + ':' + a.text; }).join('|');
+  if(sig === gnaPillSig) return;
+  gnaPillSig = sig;
+  if(!alerts.length){ pill.hidden = true; pill.innerHTML = ''; return; }
+  var worst = alerts.some(function(a){ return a.level === 'rosso'; })
+    ? 'rosso' : alerts.some(function(a){ return a.level === 'ambra'; })
+    ? 'ambra' : 'info';
+  pill.className = 'gna-glance gna-glance-' + worst;
+  pill.setAttribute('aria-label', 'Colpo d’occhio: '
+    + alerts.map(function(a){ return a.text; }).join('. ')
+    + '. Tocca per il dettaglio.');
+  pill.innerHTML = alerts.map(function(a){
+    return '<span class="gna-chip gna-chip-' + a.level + '">'
+      + escA(a.text) + '</span>'; }).join('');
+  pill.hidden = false;
+}
+function gnaShowGlance(){
+  var c = (typeof C === 'function') ? C() : null;
+  var g = gnaSettings();
+  var alerts = gnaAlerts(c);
+  var slots = '';
+  if(c && Array.isArray(c.slotsTotal))
+    slots = c.slotsTotal.map(function(t, i){
+      return (+t || 0) ? (i + 1) + '°: '
+        + Math.max(0, t - (+c.slotsSpent[i] || 0)) + '/' + t : '';
+    }).filter(Boolean).join(' · ');
+  showDialog('<h2>Colpo d’occhio</h2>'
+    + '<p class="small">' + escA((c && c.name) || 'Personaggio')
+    + ' · PF ' + (c ? c.hpCurrent + '/' + c.hpMax : '—')
+    + (c && c.hpTemp ? ' (+' + c.hpTemp + ' temporanei)' : '')
+    + (slots ? ' · Slot liberi ' + escA(slots) : '') + '</p>'
+    + (alerts.length
+      ? alerts.map(function(a){
+          return '<p class="gna-alert gna-alert-' + a.level + '">'
+            + escA(a.text) + '</p>'; }).join('')
+      : '<p class="small" role="status">Niente da segnalare: PF sopra '
+        + 'il 25%, slot disponibili, nessuna condizione o concentrazione.</p>')
+    + '<p class="small">La pillola compare da sola sopra la scheda '
+    + 'quando serve (PF a 0 o sotto il 25%, slot tutti spesi, '
+    + 'condizioni, concentrazione, esaurimento) e sparisce quando '
+    + 'rientra tutto. Non sposta mai la scheda.</p>'
+    + '<div class="row">'
+    + '<button type="button" class="ghost" data-gna="glance-toggle" '
+    + 'aria-pressed="' + g.glanceOn + '">Pillola: '
+    + (g.glanceOn ? 'attiva ◆' : 'spenta ◇') + '</button>'
+    + '<button type="button" class="ghost" data-gna="glance-pf">'
+    + 'Apri PF e condizioni</button></div>'
+    + '<div class="row"><button type="button" class="ghost" '
+    + 'data-gna="hub">← Novità</button>'
+    + '<button type="button" class="act" data-gna="close">Chiudi</button>'
+    + '</div>');
+}
+
+/* ---------- 4 · tiri rapidi pinnabili ---------- */
+var gnaBar = null, gnaBarSig = null;
+function gnaEnsureBar(){
+  if(gnaBar && document.contains(gnaBar)) return gnaBar;
+  gnaBar = document.createElement('div');
+  gnaBar.id = 'gna-pinbar';
+  gnaBar.setAttribute('role', 'group');
+  gnaBar.setAttribute('aria-label', 'Tiri rapidi pinnati');
+  document.body.appendChild(gnaBar);
+  return gnaBar;
+}
+function gnaRenderBar(){
+  if(!document.body) return;
+  var bar = gnaEnsureBar();
+  var g = gnaSettings(), data = gnaChar();
+  var c = (typeof C === 'function') ? C() : null;
+  var pins = g.barOn ? data.pins : [];
+  var sig = pins.map(function(id){
+    return id + ':' + gnaBonus(c, id) + ':' + (data.adv[id] || 0);
+  }).join('|') + '#' + (c && c.name);
+  if(sig === gnaBarSig) return;
+  gnaBarSig = sig;
+  if(!pins.length){ bar.hidden = true; bar.innerHTML = ''; return; }
+  bar.innerHTML = pins.map(function(id){
+    var adv = data.adv[id] || 0;
+    var bonus = gnaBonus(c, id);
+    return '<button type="button" class="gna-pin" data-gna-pin="'
+      + escA(id) + '" aria-label="Tira ' + escA(GNA_BY_ID[id].label)
+      + ' ' + gnaSigned(bonus)
+      + (adv > 0 ? ' con vantaggio' : adv < 0 ? ' con svantaggio' : '')
+      + '">' + escA(GNA_BY_ID[id].label)
+      + ' <strong>' + gnaSigned(bonus) + '</strong>'
+      + (adv > 0 ? ' <span aria-hidden="true">▲</span>'
+        : adv < 0 ? ' <span aria-hidden="true">▼</span>' : '')
+      + '</button>';
+  }).join('')
+    + '<button type="button" class="gna-pin gna-pin-gear" '
+    + 'data-gna="pins" aria-label="Gestisci tiri pinnati">⚙</button>';
+  bar.hidden = false;
+}
+function gnaRollPin(id){
+  var c = (typeof C === 'function') ? C() : null;
+  if(!c || !GNA_BY_ID[id]) return;
+  var data = gnaChar(c);
+  var adv = data.adv[id] || 0;
+  var bonus = gnaBonus(c, id);
+  var label = GNA_BY_ID[id].label;
+  var r;
+  if(typeof rollD20 === 'function') r = rollD20(label, bonus, adv);
+  else{
+    var rolls = [1 + Math.floor(Math.random() * 20)];
+    if(adv) rolls.push(1 + Math.floor(Math.random() * 20));
+    r = gnaRollCalc(label, bonus, adv, rolls);
+  }
+  if(typeof logRoll === 'function') logRoll(r);
+  else{
+    try{ state.rollLog = [{label:r.label, detail:r.detail,
+      total:r.total}].concat(state.rollLog || []).slice(0, 60); }catch(e){}
+    if(typeof save === 'function') save();
+    if(typeof announce === 'function')
+      announce(r.label + ': ' + r.total + '. ' + r.detail);
+  }
+  gnaToast(r.label + ': ' + r.total + ' (' + r.detail + ')'
+    + (r.raw === 20 ? ' · 20 naturale!' : r.raw === 1 ? ' · 1 naturale' : ''));
+}
+function gnaShowPins(){
+  var g = gnaSettings(), data = gnaChar();
+  var c = (typeof C === 'function') ? C() : null;
+  var html = '<h2>Tiri rapidi pinnabili</h2>'
+    + '<p class="small">Barra compatta sopra la scheda per '
+    + escA((c && c.name) || 'questo personaggio')
+    + ': tocca un pin per tirare d20 + bonus (esaurimento già '
+    + 'sottratto). I pin sono per personaggio, massimo 12.</p>'
+    + '<div class="row"><button type="button" class="ghost" '
+    + 'data-gna="bar-toggle" aria-pressed="' + g.barOn + '">Barra: '
+    + (g.barOn ? 'visibile ◆' : 'nascosta ◇') + '</button></div>'
+    + '<h3>Pinnati (in ordine)</h3>';
+  if(!data.pins.length)
+    html += '<p class="small">Nessun pin: aggiungine qui sotto.</p>';
+  data.pins.forEach(function(id, i){
+    var adv = data.adv[id] || 0;
+    html += '<div class="gna-pin-row"><span class="grow"><strong>'
+      + escA(GNA_BY_ID[id].label) + '</strong> '
+      + gnaSigned(gnaBonus(c, id)) + '</span>'
+      + '<button type="button" class="ghost gna-mini" data-gna-adv="'
+      + escA(id) + '" aria-label="Vantaggio o svantaggio per '
+      + escA(GNA_BY_ID[id].label) + '">'
+      + (adv > 0 ? 'Vantaggio ▲' : adv < 0 ? 'Svantaggio ▼' : 'Normale')
+      + '</button>'
+      + '<button type="button" class="ghost gna-mini" data-gna-move="'
+      + i + ':-1" aria-label="Sposta su"'
+      + (i === 0 ? ' disabled' : '') + '>↑</button>'
+      + '<button type="button" class="ghost gna-mini" data-gna-move="'
+      + i + ':1" aria-label="Sposta giù"'
+      + (i === data.pins.length - 1 ? ' disabled' : '') + '>↓</button>'
+      + '<button type="button" class="ghost gna-mini" data-gna-unpin="'
+      + escA(id) + '" aria-label="Rimuovi '
+      + escA(GNA_BY_ID[id].label) + '">✕</button></div>';
+  });
+  html += '<h3>Aggiungi</h3>';
+  var lastGroup = null;
+  GNA_CATALOG.forEach(function(x){
+    if(data.pins.indexOf(x.id) >= 0) return;
+    if(x.group !== lastGroup){
+      lastGroup = x.group;
+      html += '<p class="small gna-group">' + escA(lastGroup) + '</p>'; }
+    html += '<button type="button" class="ghost gna-add" data-gna-add="'
+      + escA(x.id) + '"' + (data.pins.length >= 12 ? ' disabled' : '')
+      + '>+ ' + escA(x.label) + ' ' + gnaSigned(gnaBonus(c, x.id))
+      + '</button> ';
+  });
+  if(c) html += '<p class="small">Percezione passiva: <strong>'
+    + (10 + gnaBonus(c, 'skill:Percezione')
+       + 2 * Math.max(0, Math.min(6, +c.exhaustion || 0)))
+    + '</strong> (senza penalità da esaurimento, come da regole).</p>';
+  html += '<div class="row"><button type="button" class="ghost" '
+    + 'data-gna="hub">← Novità</button>'
+    + '<button type="button" class="act" data-gna="close">Chiudi</button>'
+    + '</div>';
+  showDialog(html);
+}
+
+/* ---------- hub del modulo (home) ---------- */
+function gnaShowHome(){
+  var g = gnaSettings();
+  var cl = g.checklist;
+  var doneCount = GNA_CHECKS.filter(function(r){
+    return cl.done[r[0]]; }).length;
+  showDialog('<h2>Novità · Modulo A</h2>'
+    + '<p class="small">Checklist tablet, strumenti cercabili, colpo '
+    + 'd’occhio e tiri pinnabili.</p>'
+    + '<div class="gna-home">'
+    + '<button type="button" class="ghost" data-gna="checklist">'
+    + '1 · Checklist prova tablet (' + doneCount + '/'
+    + GNA_CHECKS.length + ')</button>'
+    + '<button type="button" class="ghost" data-gna="tools-hub">'
+    + '2 · Strumenti: cerca tutto</button>'
+    + '<button type="button" class="ghost" data-gna="glance">'
+    + '3 · Colpo d’occhio (pillola '
+    + (g.glanceOn ? 'attiva' : 'spenta') + ')</button>'
+    + '<button type="button" class="ghost" data-gna="pins">'
+    + '4 · Tiri rapidi pinnabili (barra '
+    + (g.barOn ? 'visibile' : 'nascosta') + ')</button>'
+    + '</div>'
+    + '<div class="row"><button type="button" class="act" '
+    + 'data-gna="close">Chiudi</button></div>');
+}
+function gnaOpen(section){
+  if(section === 'checklist') gnaShowChecklist();
+  else if(section === 'strumenti' || section === 'tools')
+    gnaShowToolsHub();
+  else if(section === 'occhio' || section === 'glance') gnaShowGlance();
+  else if(section === 'tiri' || section === 'pins') gnaShowPins();
+  else gnaShowHome();
+}
+
+/* ---------- iniezione negli Strumenti ---------- */
+var gnaApplying = false, gnaQueued = false;
+function gnaInject(){
+  if(gnaApplying) return;
+  var dlg = document.getElementById('dialog');
+  if(!dlg || dlg.hidden) return;
+  var h2 = dlg.querySelector('h2');
+  if(!h2 || h2.textContent.trim() !== 'Strumenti e aggiunte') return;
+  gnaScrapeTools(dlg);
+  if(dlg.querySelector('[data-gna-inject]')) return;
+  gnaApplying = true;
+  try{
+    var sec = document.createElement('div');
+    sec.dataset.gnaInject = '1';
+    sec.innerHTML = '<h3>Novità · Modulo A</h3>'
+      + '<div class="row">'
+      + '<button type="button" class="ghost" data-gna="tools-hub">'
+      + 'Strumenti: cerca tutto</button>'
+      + '<button type="button" class="ghost" data-gna="checklist">'
+      + 'Checklist prova tablet</button></div>'
+      + '<div class="row">'
+      + '<button type="button" class="ghost" data-gna="glance">'
+      + 'Colpo d’occhio</button>'
+      + '<button type="button" class="ghost" data-gna="pins">'
+      + 'Tiri rapidi pinnabili</button></div>';
+    var closeRow = null;
+    dlg.querySelectorAll('.row').forEach(function(r){
+      if(!closeRow && r.querySelector('[onclick*="closeDialog"]'))
+        closeRow = r; });
+    if(closeRow) dlg.insertBefore(sec, closeRow);
+    else dlg.appendChild(sec);
+  }catch(e){ /* mai rompere il dialogo per un ingresso */ }
+  gnaApplying = false;
+}
+function gnaQueueInject(){
+  if(gnaQueued) return;
+  gnaQueued = true;
+  var run = function(){ gnaQueued = false; gnaInject(); };
+  if(typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
+  else setTimeout(run, 0);
+}
+
+/* ---------- eventi ---------- */
+document.addEventListener('click', function(e){
+  var pin = e.target.closest && e.target.closest('[data-gna-pin]');
+  if(pin){ gnaRollPin(pin.dataset.gnaPin); return; }
+  var hubBtn = e.target.closest && e.target.closest('[data-gna-hub]');
+  if(hubBtn){
+    var item = gnaHubItems[+hubBtn.dataset.gnaHub];
+    if(!item) return;
+    if(item.run) item.run();
+    else if(item.replay) gnaReplay(item);
+    return;
+  }
+  var add = e.target.closest && e.target.closest('[data-gna-add]');
+  if(add && !add.disabled){
+    var d1 = gnaChar();
+    if(d1.pins.length < 12 && d1.pins.indexOf(add.dataset.gnaAdd) < 0)
+      d1.pins.push(add.dataset.gnaAdd);
+    gnaPersist(); gnaBarSig = null; gnaRenderBar(); gnaShowPins();
+    return;
+  }
+  var unpin = e.target.closest && e.target.closest('[data-gna-unpin]');
+  if(unpin){
+    var d2 = gnaChar();
+    d2.pins = d2.pins.filter(function(id){
+      return id !== unpin.dataset.gnaUnpin; });
+    gnaPersist(); gnaBarSig = null; gnaRenderBar(); gnaShowPins();
+    return;
+  }
+  var advBtn = e.target.closest && e.target.closest('[data-gna-adv]');
+  if(advBtn){
+    var d3 = gnaChar(), id = advBtn.dataset.gnaAdv;
+    var cur = d3.adv[id] || 0;
+    var next = cur === 0 ? 1 : cur === 1 ? -1 : 0;
+    if(next) d3.adv[id] = next; else delete d3.adv[id];
+    gnaPersist(); gnaBarSig = null; gnaRenderBar(); gnaShowPins();
+    return;
+  }
+  var move = e.target.closest && e.target.closest('[data-gna-move]');
+  if(move && !move.disabled){
+    var parts = move.dataset.gnaMove.split(':');
+    var i = +parts[0], j = i + (+parts[1]);
+    var d4 = gnaChar();
+    if(d4.pins[i] && d4.pins[j]){
+      var tmp = d4.pins[i]; d4.pins[i] = d4.pins[j]; d4.pins[j] = tmp;
+      gnaPersist(); gnaBarSig = null; gnaRenderBar(); gnaShowPins();
+    }
+    return;
+  }
+  var b = e.target.closest && e.target.closest('[data-gna]');
+  if(!b || b.disabled) return;
+  var act = b.dataset.gna;
+  if(act === 'hub') gnaShowHome();
+  else if(act === 'checklist'){ gnaResetArmed = false; gnaShowChecklist(); }
+  else if(act === 'tools-hub') gnaShowToolsHub();
+  else if(act === 'glance' || act === 'glance-open') gnaShowGlance();
+  else if(act === 'pins') gnaShowPins();
+  else if(act === 'close') closeDialog(false);
+  else if(act === 'glance-toggle'){
+    var g1 = gnaSettings(); g1.glanceOn = !g1.glanceOn;
+    gnaPersist(); gnaPillSig = null; gnaRenderGlance(); gnaShowGlance();
+    gnaToast(g1.glanceOn ? 'Pillola colpo d’occhio attiva.'
+      : 'Pillola colpo d’occhio spenta.');
+  }
+  else if(act === 'bar-toggle'){
+    var g2 = gnaSettings(); g2.barOn = !g2.barOn;
+    gnaPersist(); gnaBarSig = null; gnaRenderBar(); gnaShowPins();
+  }
+  else if(act === 'glance-pf'){
+    closeDialog(false);
+    if(typeof openSheet === 'function'){
+      try{ openSheet('pf'); }catch(e){}
+    }else gnaToast('Tocca i Punti Ferita sulla scheda.');
+  }
+  else if(act === 'check-reset'){
+    if(!gnaResetArmed){ gnaResetArmed = true; gnaShowChecklist(); return; }
+    gnaResetArmed = false;
+    gnaSettings().checklist = {done:{}, notes:{},
+      auto:gnaSettings().checklist.auto};
+    gnaPersist(); gnaShowChecklist();
+    gnaToast('Checklist azzerata (rilevamenti automatici conservati).');
+  }
+});
+document.addEventListener('change', function(e){
+  var box = e.target.closest && e.target.closest('[data-gna-check]');
+  if(box){
+    var cl = gnaSettings().checklist;
+    if(box.checked) cl.done[box.dataset.gnaCheck] = Date.now();
+    else delete cl.done[box.dataset.gnaCheck];
+    gnaPersist();
+    var row = box.closest('.gna-check');
+    if(row) row.classList.toggle('gna-done', box.checked);
+    return;
+  }
+  var note = e.target.closest && e.target.closest('[data-gna-note]');
+  if(note){
+    var cl2 = gnaSettings().checklist;
+    var v = note.value.trim().slice(0, 300);
+    if(v) cl2.notes[note.dataset.gnaNote] = v;
+    else delete cl2.notes[note.dataset.gnaNote];
+    gnaPersist();
+  }
+});
+/* Penna vista: rilevamento per la checklist, una volta sola. */
+document.addEventListener('pointerdown', function(e){
+  if(e.pointerType !== 'pen') return;
+  var auto = gnaSettings().checklist.auto;
+  if(!auto.pen){ auto.pen = 1; gnaPersist(); gnaRefreshAutoChips(); }
+}, {capture:true, passive:true});
+window.addEventListener('online', gnaRefreshAutoChips);
+window.addEventListener('offline', gnaRefreshAutoChips);
+document.addEventListener('fullscreenchange', gnaRefreshAutoChips);
+document.addEventListener('webkitfullscreenchange', gnaRefreshAutoChips);
+document.addEventListener('visibilitychange', function(){
+  if(document.visibilityState === 'visible'){
+    gnaPillSig = null; gnaBarSig = null;
+    gnaRenderGlance(); gnaRenderBar();
+  }
+});
+
+/* ---------- avvio ---------- */
+function gnaInit(){
+  gnaSettings(); gnaChar();
+  gnaInject(); gnaRenderGlance(); gnaRenderBar();
+  /* Aggiornamento periodico leggero: confronto di firma,
+     DOM toccato solo quando cambia qualcosa (PF, slot,
+     condizioni, concentrazione, personaggio, bonus). */
+  setInterval(function(){ gnaRenderGlance(); gnaRenderBar(); }, 1500);
+}
+var gnaDlg = document.getElementById('dialog');
+if(gnaDlg && typeof MutationObserver === 'function')
+  new MutationObserver(gnaQueueInject)
+    .observe(gnaDlg, {childList:true, subtree:true});
+if(document.readyState === 'loading')
+  document.addEventListener('DOMContentLoaded',
+    function(){ setTimeout(gnaInit, 0); });
+else setTimeout(gnaInit, 0);
+
+api.open = gnaOpen;
+api.openHub = gnaShowHome;
+api.checklist = gnaShowChecklist;
+api.toolsHub = gnaShowToolsHub;
+api.glance = gnaShowGlance;
+api.pins = gnaShowPins;
+api.refresh = function(){
+  gnaPillSig = null; gnaBarSig = null; gnaRenderGlance(); gnaRenderBar(); };
+window.__gna = api;
+})();
+
+/* === giro-next modB.js === */
+/* ============================================================
+   Modulo B — Giro Next, proposte 5-8 (appendibile in fondo ad app.js)
+   5 Preparati consigliati · 6 Negozio · 7 Viaggio · 8 Meteo/luce
+   Usa solo le globali esistenti: state, C(), $, esc, showDialog,
+   closeDialog, save, showToast, renderLabels (+ SPELLS/loadSpells
+   se presenti, sempre con typeof: SPELLS e' un `let` dello stesso
+   script, quindi visibile qui ma NON su window).
+   Persistenza: state.extrasVaiTuttoB.giroNextB[nomePersonaggio]
+   (chiave = nome normalizzato; rinominare il personaggio crea una
+   nuova scheda modulo, i vecchi dati restano sotto il vecchio nome).
+   Prezzi, pesi, suggerimenti e meteo sono generici e dichiarati
+   non ufficiali: correggibili in app, il master ha l'ultima parola.
+   ============================================================ */
+(() => {
+'use strict';
+if (typeof state === 'undefined' || typeof C !== 'function') return;
+
+/* ---------- utilita' ---------- */
+const clamp = (v, lo, hi, dflt) => {
+  v = Math.round(+v);
+  return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : dflt;
+};
+const num = (v, lo, hi, dflt) => {
+  v = +v;
+  return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : dflt;
+};
+const norm = s => String(s || '').toLowerCase().normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '').trim();
+const fmt = (v, dec) => (+v).toLocaleString('it-IT',
+  { minimumFractionDigits: dec || 0, maximumFractionDigits: dec == null ? 2 : dec });
+const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const modOf = score => Math.floor(((+score || 10) - 10) / 2);
+
+/* ---------- persistenza per personaggio ---------- */
+function blankChar() {
+  return {
+    prep: { clazz: '', level: 0, count: 0, mode: 'empty', undo: null },
+    shop: { cart: [], sellCart: [], owned: [], priceFix: {}, custom: [],
+            sellPct: 50, undo: null },
+    travel: { pace: 'normale', hours: 8, party: 4, distanceKm: 0, days: 1,
+              rations: 0, waterL: 0, rationPer: 1, waterPer: 3.8,
+              diary: [], undo: null },
+    meteo: { current: null, season: 'primavera', climate: 'temperato',
+             light: null, darkvisionM: -1 }
+  };
+}
+function store() {
+  if (!state.extrasVaiTuttoB || typeof state.extrasVaiTuttoB !== 'object')
+    state.extrasVaiTuttoB = {};
+  const b = state.extrasVaiTuttoB;
+  if (!b.giroNextB || typeof b.giroNextB !== 'object' || Array.isArray(b.giroNextB))
+    b.giroNextB = {};
+  return b.giroNextB;
+}
+function charKey() {
+  const c = C() || {};
+  return norm(c.name) || ('__senza_nome_' + (state.active || 0));
+}
+function data() {
+  const all = store(), k = charKey();
+  if (!all[k] || typeof all[k] !== 'object') all[k] = blankChar();
+  const d = all[k], blank = blankChar();
+  for (const sec of Object.keys(blank))
+    if (!d[sec] || typeof d[sec] !== 'object') d[sec] = blank[sec];
+  return d;
+}
+const persist = () => { try { save(); } catch (e) {} };
+const refreshSheet = () => { try { renderLabels(); } catch (e) {} };
+
+/* ---------- hub: iniezione in "Strumenti e aggiunte" ---------- */
+const TOOLS = [
+  ['prep', 'Preparati consigliati'],
+  ['shop', 'Negozio: compra e vendi'],
+  ['travel', 'Viaggio e scorte'],
+  ['meteo', 'Meteo e luce']
+];
+function injectHub() {
+  const dlg = typeof $ === 'function' ? $('dialog') : null;
+  if (!dlg || !dlg.querySelector) return;
+  const h2 = dlg.querySelector('h2');
+  if (!h2 || h2.textContent.trim() !== 'Strumenti e aggiunte') return;
+  if (dlg.querySelector('[data-gnb-inject]')) return;
+  const sec = document.createElement('div');
+  sec.dataset.gnbInject = '1';
+  sec.innerHTML = '<h3>Preparazione e viaggio</h3><div class="gnb-grid">'
+    + TOOLS.map(([k, label]) =>
+        '<button type="button" class="ghost" data-gnb="' + k + '">'
+        + esc(label) + '</button>').join('')
+    + '</div>';
+  const closeRow = [...dlg.querySelectorAll('.row')]
+    .find(r => r.querySelector('[onclick*="closeDialog"]'));
+  if (closeRow) dlg.insertBefore(sec, closeRow); else dlg.appendChild(sec);
+}
+function showHub() {
+  const c = C() || {};
+  showDialog('<h2>Preparazione e viaggio</h2>'
+    + '<p class="small">Per ' + esc(c.name || 'personaggio senza nome')
+    + '. Suggerimenti, prezzi e meteo sono generici e non ufficiali: '
+    + 'correggili pure, decide il master.</p>'
+    + '<div class="gnb-grid">'
+    + TOOLS.map(([k, label]) =>
+        '<button type="button" class="ghost" data-gnb="' + k + '">'
+        + esc(label) + '</button>').join('')
+    + '</div>'
+    + '<div class="row"><button type="button" class="act" data-gnb="close">Chiudi</button></div>');
+}
+const backRow = '<div class="row">'
+  + '<button type="button" class="ghost" data-gnb="hub">← Preparazione e viaggio</button>'
+  + '<button type="button" class="act" data-gnb="close">Chiudi</button></div>';
+
+/* ============================================================
+   5. PREPARATI CONSIGLIATI
+   ============================================================ */
+const SPELL_CLASSES = ['Bardo', 'Chierico', 'Druido', 'Mago', 'Paladino',
+  'Ranger', 'Stregone', 'Warlock'];
+/* Priorita' generiche per classe (nomi cercati nel compendio SPELLS:
+   quelli non trovati vengono semplicemente saltati, mai inventati). */
+const PREP_PICKS = {
+  Mago: ['Prestidigitazione', 'Mano Magica', 'Dardo di Fuoco', 'Luce',
+    'Scudo', 'Armatura Magica', 'Dardo Incantato', 'Sonno',
+    'Individuazione del Magico', 'Identificare', 'Passo Velato',
+    'Passo Mistico', 'Invisibilità', 'Ragnatela', 'Palla di Fuoco',
+    'Fulmine', 'Contromagia', 'Dissolvi Magie', 'Volare', 'Blocca Persone'],
+  Chierico: ['Guida', 'Fiamma Sacra', 'Taumaturgia', 'Luce', 'Cura Ferite',
+    'Parola Guaritrice', 'Benedizione', 'Scudo della Fede',
+    'Individuazione del Magico', 'Arma Spirituale', 'Preghiera di Guarigione',
+    'Blocca Persone', 'Spiriti Guardiani', 'Rianimare Morti',
+    'Dissolvi Magie', 'Ristorare Superiore'],
+  Druido: ['Guida', 'Artigianato Druidico', 'Vampa', 'Cura Ferite',
+    'Parola Guaritrice', 'Intralciare', 'Parlare con gli Animali',
+    'Lame di Fuoco', 'Passo Velato', 'Passo Mistico', 'Crescita di Spine',
+    'Evoca Animali', 'Fulmine', 'Muro di Vento'],
+  Bardo: ['Prestidigitazione', 'Beffa Crudele', 'Luce', 'Cura Ferite',
+    'Parola Guaritrice', 'Charme su Persone', 'Sonno', 'Invisibilità',
+    'Suggestione', 'Dissolvi Magie', 'Blocca Persone', 'Polimorfismo'],
+  Stregone: ['Prestidigitazione', 'Dardo di Fuoco', 'Tocco Gelido', 'Luce',
+    'Scudo', 'Armatura Magica', 'Dardo Incantato', 'Passo Velato',
+    'Passo Mistico', 'Invisibilità', 'Palla di Fuoco', 'Contromagia',
+    'Volare', 'Blocca Persone'],
+  Warlock: ['Deflagrazione Occulta', 'Prestidigitazione', 'Mano Magica',
+    'Marchio del Cacciatore', 'Charme su Persone', 'Passo Velato',
+    'Passo Mistico', 'Invisibilità', 'Oscurità', 'Contromagia',
+    'Dissolvi Magie', 'Blocca Persone'],
+  Paladino: ['Cura Ferite', 'Benedizione', 'Scudo della Fede',
+    'Individuazione del Bene e del Male', 'Punizione Divina',
+    'Aiuto', 'Arma Magica', 'Ristorare Inferiore'],
+  Ranger: ['Guida', 'Marchio del Cacciatore', 'Cura Ferite',
+    'Parlare con gli Animali', 'Passo Velato', 'Passo Mistico',
+    'Passare senza Tracce', 'Crescita di Spine']
+};
+function spellsList() {
+  try {
+    if (typeof SPELLS !== 'undefined' && Array.isArray(SPELLS)) return SPELLS;
+  } catch (e) {}
+  return [];
+}
+function maxSpellLevel(c, level) {
+  const slots = Array.isArray(c.slotsTotal) ? c.slotsTotal : [];
+  for (let i = 8; i >= 0; i--) if (+slots[i] > 0) return i + 1;
+  /* Nessuno slot sulla scheda: stima dichiarata dal livello. */
+  return Math.max(0, Math.min(9, Math.ceil((level || 1) / 2)));
+}
+function prepEstimate(c, clazz, level) {
+  const ability = (c.scores || [])[clamp(c.spellAbility, 0, 5, 4)];
+  const m = modOf(ability);
+  if (['Chierico', 'Druido', 'Mago'].includes(clazz))
+    return Math.max(1, level + m);
+  if (['Paladino', 'Ranger'].includes(clazz))
+    return Math.max(1, Math.floor(level / 2) + m);
+  return Math.max(2, Math.min(15, level + 1)); /* noti: stima larga */
+}
+function prepSuggestions(c, clazz, level) {
+  const all = spellsList();
+  const maxLv = maxSpellLevel(c, level);
+  const byName = new Map(all.map(s => [norm(s.name), s]));
+  const out = [], seen = new Set();
+  const push = (sp, why) => {
+    if (!sp || seen.has(sp.id || norm(sp.name))) return;
+    if (+sp.level > maxLv) return;
+    seen.add(sp.id || norm(sp.name));
+    out.push({ id: sp.id || '', name: sp.name, level: +sp.level || 0, why });
+  };
+  for (const name of (PREP_PICKS[clazz] || []))
+    push(byName.get(norm(name)), 'consiglio generico');
+  /* Ripiego dal compendio: incantesimi della classe entro il livello. */
+  if (out.length < 6 && clazz)
+    all.filter(s => (s.classes || []).includes(clazz))
+      .sort((a, b) => (+a.level - +b.level) || String(a.name).localeCompare(b.name))
+      .forEach(s => { if (out.length < 14) push(s, 'dal compendio'); });
+  return { list: out, maxLv, compendium: all.length };
+}
+let prepSel = null; /* selezione corrente {ids:Set, clazz, level} */
+function showPrep() {
+  const c = C() || {}, d = data(), p = d.prep;
+  const clazz = p.clazz || SPELL_CLASSES.find(k => norm(c.clazz).includes(norm(k))) || '';
+  const level = p.level || clamp(c.level, 1, 20, 1);
+  const rows = Array.isArray(c.spellRows) ? c.spellRows : [];
+  const free = rows.filter(r => !String(r.name || '').trim()).length;
+  const known = new Set(rows.map(r => norm(r.name)).filter(Boolean));
+  const { list, maxLv, compendium } = prepSuggestions(c, clazz, level);
+  const estimate = p.count || prepEstimate(c, clazz, level);
+  if (!prepSel || prepSel.clazz !== clazz || prepSel.level !== level) {
+    prepSel = { clazz, level, ids: new Set() };
+    let n = 0;
+    for (const s of list) {
+      if (known.has(norm(s.name))) continue;
+      if (n >= Math.min(estimate, Math.max(free, estimate))) break;
+      prepSel.ids.add(s.id || norm(s.name)); n++;
+    }
+  }
+  const classOpts = [''].concat(SPELL_CLASSES).map(k =>
+    '<option value="' + esc(k) + '"' + (k === clazz ? ' selected' : '') + '>'
+    + esc(k || '— scegli la classe —') + '</option>').join('');
+  let body;
+  if (!compendium) {
+    body = '<p class="gnb-warn">Compendio incantesimi non ancora caricato: '
+      + 'riprova tra qualche secondo, oppure apri prima la sezione Incantesimi.</p>'
+      + '<div class="row"><button type="button" class="ghost" data-gnb="prep-retry">'
+      + 'Ricarica incantesimi</button></div>';
+  } else if (!clazz) {
+    body = '<p class="small">La classe sulla scheda («' + esc(c.clazz || 'vuota')
+      + '») non e\' tra quelle con lista nel compendio: sceglila qui sopra.</p>';
+  } else if (!list.length) {
+    body = '<p class="small">Nessun suggerimento trovato nel compendio per '
+      + esc(clazz) + ' entro il ' + maxLv + '° livello.</p>';
+  } else {
+    body = '<p class="small">Suggerimenti generici, <strong>non ufficiali</strong>: '
+      + 'spunta quelli che vuoi. Livello massimo stimato dai tuoi slot: '
+      + maxLv + '°. Righe libere sulla scheda: ' + free + ' di ' + rows.length
+      + '. Gia\' preparati: ' + known.size + '.</p>'
+      + list.map(s => {
+          const key = s.id || norm(s.name), already = known.has(norm(s.name));
+          return '<label class="gnb-check"><input type="checkbox" data-gnb-prep="'
+            + esc(key) + '"' + (prepSel.ids.has(key) ? ' checked' : '')
+            + (already ? ' disabled' : '') + '> <span><strong>' + esc(s.name)
+            + '</strong> <small>' + (s.level === 0 ? 'trucchetto' : s.level + '°')
+            + ' · ' + esc(s.why) + (already ? ' · gia\' sulla scheda' : '')
+            + '</small></span></label>';
+        }).join('')
+      + '<h3>Come applicare</h3>'
+      + '<label class="gnb-check"><input type="radio" name="gnb-prep-mode" value="empty"'
+      + (p.mode !== 'replace' ? ' checked' : '')
+      + '> <span>Solo righe vuote <small>(non sovrascrive mai)</small></span></label>'
+      + '<label class="gnb-check"><input type="radio" name="gnb-prep-mode" value="replace"'
+      + (p.mode === 'replace' ? ' checked' : '')
+      + '> <span>Sostituisci tutti i preparati <small>(chiede conferma e mostra cosa rimuove)</small></span></label>'
+      + '<div class="row"><button type="button" class="act" data-gnb="prep-apply">'
+      + 'Applica selezionati</button>'
+      + (p.undo ? '<button type="button" class="ghost" data-gnb="prep-undo">'
+          + 'Annulla ultima applicazione</button>' : '')
+      + '</div>';
+  }
+  showDialog('<h2>Preparati consigliati</h2>'
+    + '<div class="gnb-form">'
+    + '<label>Classe<select id="gnb-prep-class">' + classOpts + '</select></label>'
+    + '<label>Livello<input type="number" id="gnb-prep-level" min="1" max="20" value="'
+    + level + '"></label>'
+    + '<label>Quanti preparare (stima)<input type="number" id="gnb-prep-count" min="1" max="30" value="'
+    + estimate + '"></label>'
+    + '<button type="button" class="ghost" data-gnb="prep-refresh">Aggiorna suggerimenti</button>'
+    + '</div>' + body + backRow);
+}
+function prepReadForm() {
+  const d = data(), p = d.prep;
+  const cl = $('gnb-prep-class'), lv = $('gnb-prep-level'), ct = $('gnb-prep-count');
+  if (cl) p.clazz = cl.value;
+  if (lv) p.level = clamp(lv.value, 1, 20, 1);
+  if (ct) p.count = clamp(ct.value, 1, 30, 1);
+  const mode = document.querySelector('input[name="gnb-prep-mode"]:checked');
+  if (mode) p.mode = mode.value === 'replace' ? 'replace' : 'empty';
+  persist();
+}
+function prepApply(forceReplace) {
+  prepReadForm();
+  const c = C() || {}, d = data(), p = d.prep;
+  const clazz = p.clazz, level = p.level || clamp(c.level, 1, 20, 1);
+  const { list } = prepSuggestions(c, clazz, level);
+  const chosen = list.filter(s => prepSel && prepSel.ids.has(s.id || norm(s.name)));
+  if (!chosen.length) { showToast('Nessun incantesimo selezionato.'); return; }
+  const rows = c.spellRows;
+  if (!Array.isArray(rows) || !rows.length) {
+    showToast('La scheda non ha righe incantesimo.'); return;
+  }
+  const known = new Set(rows.map(r => norm(r.name)).filter(Boolean));
+  const fresh = chosen.filter(s => !known.has(norm(s.name)));
+  if (p.mode === 'replace' && !forceReplace) {
+    const removed = rows.filter(r => String(r.name || '').trim())
+      .map(r => r.name);
+    showDialog('<h2>Confermi la sostituzione?</h2>'
+      + '<p class="small">Verranno rimossi dalle righe: <strong>'
+      + esc(removed.join(', ') || 'nessuno') + '</strong>.<br>'
+      + 'Entreranno: <strong>' + esc(chosen.map(s => s.name).join(', '))
+      + '</strong>. Potrai annullare subito dopo.</p>'
+      + '<div class="row"><button type="button" class="act" data-gnb="prep-apply-force">'
+      + 'Si\', sostituisci</button>'
+      + '<button type="button" class="ghost" data-gnb="prep">No, torna indietro</button></div>');
+    return;
+  }
+  p.undo = JSON.parse(JSON.stringify(rows));
+  let placed = 0, skipped = 0;
+  if (p.mode === 'replace') {
+    rows.forEach((r, i) => {
+      const s = chosen[i];
+      rows[i] = s ? { level: s.level, name: s.name, spellId: s.id, notes: '' }
+                  : { level: 0, name: '', spellId: '', notes: '' };
+      if (s) placed++;
+    });
+    skipped = Math.max(0, chosen.length - rows.length);
+  } else {
+    const freeIdx = rows.map((r, i) => String(r.name || '').trim() ? -1 : i)
+      .filter(i => i >= 0);
+    fresh.forEach((s, j) => {
+      if (j >= freeIdx.length) { skipped++; return; }
+      rows[freeIdx[j]] = { level: s.level, name: s.name, spellId: s.id, notes: '' };
+      placed++;
+    });
+  }
+  persist(); refreshSheet();
+  showToast('Preparati aggiornati: ' + placed + ' inseriti'
+    + (skipped ? ', ' + skipped + ' senza riga libera' : '') + '.');
+  showPrep();
+}
+function prepUndo() {
+  const c = C() || {}, p = data().prep;
+  if (!p.undo) return;
+  c.spellRows = p.undo; p.undo = null;
+  persist(); refreshSheet(); showToast('Preparati ripristinati.');
+  showPrep();
+}
+
+/* ============================================================
+   6. NEGOZIO COMPRA / VENDI
+   Monete c.coins = [rame, argento, electrum, oro, platino]
+   valori in monete di rame: 1, 10, 50, 100, 1000.
+   ============================================================ */
+const COIN_VAL = [1, 10, 50, 100, 1000];
+const COIN_NAME = ['mr', 'ma', 'me', 'mo', 'mp'];
+/* Catalogo generico (prezzi in mo, peso kg approssimato): correggibile. */
+const CATALOG = [
+  ['Torcia', 0.01, 0.5, 'Luce'], ['Candela', 0.01, 0, 'Luce'],
+  ['Lanterna a olio', 0.5, 0.5, 'Luce'], ['Lanterna schermata', 5, 1, 'Luce'],
+  ['Olio (fiasca)', 0.1, 0.5, 'Luce'],
+  ['Razioni (1 giorno)', 0.5, 1, 'Scorte'], ['Borraccia piena', 0.2, 2.5, 'Scorte'],
+  ['Corda di canapa (15 m)', 1, 5, 'Scorte'], ['Zaino', 2, 2.5, 'Scorte'],
+  ['Sacco a pelo', 1, 3.5, 'Scorte'], ['Tenda (2 persone)', 2, 10, 'Scorte'],
+  ['Acciarino', 0.5, 0.5, 'Scorte'], ['Rampino', 2, 2, 'Scorte'],
+  ['Pozione di guarigione', 50, 0.25, 'Consumabili'],
+  ['Antidoto', 50, 0, 'Consumabili'], ['Acqua santa (fiasca)', 25, 0.5, 'Consumabili'],
+  ['Frecce (20)', 1, 0.5, 'Armi'], ['Quadrelli (20)', 1, 0.75, 'Armi'],
+  ['Daga', 2, 0.5, 'Armi'], ['Spada corta', 10, 1, 'Armi'],
+  ['Spada lunga', 15, 1.5, 'Armi'], ['Arco corto', 25, 1, 'Armi'],
+  ['Arco lungo', 50, 1, 'Armi'], ['Balestra leggera', 25, 2.5, 'Armi'],
+  ['Scudo', 10, 3, 'Armature'], ['Armatura di cuoio', 10, 5, 'Armature'],
+  ['Cuoio borchiato', 45, 6.5, 'Armature'], ['Cotta di maglia', 75, 27.5, 'Armature'],
+  ['Attrezzi da scasso', 25, 0.5, 'Strumenti'],
+  ['Kit da erborista', 5, 1.5, 'Strumenti'],
+  ['Simbolo sacro', 5, 0.5, 'Strumenti'], ['Libro degli incantesimi', 50, 1.5, 'Strumenti']
+].map(([name, gp, kg, cat]) => ({ id: 'cat:' + norm(name), name, gp, kg, cat }));
+function catalog() {
+  const sh = data().shop;
+  const base = CATALOG.map(it => {
+    const fix = sh.priceFix[it.id];
+    return fix == null ? it : Object.assign({}, it, { gp: fix });
+  });
+  return base.concat(sh.custom || []);
+}
+const coinsTotalCp = coins =>
+  (coins || []).reduce((t, n, i) => t + (Math.max(0, +n || 0) * COIN_VAL[i]), 0);
+function cpToCoins(cp) { /* resto canonico, senza electrum */
+  const out = [0, 0, 0, 0, 0];
+  for (const i of [4, 3, 1, 0]) {
+    out[i] = Math.floor(cp / COIN_VAL[i]); cp -= out[i] * COIN_VAL[i];
+  }
+  return out;
+}
+const coinsText = coins => coins.map((n, i) => n ? n + ' ' + COIN_NAME[i] : '')
+  .filter(Boolean).join(', ') || '0 mo';
+/* Pagamento automatico con resto: prima monete esatte dall'alto,
+   poi la piu' piccola moneta che copre il residuo. */
+function payCalc(coins, needCp) {
+  const have = (coins || []).map(n => Math.max(0, Math.floor(+n || 0)));
+  if (coinsTotalCp(have) < needCp) return null;
+  const pay = [0, 0, 0, 0, 0];
+  let left = needCp;
+  for (let i = 4; i >= 0; i--) {
+    pay[i] = Math.min(have[i], Math.floor(left / COIN_VAL[i]));
+    left -= pay[i] * COIN_VAL[i];
+  }
+  if (left > 0) {
+    for (let i = 0; i < 5; i++) {
+      if (have[i] - pay[i] > 0 && COIN_VAL[i] >= left) {
+        pay[i]++; left -= COIN_VAL[i]; break;
+      }
+    }
+  }
+  const changeCp = -left;
+  const after = have.map((n, i) => n - pay[i]);
+  const change = cpToCoins(changeCp);
+  change.forEach((n, i) => { after[i] += n; });
+  return { pay, change, changeCp, after };
+}
+function cartTotals(cart) {
+  return cart.reduce((t, it) => ({
+    cp: t.cp + Math.round(it.gp * 100) * it.qty,
+    kg: t.kg + (it.kg || 0) * it.qty,
+    n: t.n + it.qty
+  }), { cp: 0, kg: 0, n: 0 });
+}
+function carryInfo(c, extraKg) {
+  const str = (c.scores || [])[0] || 10;
+  const cap = Math.round(str * 6.8 * 10) / 10; /* ~15 libbre per Forza */
+  const ownedKg = data().shop.owned.reduce((t, it) => t + (it.kg || 0) * it.qty, 0);
+  const total = ownedKg + (extraKg || 0);
+  return { cap, ownedKg, total,
+    warn: total > cap ? 'oltre la capacita\' di trasporto stimata'
+      : total > cap / 2 ? 'oltre meta\' capacita\' (ingombro, se usate la regola opzionale)'
+      : '' };
+}
+let shopCat = 'Tutte';
+function showShop() {
+  const c = C() || {}, sh = data().shop;
+  const cats = ['Tutte'].concat([...new Set(catalog().map(i => i.cat))]);
+  const items = catalog().filter(i => shopCat === 'Tutte' || i.cat === shopCat);
+  const buy = cartTotals(sh.cart);
+  const sellCp = Math.round(cartTotals(sh.sellCart).cp * sh.sellPct / 100);
+  const pay = buy.cp ? payCalc(c.coins, buy.cp) : null;
+  const carry = carryInfo(c, buy.kg);
+  const cartRows = (cart, kind) => cart.length ? cart.map((it, i) =>
+    '<div class="gnb-line"><span class="grow"><strong>' + esc(it.name) + '</strong> ×'
+    + it.qty + ' <small>' + fmt(it.gp) + ' mo cad. · ' + fmt(it.kg * it.qty, 1)
+    + ' kg</small></span>'
+    + '<button type="button" class="ghost gnb-mini" data-gnb="' + kind + '-dec" data-arg="'
+    + i + '" aria-label="Togli uno">−</button>'
+    + '<button type="button" class="ghost gnb-mini" data-gnb="' + kind + '-inc" data-arg="'
+    + i + '" aria-label="Aggiungi uno">+</button>'
+    + '<button type="button" class="link" data-gnb="' + kind + '-del" data-arg="'
+    + i + '">Togli</button></div>').join('')
+    : '<p class="small">Vuoto.</p>';
+  showDialog('<h2>Negozio</h2>'
+    + '<p class="small">Prezzi e pesi generici stile PHB, <strong>non ufficiali</strong> '
+    + 'e correggibili (✎). Borsa: <strong>' + esc(coinsText(c.coins || []))
+    + '</strong> (' + fmt(coinsTotalCp(c.coins) / 100) + ' mo). '
+    + 'Trasporto stimato: ' + fmt(carry.total, 1) + ' / ' + fmt(carry.cap, 1) + ' kg'
+    + (carry.warn ? ' — <strong>' + esc(carry.warn) + '</strong>' : '') + '.</p>'
+    + '<div class="row">' + cats.map(k =>
+        '<button type="button" class="ghost gnb-mini' + (k === shopCat ? ' gnb-on' : '')
+        + '" data-gnb="shop-cat" data-arg="' + esc(k) + '">' + esc(k) + '</button>').join('')
+    + '</div>'
+    + items.map(it =>
+        '<div class="gnb-line"><span class="grow"><strong>' + esc(it.name)
+        + '</strong> <small>' + fmt(it.gp) + ' mo · ' + fmt(it.kg, 1) + ' kg</small></span>'
+        + '<button type="button" class="ghost gnb-mini" data-gnb="shop-price" data-arg="'
+        + esc(it.id) + '" aria-label="Correggi prezzo">✎</button>'
+        + '<button type="button" class="ghost gnb-mini" data-gnb="shop-buy-add" data-arg="'
+        + esc(it.id) + '">Compra</button>'
+        + '<button type="button" class="ghost gnb-mini" data-gnb="shop-sell-add" data-arg="'
+        + esc(it.id) + '">Vendi</button></div>').join('')
+    + '<h3>Oggetto personalizzato</h3><div class="gnb-form">'
+    + '<label>Nome<input type="text" id="gnb-shop-name" maxlength="60"></label>'
+    + '<label>Prezzo (mo)<input type="number" id="gnb-shop-gp" min="0" step="0.01" value="1"></label>'
+    + '<label>Peso (kg)<input type="number" id="gnb-shop-kg" min="0" step="0.1" value="0.5"></label>'
+    + '<button type="button" class="ghost" data-gnb="shop-custom">Aggiungi al catalogo</button></div>'
+    + '<h3>Carrello acquisti</h3>' + cartRows(sh.cart, 'buy')
+    + (buy.cp ? '<p class="small">Totale <strong>' + fmt(buy.cp / 100) + ' mo</strong> · '
+        + fmt(buy.kg, 1) + ' kg. '
+        + (pay ? 'Paghi ' + esc(coinsText(pay.pay)) + ', resto '
+            + esc(coinsText(pay.change)) + '.'
+          : '<strong>Monete insufficienti.</strong>') + '</p>' : '')
+    + '<h3>Da vendere</h3>'
+    + '<label class="gnb-inline">Valore di vendita '
+    + '<input type="number" id="gnb-shop-pct" min="0" max="200" value="' + sh.sellPct
+    + '"> % del prezzo</label>'
+    + cartRows(sh.sellCart, 'sell')
+    + (sh.sellCart.length ? '<p class="small">Incassi <strong>'
+        + fmt(sellCp / 100) + ' mo</strong> (' + esc(coinsText(cpToCoins(sellCp))) + ').</p>' : '')
+    + '<div class="row">'
+    + '<button type="button" class="act" data-gnb="shop-confirm">Conferma transazione</button>'
+    + '<button type="button" class="ghost" data-gnb="shop-clear">Svuota carrelli</button>'
+    + (sh.undo ? '<button type="button" class="ghost" data-gnb="shop-undo">'
+        + 'Annulla ultima transazione</button>' : '')
+    + '</div>'
+    + (sh.owned.length ? '<h3>Comprati qui (peso tracciato)</h3>'
+        + sh.owned.map((it, i) => '<div class="gnb-line"><span class="grow">'
+            + esc(it.name) + ' ×' + it.qty + ' <small>' + fmt(it.kg * it.qty, 1)
+            + ' kg</small></span><button type="button" class="link" data-gnb="shop-owned-del" data-arg="'
+            + i + '">Non ce l\'ho piu\'</button></div>').join('') : '')
+    + backRow);
+}
+function shopAdd(kind, id) {
+  const sh = data().shop;
+  const it = catalog().find(x => x.id === id);
+  if (!it) return;
+  const cart = kind === 'buy' ? sh.cart : sh.sellCart;
+  const row = cart.find(x => x.id === id);
+  if (row) row.qty = clamp(row.qty + 1, 1, 999, 1);
+  else cart.push({ id: it.id, name: it.name, gp: it.gp, kg: it.kg, qty: 1 });
+  persist(); showShop();
+}
+function shopConfirm() {
+  const c = C() || {}, sh = data().shop;
+  const pctEl = $('gnb-shop-pct');
+  if (pctEl) sh.sellPct = clamp(pctEl.value, 0, 200, 50);
+  if (!sh.cart.length && !sh.sellCart.length) {
+    showToast('Carrelli vuoti.'); return;
+  }
+  const buy = cartTotals(sh.cart);
+  const sellCp = Math.round(cartTotals(sh.sellCart).cp * sh.sellPct / 100);
+  /* Vendita prima: l'incasso puo' coprire l'acquisto. */
+  let coins = (c.coins || [0, 0, 0, 0, 0]).slice();
+  cpToCoins(sellCp).forEach((n, i) => { coins[i] += n; });
+  const pay = buy.cp ? payCalc(coins, buy.cp) : null;
+  if (buy.cp && !pay) {
+    showToast('Monete insufficienti anche con la vendita.'); persist(); showShop(); return;
+  }
+  sh.undo = { coins: (c.coins || []).slice(), equipment: c.equipment || '',
+    owned: JSON.parse(JSON.stringify(sh.owned)) };
+  c.coins = pay ? pay.after : coins;
+  let equip = String(c.equipment || '');
+  for (const it of sh.cart) {
+    equip += (equip && !equip.endsWith('\n') ? '\n' : '')
+      + it.name + (it.qty > 1 ? ' ×' + it.qty : '');
+    const own = sh.owned.find(x => x.id === it.id);
+    if (own) own.qty += it.qty;
+    else sh.owned.push({ id: it.id, name: it.name, kg: it.kg, qty: it.qty });
+  }
+  for (const it of sh.sellCart) {
+    const own = sh.owned.find(x => x.id === it.id);
+    if (own) { own.qty -= it.qty; if (own.qty <= 0) sh.owned.splice(sh.owned.indexOf(own), 1); }
+    /* Toglie la riga esatta dall'equipaggiamento, se c'e'. */
+    equip = equip.split('\n').filter(line => {
+      const m = line.trim().match(/^(.*?)(?:\s*×\s*\d+)?$/);
+      return !(m && norm(m[1]) === norm(it.name));
+    }).join('\n');
+  }
+  c.equipment = equip;
+  const msg = 'Fatto: ' + (buy.cp ? 'spesi ' + fmt(buy.cp / 100) + ' mo' : '')
+    + (buy.cp && sellCp ? ', ' : '') + (sellCp ? 'incassati ' + fmt(sellCp / 100) + ' mo' : '')
+    + '. Borsa: ' + coinsText(c.coins) + '.';
+  sh.cart = []; sh.sellCart = [];
+  persist(); refreshSheet(); showToast(msg); showShop();
+}
+function shopUndo() {
+  const c = C() || {}, sh = data().shop;
+  if (!sh.undo) return;
+  c.coins = sh.undo.coins; c.equipment = sh.undo.equipment;
+  sh.owned = sh.undo.owned; sh.undo = null;
+  persist(); refreshSheet(); showToast('Transazione annullata.'); showShop();
+}
+
+/* ============================================================
+   7. VIAGGIO
+   Marcia (8 ore): lenta 29 km, normale 38 km, rapida 48 km.
+   ============================================================ */
+const PACE = {
+  lenta: { km8: 29, note: 'potete muovervi furtivamente' },
+  normale: { km8: 38, note: 'ritmo standard' },
+  rapida: { km8: 48, note: '−5 a Percezione passiva (regola generica)' }
+};
+function travelCalc(t) {
+  const kmDay = PACE[t.pace].km8 * (t.hours / 8);
+  const daysForDistance = t.distanceKm > 0 ? Math.ceil(t.distanceKm / kmDay) : 0;
+  const days = t.distanceKm > 0 ? daysForDistance : t.days;
+  const needRations = days * t.party * t.rationPer;
+  const needWater = days * t.party * t.waterPer;
+  const coverR = t.party * t.rationPer > 0
+    ? Math.floor(t.rations / (t.party * t.rationPer)) : 0;
+  const coverW = t.party * t.waterPer > 0
+    ? Math.floor(t.waterL / (t.party * t.waterPer)) : 0;
+  return { kmDay, days, needRations, needWater, coverR, coverW,
+    cover: Math.min(coverR, coverW) };
+}
+function showTravel() {
+  const t = data().travel, calc = travelCalc(t);
+  const warn = [];
+  if (calc.cover < calc.days)
+    warn.push('Scorte per ' + calc.cover + ' giorni su ' + calc.days
+      + ' pianificati: mancano ' + fmt(Math.max(0, calc.needRations - t.rations), 1)
+      + ' razioni e ' + fmt(Math.max(0, calc.needWater - t.waterL), 1) + ' L d\'acqua.');
+  if (t.hours > 8) warn.push('Oltre 8 ore di marcia: rischi di affaticamento, decide il master.');
+  showDialog('<h2>Viaggio e scorte</h2>'
+    + '<div class="gnb-form">'
+    + '<label>Marcia<select id="gnb-tr-pace">'
+    + Object.keys(PACE).map(k => '<option value="' + k + '"'
+        + (k === t.pace ? ' selected' : '') + '>' + k + ' (' + PACE[k].km8
+        + ' km/8h)</option>').join('') + '</select></label>'
+    + '<label>Ore di marcia/giorno<input type="number" id="gnb-tr-hours" min="1" max="16" step="0.5" value="' + t.hours + '"></label>'
+    + '<label>Persone<input type="number" id="gnb-tr-party" min="1" max="50" value="' + t.party + '"></label>'
+    + '<label>Distanza totale (km, 0 = usa i giorni)<input type="number" id="gnb-tr-dist" min="0" step="1" value="' + t.distanceKm + '"></label>'
+    + '<label>Giorni pianificati<input type="number" id="gnb-tr-days" min="1" max="365" value="' + t.days + '"></label>'
+    + '<label>Razioni in scorta<input type="number" id="gnb-tr-rations" min="0" step="1" value="' + t.rations + '"></label>'
+    + '<label>Acqua in scorta (L)<input type="number" id="gnb-tr-water" min="0" step="0.5" value="' + t.waterL + '"></label>'
+    + '<label>Razioni/persona/giorno<input type="number" id="gnb-tr-rationper" min="0" step="0.5" value="' + t.rationPer + '"></label>'
+    + '<label>Acqua L/persona/giorno<input type="number" id="gnb-tr-waterper" min="0" step="0.1" value="' + t.waterPer + '"></label>'
+    + '<button type="button" class="ghost" data-gnb="travel-save">Aggiorna calcoli</button>'
+    + '</div>'
+    + '<p class="small">Marcia ' + esc(t.pace) + ': <strong>' + fmt(calc.kmDay, 1)
+    + ' km/giorno</strong> (' + esc(PACE[t.pace].note) + '). '
+    + 'Viaggio: <strong>' + calc.days + ' giorni</strong>, servono '
+    + fmt(calc.needRations, 1) + ' razioni e ' + fmt(calc.needWater, 1)
+    + ' L d\'acqua. Scorte attuali coprono ' + calc.cover + ' giorni.</p>'
+    + warn.map(w => '<p class="gnb-warn">' + esc(w) + '</p>').join('')
+    + '<div class="row">'
+    + '<button type="button" class="act" data-gnb="travel-consume" data-arg="1">Consuma 1 giorno</button>'
+    + '<button type="button" class="ghost" data-gnb="travel-consume" data-arg="all">Consuma tutto il viaggio</button>'
+    + (t.undo ? '<button type="button" class="ghost" data-gnb="travel-undo">Annulla consumo</button>' : '')
+    + '</div>'
+    + '<h3>Riposi in viaggio</h3><div class="row">'
+    + '<button type="button" class="ghost" data-gnb="travel-rest" data-arg="breve">Riposo breve (1 ora)</button>'
+    + '<button type="button" class="ghost" data-gnb="travel-rest" data-arg="lungo">Riposo lungo (8 ore)</button></div>'
+    + '<p class="small">Qui si segna solo nel diario: PF, Dadi Vita e slot si '
+    + 'gestiscono con gli strumenti di riposo della scheda.</p>'
+    + '<h3>Diario di viaggio</h3>'
+    + '<div class="gnb-form"><label>Nota<input type="text" id="gnb-tr-note" maxlength="200" '
+    + 'placeholder="Guado del fiume, tracce di lupi…"></label>'
+    + '<button type="button" class="ghost" data-gnb="travel-note">Aggiungi al diario</button></div>'
+    + (t.diary.length ? t.diary.slice().reverse().map((e, ri) => {
+        const i = t.diary.length - 1 - ri;
+        return '<div class="gnb-line"><span class="grow"><small>'
+          + esc(new Date(e.at).toLocaleDateString('it-IT')) + '</small> '
+          + esc(e.text) + '</span>'
+          + '<button type="button" class="link" data-gnb="travel-diary-del" data-arg="'
+          + i + '">Elimina</button></div>';
+      }).join('') : '<p class="small">Diario vuoto.</p>')
+    + backRow);
+}
+function travelReadForm() {
+  const t = data().travel, g = id => $(id);
+  if (!g('gnb-tr-pace')) return;
+  t.pace = PACE[g('gnb-tr-pace').value] ? g('gnb-tr-pace').value : 'normale';
+  t.hours = num(g('gnb-tr-hours').value, 1, 16, 8);
+  t.party = clamp(g('gnb-tr-party').value, 1, 50, 4);
+  t.distanceKm = num(g('gnb-tr-dist').value, 0, 100000, 0);
+  t.days = clamp(g('gnb-tr-days').value, 1, 365, 1);
+  t.rations = num(g('gnb-tr-rations').value, 0, 100000, 0);
+  t.waterL = num(g('gnb-tr-water').value, 0, 100000, 0);
+  t.rationPer = num(g('gnb-tr-rationper').value, 0, 20, 1);
+  t.waterPer = num(g('gnb-tr-waterper').value, 0, 50, 3.8);
+  persist();
+}
+function diaryAdd(text) {
+  const t = data().travel;
+  t.diary.push({ at: Date.now(), text: String(text).slice(0, 300) });
+  if (t.diary.length > 100) t.diary = t.diary.slice(-100);
+}
+function travelConsume(all) {
+  travelReadForm();
+  const t = data().travel, calc = travelCalc(t);
+  const days = all ? calc.days : 1;
+  const r = days * t.party * t.rationPer, w = days * t.party * t.waterPer;
+  if (t.rations < r || t.waterL < w) {
+    showToast('Scorte insufficienti: servono ' + fmt(r, 1) + ' razioni e '
+      + fmt(w, 1) + ' L, avete ' + fmt(t.rations, 1) + ' e ' + fmt(t.waterL, 1) + '.');
+    showTravel(); return;
+  }
+  t.undo = { rations: t.rations, waterL: t.waterL, diaryLen: t.diary.length };
+  t.rations = Math.round((t.rations - r) * 10) / 10;
+  t.waterL = Math.round((t.waterL - w) * 10) / 10;
+  diaryAdd('Marcia ' + t.pace + ', ' + days + (days === 1 ? ' giorno' : ' giorni')
+    + ' (' + fmt(calc.kmDay * days, 0) + ' km): consumate ' + fmt(r, 1)
+    + ' razioni e ' + fmt(w, 1) + ' L. Restano ' + fmt(t.rations, 1)
+    + ' razioni, ' + fmt(t.waterL, 1) + ' L.');
+  persist(); showToast('Consumo registrato.'); showTravel();
+}
+
+/* ============================================================
+   8. METEO E LUCE
+   ============================================================ */
+const LIGHTS = [
+  { id: 'torcia', name: 'Torcia', minutes: 60, bright: 6, dim: 6 },
+  { id: 'lanterna-olio', name: 'Lanterna a olio', minutes: 360, bright: 9, dim: 9 },
+  { id: 'lanterna-schermata', name: 'Lanterna schermata', minutes: 360, bright: 9, dim: 18 },
+  { id: 'candela', name: 'Candela', minutes: 60, bright: 1.5, dim: 1.5 },
+  { id: 'luce-magica', name: 'Luce (incantesimo)', minutes: 60, bright: 6, dim: 6 },
+  { id: 'buio', name: 'Buio / nessuna luce', minutes: 0, bright: 0, dim: 0 }
+];
+function weatherRoll(season, climate, rnd) {
+  const r = typeof rnd === 'function' ? rnd : Math.random;
+  const d20 = 1 + Math.floor(r() * 20);
+  const base = { inverno: -2, primavera: 12, estate: 26, autunno: 11 }[season] ?? 14;
+  const clim = { freddo: -8, temperato: 0, caldo: 7, arido: 10, umido: 2 }[climate] ?? 0;
+  const temp = base + clim + Math.round((r() - 0.5) * 10);
+  const wet = climate === 'arido' ? 0.35 : climate === 'umido' ? 1.5 : 1;
+  const precipRoll = d20 * wet;
+  const precip = temp <= 1
+    ? (precipRoll >= 19 ? 'neve fitta' : precipRoll >= 15 ? 'neve leggera' : 'asciutto')
+    : (precipRoll >= 19 ? 'temporale' : precipRoll >= 16 ? 'pioggia forte'
+      : precipRoll >= 13 ? 'pioggia leggera' : 'asciutto');
+  const wind = d20 >= 19 ? 'vento forte' : d20 >= 15 ? 'vento moderato'
+    : d20 >= 8 ? 'brezza' : 'calma';
+  const sky = precip === 'asciutto'
+    ? (d20 >= 14 ? 'coperto' : d20 >= 7 ? 'poco nuvoloso' : 'sereno')
+    : 'coperto';
+  const vis = precip.includes('fitta') || precip === 'temporale'
+    ? 'visibilita\' molto ridotta: prove di Percezione (vista) svantaggiate, decide il master'
+    : precip.includes('forte') || wind === 'vento forte'
+      ? 'visibilita\' ridotta e fiamme a rischio'
+      : 'visibilita\' normale';
+  return { d20, temp, precip, wind, sky, vis, season, climate, at: Date.now() };
+}
+function darkvisionM(c) {
+  const d = data().meteo;
+  if (d.darkvisionM >= 0) return d.darkvisionM;
+  const text = [c.speciesTraits, c.classFeatures, c.feats, c.equipment].join(' ');
+  const m = norm(text).match(/scurovisione[^0-9]{0,20}(\d+)\s*m/);
+  return m ? clamp(m[1], 0, 120, 0) : 0;
+}
+function lightRemaining(light) {
+  if (!light || !light.endAt) return 0;
+  return Math.max(0, Math.round((light.endAt - Date.now()) / 60000));
+}
+function showMeteo() {
+  const c = C() || {}, m = data().meteo;
+  const cur = m.current;
+  const dv = darkvisionM(c);
+  const light = m.light ? LIGHTS.find(l => l.id === m.light.id) : null;
+  const remain = lightRemaining(m.light);
+  const lightOn = light && light.minutes > 0 && remain > 0;
+  const visNotes = [];
+  if (cur) visNotes.push('Meteo: ' + cur.vis + '.');
+  if (lightOn) visNotes.push(light.name + ': luce intensa ' + light.bright
+    + ' m, fioca altri ' + light.dim + ' m; restano ~' + remain + ' minuti.');
+  else if (light && light.id !== 'buio') visNotes.push(light.name + ' spenta o esaurita.');
+  if (dv > 0) visNotes.push('Scurovisione ' + dv + ' m: nel buio vedi come luce fioca '
+    + 'entro ' + dv + ' m (solo toni di grigio, dettagli fini penalizzati).');
+  else if (!lightOn) visNotes.push('Senza luce e senza scurovisione: nel buio sei '
+    + 'come accecato per cio\' che richiede la vista.');
+  showDialog('<h2>Meteo e luce</h2>'
+    + '<p class="small">Meteo generico e non ufficiale: il master puo\' sempre cambiarlo.</p>'
+    + '<div class="gnb-form">'
+    + '<label>Stagione<select id="gnb-me-season">'
+    + ['inverno', 'primavera', 'estate', 'autunno'].map(s =>
+        '<option' + (s === m.season ? ' selected' : '') + '>' + s + '</option>').join('')
+    + '</select></label>'
+    + '<label>Clima<select id="gnb-me-climate">'
+    + ['freddo', 'temperato', 'caldo', 'arido', 'umido'].map(s =>
+        '<option' + (s === m.climate ? ' selected' : '') + '>' + s + '</option>').join('')
+    + '</select></label>'
+    + '<button type="button" class="act" data-gnb="meteo-roll">Tira meteo casuale (d20)</button>'
+    + '</div>'
+    + (cur ? '<p class="gnb-card"><strong>' + esc(cur.sky) + ', ' + esc(cur.precip)
+        + ', ' + esc(cur.wind) + '</strong> · ' + cur.temp + ' °C'
+        + (cur.d20 ? ' · d20: ' + cur.d20 : ' · impostato a mano')
+        + '<br><small>' + esc(cur.vis) + '</small></p>'
+      : '<p class="small">Nessun meteo impostato.</p>')
+    + '<h3>Meteo manuale</h3><div class="gnb-form">'
+    + '<label>Cielo<input type="text" id="gnb-me-sky" maxlength="40" value="'
+    + esc(cur ? cur.sky : '') + '"></label>'
+    + '<label>Precipitazioni<input type="text" id="gnb-me-precip" maxlength="40" value="'
+    + esc(cur ? cur.precip : '') + '"></label>'
+    + '<label>Vento<input type="text" id="gnb-me-wind" maxlength="40" value="'
+    + esc(cur ? cur.wind : '') + '"></label>'
+    + '<label>Temperatura °C<input type="number" id="gnb-me-temp" value="'
+    + (cur ? cur.temp : 15) + '"></label>'
+    + '<button type="button" class="ghost" data-gnb="meteo-manual">Imposta a mano</button></div>'
+    + '<h3>Fonte di luce</h3>'
+    + LIGHTS.map(l => '<div class="gnb-line"><span class="grow"><strong>'
+        + esc(l.name) + '</strong> <small>'
+        + (l.minutes ? 'intensa ' + l.bright + ' m, fioca +' + l.dim + ' m, dura '
+            + (l.minutes >= 60 ? (l.minutes / 60) + ' h' : l.minutes + ' min')
+          : 'nessuna luce')
+        + (light && light.id === l.id && l.minutes
+            ? ' · <strong>' + (remain > 0 ? 'accesa, ~' + remain + ' min rimasti' : 'esaurita') + '</strong>' : '')
+        + '</small></span>'
+        + (l.minutes ? '<button type="button" class="ghost gnb-mini" data-gnb="light-start" data-arg="'
+            + l.id + '">Accendi</button>' : '')
+        + '</div>').join('')
+    + (lightOn ? '<div class="row">'
+        + '<button type="button" class="ghost" data-gnb="light-minus">Segna −10 minuti</button>'
+        + '<button type="button" class="ghost" data-gnb="light-off">Spegni</button></div>' : '')
+    + '<h3>Scurovisione</h3>'
+    + '<p class="small">' + (dv > 0
+        ? 'Rilevata/impostata: <strong>' + dv + ' m</strong>.'
+        : 'Non rilevata sulla scheda (tratti/specie).')
+    + ' Correggila qui (0 = nessuna, vuoto = automatico):</p>'
+    + '<div class="gnb-form"><label>Metri<input type="number" id="gnb-me-dv" min="0" max="120" value="'
+    + (m.darkvisionM >= 0 ? m.darkvisionM : '') + '" placeholder="auto"></label>'
+    + '<button type="button" class="ghost" data-gnb="meteo-dv">Salva scurovisione</button></div>'
+    + '<h3>Promemoria visibilita\'</h3>'
+    + visNotes.map(n => '<p class="small">• ' + esc(n) + '</p>').join('')
+    + backRow);
+}
+
+/* ---------- eventi ---------- */
+function onClick(e) {
+  const b = e.target && e.target.closest && e.target.closest('[data-gnb]');
+  if (!b) return;
+  const act = b.dataset.gnb, arg = b.dataset.arg;
+  const d = data();
+  switch (act) {
+    case 'hub': showHub(); break;
+    case 'close': closeDialog(); break;
+    case 'prep': showPrep(); break;
+    case 'shop': showShop(); break;
+    case 'travel': showTravel(); break;
+    case 'meteo': showMeteo(); break;
+    case 'prep-refresh': prepReadForm(); prepSel = null; showPrep(); break;
+    case 'prep-retry':
+      if (typeof loadSpells === 'function')
+        loadSpells().then(() => showPrep()).catch(() => showPrep());
+      else showPrep();
+      break;
+    case 'prep-apply': prepApply(false); break;
+    case 'prep-apply-force': prepApply(true); break;
+    case 'prep-undo': prepUndo(); break;
+    case 'shop-cat': shopCat = arg; showShop(); break;
+    case 'shop-buy-add': shopAdd('buy', arg); break;
+    case 'shop-sell-add': shopAdd('sell', arg); break;
+    case 'buy-inc': case 'sell-inc': {
+      const cart = act.startsWith('buy') ? d.shop.cart : d.shop.sellCart;
+      if (cart[+arg]) cart[+arg].qty = clamp(cart[+arg].qty + 1, 1, 999, 1);
+      persist(); showShop(); break;
+    }
+    case 'buy-dec': case 'sell-dec': {
+      const cart = act.startsWith('buy') ? d.shop.cart : d.shop.sellCart;
+      if (cart[+arg]) { cart[+arg].qty--; if (cart[+arg].qty <= 0) cart.splice(+arg, 1); }
+      persist(); showShop(); break;
+    }
+    case 'buy-del': case 'sell-del': {
+      const cart = act.startsWith('buy') ? d.shop.cart : d.shop.sellCart;
+      cart.splice(+arg, 1); persist(); showShop(); break;
+    }
+    case 'shop-price': {
+      const it = catalog().find(x => x.id === arg);
+      if (!it) break;
+      const v = window.prompt('Prezzo in mo per ' + it.name + ':', it.gp);
+      if (v == null) break;
+      const gp = num(String(v).replace(',', '.'), 0, 1000000, it.gp);
+      if (it.id.startsWith('cat:')) d.shop.priceFix[it.id] = gp;
+      else { const cu = d.shop.custom.find(x => x.id === it.id); if (cu) cu.gp = gp; }
+      persist(); showShop(); break;
+    }
+    case 'shop-custom': {
+      const name = ($('gnb-shop-name') || {}).value || '';
+      if (!name.trim()) { showToast('Dai un nome all\'oggetto.'); break; }
+      d.shop.custom.push({ id: uid('custom:'), name: name.trim().slice(0, 60),
+        gp: num(($('gnb-shop-gp') || {}).value, 0, 1000000, 1),
+        kg: num(($('gnb-shop-kg') || {}).value, 0, 500, 0), cat: 'Personalizzati' });
+      shopCat = 'Personalizzati'; persist(); showShop(); break;
+    }
+    case 'shop-confirm': shopConfirm(); break;
+    case 'shop-clear': d.shop.cart = []; d.shop.sellCart = []; persist(); showShop(); break;
+    case 'shop-undo': shopUndo(); break;
+    case 'shop-owned-del': d.shop.owned.splice(+arg, 1); persist(); showShop(); break;
+    case 'travel-save': travelReadForm(); showTravel(); break;
+    case 'travel-consume': travelConsume(arg === 'all'); break;
+    case 'travel-undo':
+      if (d.travel.undo) {
+        d.travel.rations = d.travel.undo.rations;
+        d.travel.waterL = d.travel.undo.waterL;
+        d.travel.diary = d.travel.diary.slice(0, d.travel.undo.diaryLen);
+        d.travel.undo = null; persist(); showToast('Consumo annullato.');
+      }
+      showTravel(); break;
+    case 'travel-rest':
+      travelReadForm();
+      diaryAdd(arg === 'lungo' ? 'Riposo lungo (8 ore).' : 'Riposo breve (1 ora).');
+      persist(); showToast('Riposo segnato nel diario.'); showTravel(); break;
+    case 'travel-note': {
+      travelReadForm();
+      const note = (($('gnb-tr-note') || {}).value || '').trim();
+      if (!note) { showToast('Scrivi prima la nota.'); break; }
+      diaryAdd(note); persist(); showTravel(); break;
+    }
+    case 'travel-diary-del':
+      d.travel.diary.splice(+arg, 1); persist(); showTravel(); break;
+    case 'meteo-roll': {
+      d.meteo.season = ($('gnb-me-season') || {}).value || d.meteo.season;
+      d.meteo.climate = ($('gnb-me-climate') || {}).value || d.meteo.climate;
+      d.meteo.current = weatherRoll(d.meteo.season, d.meteo.climate);
+      persist(); showMeteo(); break;
+    }
+    case 'meteo-manual':
+      d.meteo.current = {
+        sky: (($('gnb-me-sky') || {}).value || '—').slice(0, 40),
+        precip: (($('gnb-me-precip') || {}).value || 'asciutto').slice(0, 40),
+        wind: (($('gnb-me-wind') || {}).value || 'calma').slice(0, 40),
+        temp: clamp(($('gnb-me-temp') || {}).value, -60, 60, 15),
+        vis: 'impostato a mano: visibilita\' a giudizio del master',
+        d20: 0, at: Date.now()
+      };
+      persist(); showMeteo(); break;
+    case 'light-start': {
+      const l = LIGHTS.find(x => x.id === arg);
+      if (l) d.meteo.light = { id: l.id, endAt: Date.now() + l.minutes * 60000 };
+      persist(); showToast(l ? l.name + ' accesa.' : ''); showMeteo(); break;
+    }
+    case 'light-minus':
+      if (d.meteo.light) d.meteo.light.endAt -= 10 * 60000;
+      persist(); showMeteo(); break;
+    case 'light-off': d.meteo.light = null; persist(); showMeteo(); break;
+    case 'meteo-dv': {
+      const v = ($('gnb-me-dv') || {}).value;
+      d.meteo.darkvisionM = v === '' || v == null ? -1 : clamp(v, 0, 120, 0);
+      persist(); showMeteo(); break;
+    }
+  }
+}
+function onChange(e) {
+  const cb = e.target && e.target.closest && e.target.closest('[data-gnb-prep]');
+  if (!cb || !prepSel) return;
+  if (cb.checked) prepSel.ids.add(cb.dataset.gnbPrep);
+  else prepSel.ids.delete(cb.dataset.gnbPrep);
+}
+if (typeof document !== 'undefined' && document.addEventListener) {
+  document.addEventListener('click', onClick);
+  document.addEventListener('change', onChange);
+  const start = () => {
+    const dlg = typeof $ === 'function' ? $('dialog') : null;
+    if (dlg && typeof MutationObserver !== 'undefined')
+      new MutationObserver(() => { try { injectHub(); } catch (e) {} })
+        .observe(dlg, { childList: true });
+    injectHub();
+  };
+  if (document.readyState === 'loading')
+    document.addEventListener('DOMContentLoaded', () => setTimeout(start, 0));
+  else setTimeout(start, 0);
+}
+/* Esposto per test e integrazione. */
+if (typeof window !== 'undefined')
+  window.gnb = { hub: showHub, prep: showPrep, shop: showShop,
+    travel: showTravel, meteo: showMeteo,
+    _test: { payCalc, cpToCoins, coinsTotalCp, cartTotals, travelCalc,
+      weatherRoll, prepSuggestions, maxSpellLevel, prepEstimate,
+      darkvisionM, data, charKey, CATALOG, LIGHTS, PACE } };
+})();
+
+/* === giro-next modC.js === */
+
+/* ===== Giro next · Modulo C (proposte 9, 10) =====
+   9) PNG e relazioni   10) Statistiche del personaggio nel tempo
+   Snippet APPENDIBILE in fondo ad app.js (stesso scope globale).
+   Usa SOLO: state, C(), $, esc, showDialog, closeDialog, save,
+   showToast, renderLabels, state.rollLog (tutti con guardie).
+   In piu' legge, se presenti, gli eventi del diario giro10
+   (C().vaiTuttoB.giro10.hpEvents / .rolls): sola lettura.
+   Persistenza: state.extrasVaiTuttoB.giroNextC (globale, con
+   sotto-chiave per personaggio indice|nome-normalizzato).
+   AUDIT INTEGRAZIONE: vtBSanitizeExtras() della base conserva
+   solo giro15/giro10 e SCARTA giroNextC a ogni vtBHydrate()
+   (avvio vtB e apertura pannello vtB); anche vtBMirrorWrite()
+   lo perde. Finche' il sanitize non ammette giroNextC, qui
+   teniamo uno specchio in localStorage ('scheda-giro-next-c-v1')
+   e riagganciamo l'oggetto in state a ogni accesso (stesso
+   schema del modulo g10a). Fix consigliato in integrazione:
+   in vtBSanitizeExtras aggiungere
+     if(raw.giroNextC&&typeof raw.giroNextC==='object')
+       x.giroNextC=raw.giroNextC;
+   poi lo specchio resta solo come rete di sicurezza.
+   Ingresso: voce iniettata in «Strumenti e aggiunte»
+   (data-gnc) + window.__gnc.open('npc'|'stats').
+   Dati storici: snapshot e PNG esistono SOLO da quando questo
+   modulo viene aperto la prima volta (startedAt dichiarato in
+   interfaccia). Nessun passato viene ricostruito o inventato:
+   il registro tiri base non ha orari, il diario giro10 ha
+   eventi solo da quando e' attivo su quel personaggio.
+   Nessuna rete, nessun costo. */
+(function(){
+'use strict';
+if(typeof window!=='undefined'&&window.__gnc) return;
+
+var GNC_MIRROR='scheda-giro-next-c-v1';
+var GNC_ATT=['Alleato','Amichevole','Neutrale','Sospettoso','Ostile','Sconosciuto'];
+var GNC_COIN_NAMES=['MR','MA','ME','MO','MP'];
+var GNC_MAX_NPC=200, GNC_MAX_SNAP=400, GNC_NOTES_CAP=30000;
+var gncMem=null;              /* copia canonica sanitizzata */
+var gncView='npc';            /* 'npc' | 'stats' */
+var gncQuery='', gncAttFilter='', gncEditId=null, gncDelArm=null;
+var gncCmpA=null, gncCmpB=null; /* timestamp snapshot confronto */
+
+/* ---------- utilita' ---------- */
+function gncIsObj(v){ return !!v&&typeof v==='object'&&!Array.isArray(v); }
+function gncStr(v,max){ return typeof v==='string'?v.slice(0,max||200):''; }
+function gncNum(v,fb){ v=+v; return Number.isFinite(v)?v:(fb||0); }
+function gncClamp(v,lo,hi,fb){ return Math.max(lo,Math.min(hi,gncNum(v,fb))); }
+function gncNorm(s){ return String(s||'').toLowerCase()
+  .normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim(); }
+function gncEsc(s){ return typeof esc==='function'?esc(s)
+  :String(s==null?'':s).replace(/[&<>"']/g,function(ch){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]; }); }
+function gncEl(id){ return typeof $==='function'?$(id)
+  :(typeof document!=='undefined'?document.getElementById(id):null); }
+function gncToast(msg){ if(typeof showToast==='function'){
+  try{ showToast(msg); }catch(e){} } }
+function gncChar(){ try{ return typeof C==='function'?C():null; }
+  catch(e){ return null; } }
+function gncDay(at){ var d=new Date(at||Date.now());
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')
+    +'-'+String(d.getDate()).padStart(2,'0'); }
+function gncWhen(at){ if(!at) return 'mai'; var d=new Date(at);
+  return d.toLocaleDateString('it-IT')+' '
+    +d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}); }
+function gncDate(at){ return at?new Date(at).toLocaleDateString('it-IT'):'—'; }
+function gncId(){ return 'npc-'+Date.now().toString(36)+'-'
+  +Math.random().toString(36).slice(2,8); }
+/* Monete base: coins=[MR,MA,ME,MO,MP], 1 MO = 100 MR
+   (stessa formula della base: MR+MA*10+ME*50+MO*100+MP*1000). */
+function gncCoinsMO(coins){
+  var c=Array.isArray(coins)?coins:[];
+  var mr=gncNum(c[0])+gncNum(c[1])*10+gncNum(c[2])*50
+        +gncNum(c[3])*100+gncNum(c[4])*1000;
+  return mr/100;
+}
+function gncFmtMO(v){ return (+v||0).toLocaleString('it-IT',
+  {maximumFractionDigits:2})+' MO'; }
+
+/* ---------- sanitize ---------- */
+function gncSanNpc(raw){
+  if(!gncIsObj(raw)) return null;
+  var name=gncStr(raw.name,120).trim();
+  if(!name) return null;
+  return { id:gncStr(raw.id,60)||gncId(), name:name,
+    role:gncStr(raw.role,120), place:gncStr(raw.place,120),
+    attitude:GNC_ATT.indexOf(raw.attitude)>=0?raw.attitude:'Sconosciuto',
+    notes:gncStr(raw.notes,4000),
+    lastMet:/^\d{4}-\d{2}-\d{2}$/.test(raw.lastMet||'')?raw.lastMet:'',
+    createdAt:gncNum(raw.createdAt,0), updatedAt:gncNum(raw.updatedAt,0) };
+}
+function gncSanSnap(raw){
+  if(!gncIsObj(raw)||!gncNum(raw.at,0)) return null;
+  var coins=Array.isArray(raw.coins)?raw.coins:[];
+  return { at:gncNum(raw.at), manual:!!raw.manual,
+    level:Math.round(gncClamp(raw.level,1,20,1)),
+    xp:Math.round(gncClamp(raw.xp,0,999999,0)),
+    hpCur:Math.round(gncClamp(raw.hpCur,-999,9999,0)),
+    hpMax:Math.round(gncClamp(raw.hpMax,0,9999,0)),
+    hpTemp:Math.round(gncClamp(raw.hpTemp,0,9999,0)),
+    coins:[0,1,2,3,4].map(function(i){
+      return Math.round(gncClamp(coins[i],0,999999999,0)); }) };
+}
+function gncSanChar(raw){
+  var x={npcs:[],snaps:[],autoSnap:true};
+  if(!gncIsObj(raw)) return x;
+  if(Array.isArray(raw.npcs))
+    x.npcs=raw.npcs.map(gncSanNpc).filter(Boolean).slice(0,GNC_MAX_NPC);
+  if(Array.isArray(raw.snaps)){
+    var seen={};
+    x.snaps=raw.snaps.map(gncSanSnap).filter(Boolean)
+      .sort(function(a,b){ return a.at-b.at; })
+      .filter(function(s){ if(seen[s.at]) return false;
+        seen[s.at]=1; return true; })
+      .slice(-GNC_MAX_SNAP);
+  }
+  x.autoSnap=raw.autoSnap!==false;
+  return x;
+}
+function gncSanStore(raw){
+  var x={v:1,startedAt:0,updatedAt:0,chars:{}};
+  if(!gncIsObj(raw)) return x;
+  x.startedAt=gncNum(raw.startedAt,0);
+  x.updatedAt=gncNum(raw.updatedAt,0);
+  if(gncIsObj(raw.chars))
+    Object.keys(raw.chars).slice(0,120).forEach(function(k){
+      x.chars[String(k).slice(0,160)]=gncSanChar(raw.chars[k]); });
+  return x;
+}
+
+/* ---------- persistenza: state + specchio ---------- */
+function gncReadMirror(){
+  try{ var raw=localStorage.getItem(GNC_MIRROR);
+    return raw?gncSanStore(JSON.parse(raw)):null;
+  }catch(e){ return null; }
+}
+function gncWriteMirror(){
+  try{ localStorage.setItem(GNC_MIRROR,JSON.stringify(gncMem)); }
+  catch(e){ /* quota: resta state finche' la base lo conserva */ }
+}
+function gncAttach(){
+  /* Riaggancia la copia canonica in state: vtBHydrate puo'
+     aver sostituito extrasVaiTuttoB scartando giroNextC. */
+  if(typeof state==='undefined'||!state) return;
+  if(!gncIsObj(state.extrasVaiTuttoB)) state.extrasVaiTuttoB={};
+  if(state.extrasVaiTuttoB.giroNextC!==gncMem)
+    state.extrasVaiTuttoB.giroNextC=gncMem;
+}
+function gncStore(){
+  if(gncMem){
+    /* Import/sync sostituiscono l'intero oggetto state: se il
+       nuovo state porta un giroNextC piu' recente (backup),
+       adottarlo invece di sovrascriverlo con lo specchio. */
+    try{ var inc=typeof state!=='undefined'&&state
+        &&gncIsObj(state.extrasVaiTuttoB)
+        ?state.extrasVaiTuttoB.giroNextC:null;
+      if(gncIsObj(inc)&&inc!==gncMem
+         &&gncNum(inc.updatedAt,0)>gncMem.updatedAt){
+        gncMem=gncSanStore(inc); gncWriteMirror(); }
+    }catch(e){}
+  }
+  if(!gncMem){
+    var fromState=null;
+    try{ if(typeof state!=='undefined'&&state
+        &&gncIsObj(state.extrasVaiTuttoB)
+        &&gncIsObj(state.extrasVaiTuttoB.giroNextC))
+      fromState=gncSanStore(state.extrasVaiTuttoB.giroNextC);
+    }catch(e){}
+    var mirror=gncReadMirror();
+    /* Vince la copia piu' recente (updatedAt); a pari, state. */
+    gncMem=(mirror&&(!fromState
+      ||mirror.updatedAt>fromState.updatedAt))?mirror
+      :(fromState||gncSanStore(null));
+    if(!gncMem.startedAt) gncMem.startedAt=Date.now();
+  }
+  gncAttach();
+  return gncMem;
+}
+function gncPersist(immediate){
+  var s=gncStore(); s.updatedAt=Date.now(); gncAttach(); gncWriteMirror();
+  if(typeof save==='function'){ try{ save(!!immediate); }catch(e){} }
+}
+function gncCharKey(ch){
+  var i=(typeof state!=='undefined'&&state
+    &&Array.isArray(state.characters))?state.characters.indexOf(ch):-1;
+  return i+'|'+gncNorm(ch&&ch.name);
+}
+function gncCharData(ch){
+  var c=ch||gncChar(); if(!c) return gncSanChar(null);
+  var s=gncStore(), key=gncCharKey(c);
+  if(!s.chars[key]){
+    /* Rinominato: adotta la voce con lo stesso indice il cui
+       vecchio nome non e' piu' tra i personaggi (mai rubare
+       i dati di un personaggio ancora presente). */
+    var idx=key.split('|')[0]+'|';
+    var names=(state.characters||[]).map(function(x){
+      return gncNorm(x&&x.name); });
+    var orphan=Object.keys(s.chars).filter(function(k){
+      return k.indexOf(idx)===0
+        &&names.indexOf(k.slice(idx.length))<0; });
+    if(orphan.length===1){
+      s.chars[key]=s.chars[orphan[0]]; delete s.chars[orphan[0]];
+    }else s.chars[key]=gncSanChar(null);
+  }
+  return s.chars[key];
+}
+
+/* ---------- 10) snapshot periodici ---------- */
+function gncSnapOf(c,manual,at){
+  return gncSanSnap({at:at||Date.now(),manual:!!manual,
+    level:c.level,xp:c.xp,hpCur:c.hpCurrent,hpMax:c.hpMax,
+    hpTemp:c.hpTemp,coins:c.coins});
+}
+function gncSameCore(a,b){
+  return a&&b&&a.level===b.level&&a.xp===b.xp&&a.hpMax===b.hpMax
+    &&gncCoinsMO(a.coins)===gncCoinsMO(b.coins);
+}
+/* Regola: al massimo uno snapshot automatico al giorno (prima
+   apertura del giorno), piu' uno immediato se il livello e'
+   cambiato dall'ultimo. Manuale sempre possibile. Ritorna lo
+   snapshot aggiunto o null. */
+function gncMaybeSnap(force){
+  var c=gncChar(); if(!c) return null;
+  var d=gncCharData(c), now=Date.now();
+  var last=d.snaps[d.snaps.length-1]||null;
+  if(!force){
+    if(!d.autoSnap) return null;
+    var levelChanged=last&&last.level!==Math.round(gncClamp(c.level,1,20,1));
+    if(last&&gncDay(last.at)===gncDay(now)&&!levelChanged) return null;
+    if(last&&gncSameCore(last,gncSnapOf(c,false,now))
+       &&gncDay(last.at)===gncDay(now)) return null;
+  }
+  var snap=gncSnapOf(c,!!force,now);
+  if(last&&last.at===snap.at) snap.at=last.at+1;
+  d.snaps.push(snap);
+  d.snaps=d.snaps.slice(-GNC_MAX_SNAP);
+  gncPersist(false);
+  return snap;
+}
+
+/* ---------- 10) diario giro10 + registro (sola lettura) ---------- */
+function gncDiary(c){
+  var g=c&&gncIsObj(c.vaiTuttoB)&&gncIsObj(c.vaiTuttoB.giro10)
+    ?c.vaiTuttoB.giro10:null;
+  var hp=g&&Array.isArray(g.hpEvents)?g.hpEvents.filter(gncIsObj):[];
+  var rolls=g&&Array.isArray(g.rolls)?g.rolls.filter(gncIsObj):[];
+  return {present:!!g,hpEvents:hp,rolls:rolls,
+    startedAt:g?gncNum(g.sessionStartedAt,0):0};
+}
+function gncDiaryAgg(diary){
+  var byDay={}, dmg=0, heal=0;
+  diary.hpEvents.forEach(function(e){
+    var day=gncDay(gncNum(e.at)); if(!gncNum(e.at)) return;
+    byDay[day]=byDay[day]||{day:day,dmg:0,heal:0,rolls:0};
+    if(e.kind==='danno'){ byDay[day].dmg+=Math.abs(gncNum(e.amount));
+      dmg+=Math.abs(gncNum(e.amount)); }
+    if(e.kind==='cura'){ byDay[day].heal+=Math.abs(gncNum(e.amount));
+      heal+=Math.abs(gncNum(e.amount)); }
+  });
+  diary.rolls.forEach(function(r){
+    if(!gncNum(r.at)) return;
+    var day=gncDay(r.at);
+    byDay[day]=byDay[day]||{day:day,dmg:0,heal:0,rolls:0};
+    byDay[day].rolls++;
+  });
+  var days=Object.keys(byDay).sort().map(function(k){ return byDay[k]; });
+  var totals=diary.rolls.map(function(r){ return gncNum(r.total); });
+  return {days:days.slice(-14),dmg:dmg,heal:heal,
+    rolls:diary.rolls.length,
+    rollAvg:totals.length?totals.reduce(function(a,v){return a+v;},0)
+      /totals.length:null,
+    nat20:diary.rolls.filter(function(r){return r.raw===20;}).length,
+    nat1:diary.rolls.filter(function(r){return r.raw===1;}).length};
+}
+function gncRollLogAgg(){
+  var log=(typeof state!=='undefined'&&state
+    &&Array.isArray(state.rollLog))?state.rollLog:[];
+  var totals=log.filter(function(r){ return r
+      &&typeof r.total==='number'&&Number.isFinite(r.total); })
+    .map(function(r){ return r.total; });
+  return {count:totals.length,
+    avg:totals.length?totals.reduce(function(a,v){return a+v;},0)
+      /totals.length:null};
+}
+
+/* ---------- 10) grafici SVG/barre (funzioni pure) ---------- */
+function gncLineChart(points,label,fmt){
+  /* points: [{at,v}] ordinati. SVG semplice, nessun asse inventato:
+     min/max reali etichettati, date prima/ultima. */
+  var W=320,H=110,P=8;
+  if(!points.length) return '<p class="small">Nessun dato per '
+    +gncEsc(label)+'.</p>';
+  var vs=points.map(function(p){ return p.v; });
+  var min=Math.min.apply(null,vs), max=Math.max.apply(null,vs);
+  if(min===max){ min-=1; max+=1; }
+  var t0=points[0].at, t1=points[points.length-1].at;
+  var x=function(at){ return t1===t0?W/2
+    :P+(W-2*P)*(at-t0)/(t1-t0); };
+  var y=function(v){ return H-22-(H-40)*(v-min)/(max-min); };
+  var pts=points.map(function(p){
+    return x(p.at).toFixed(1)+','+y(p.v).toFixed(1); }).join(' ');
+  var dots=points.map(function(p){
+    return '<circle cx="'+x(p.at).toFixed(1)+'" cy="'+y(p.v).toFixed(1)
+      +'" r="3"><title>'+gncEsc(gncDate(p.at)+': '+fmt(p.v))
+      +'</title></circle>'; }).join('');
+  return '<figure class="gnc-chart"><figcaption>'+gncEsc(label)
+    +' · min '+gncEsc(fmt(Math.min.apply(null,vs)))
+    +' · max '+gncEsc(fmt(Math.max.apply(null,vs)))+'</figcaption>'
+    +'<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'
+    +gncEsc(label)+': da '+gncEsc(fmt(points[0].v))+' a '
+    +gncEsc(fmt(points[points.length-1].v))+'">'
+    +(points.length>1?'<polyline points="'+pts+'"/>':'')+dots
+    +'<text x="'+P+'" y="'+(H-6)+'">'+gncEsc(gncDate(t0))+'</text>'
+    +'<text x="'+(W-P)+'" y="'+(H-6)+'" text-anchor="end">'
+    +gncEsc(gncDate(t1))+'</text></svg></figure>';
+}
+function gncBars(days){
+  if(!days.length) return '';
+  var max=1;
+  days.forEach(function(d){ max=Math.max(max,d.dmg,d.heal,d.rolls); });
+  var bar=function(v,cls,label){
+    return '<span class="gnc-bar '+cls+'" title="'+gncEsc(label)
+      +'" style="height:'+Math.max(2,Math.round(56*v/max))+'px"></span>'; };
+  return '<div class="gnc-bars" role="img" aria-label="Danni, cure '
+    +'e tiri per giorno (ultimi '+days.length+' giorni con dati)">'
+    +days.map(function(d){
+      return '<div class="gnc-bargroup"><div class="gnc-barset">'
+        +bar(d.dmg,'dmg','Danni '+d.dmg)+bar(d.heal,'heal','Cure '+d.heal)
+        +bar(d.rolls,'rolls','Tiri '+d.rolls)+'</div>'
+        +'<span class="gnc-barday">'+gncEsc(d.day.slice(5))+'</span>'
+        +'<span class="gnc-barvals">'+d.dmg+'/'+d.heal+'/'+d.rolls
+        +'</span></div>'; }).join('')
+    +'</div><p class="small">Barre per giorno: '
+    +'<span class="gnc-key dmg"></span>danni subiti · '
+    +'<span class="gnc-key heal"></span>cure ricevute · '
+    +'<span class="gnc-key rolls"></span>tiri (valori danni/cure/tiri '
+    +'sotto ogni giorno).</p>';
+}
+function gncDelta(a,b){
+  if(!a||!b) return null;
+  return {level:b.level-a.level,xp:b.xp-a.xp,
+    hpMax:b.hpMax-a.hpMax,hpCur:b.hpCur-a.hpCur,
+    mo:Math.round((gncCoinsMO(b.coins)-gncCoinsMO(a.coins))*100)/100};
+}
+function gncSigned(v){ return (v>0?'+':'')+v; }
+
+/* ---------- 9) PNG: ricerca, export, note ---------- */
+function gncNpcFilter(npcs,query,att){
+  var q=gncNorm(query);
+  return npcs.filter(function(n){
+    if(att&&n.attitude!==att) return false;
+    if(!q) return true;
+    return gncNorm([n.name,n.role,n.place,n.attitude,n.notes]
+      .join(' ')).indexOf(q)>=0;
+  }).slice().sort(function(a,b){
+    return String(b.lastMet||'').localeCompare(String(a.lastMet||''))
+      ||a.name.localeCompare(b.name,'it'); });
+}
+function gncNpcText(npcs,charName){
+  var lines=['PNG e relazioni'+(charName?' · '+charName:'')
+    +' · esportato il '+new Date().toLocaleDateString('it-IT'),''];
+  if(!npcs.length) lines.push('Nessun PNG registrato.');
+  npcs.forEach(function(n){
+    lines.push('— '+n.name
+      +(n.role?' · '+n.role:'')+(n.place?' · '+n.place:''));
+    lines.push('  Atteggiamento: '+n.attitude
+      +(n.lastMet?' · Ultimo incontro: '
+        +new Date(n.lastMet+'T12:00:00').toLocaleDateString('it-IT'):''));
+    if(n.notes) n.notes.split('\n').forEach(function(l){
+      lines.push('  '+l); });
+    lines.push('');
+  });
+  return lines.join('\n').trim()+'\n';
+}
+function gncNotesExcerpt(notes,name){
+  var text=String(notes||''), q=gncNorm(name);
+  if(!q||!text) return '';
+  var lines=text.split('\n');
+  for(var i=0;i<lines.length;i++)
+    if(gncNorm(lines[i]).indexOf(q)>=0)
+      return lines.slice(Math.max(0,i-1),i+2).join('\n').slice(0,400);
+  return '';
+}
+function gncAppendToNotes(c,n){
+  var cur=String(c.sessionNotes||'');
+  var stamp=new Date().toLocaleDateString('it-IT');
+  var block='— PNG: '+n.name+(n.role?' ('+n.role+')':'')
+    +(n.place?' · '+n.place:'')+' · '+n.attitude+' · '+stamp+' —'
+    +(n.notes?'\n'+n.notes:'');
+  var next=(cur?cur.replace(/\n*$/,'\n\n'):'')+block+'\n';
+  if(next.length>GNC_NOTES_CAP) return false;
+  c.sessionNotes=next;
+  gncPersist(true);
+  if(typeof renderLabels==='function'){
+    try{ renderLabels(); }catch(e){} }
+  return true;
+}
+
+/* ---------- interfaccia ---------- */
+function gncHead(title){
+  var c=gncChar();
+  return '<h2>'+gncEsc(title)+'</h2>'
+    +'<p class="small">'+gncEsc((c&&c.name)||'Senza nome')
+    +' · dati registrati da ora: storico dal '
+    +gncEsc(gncDate(gncStore().startedAt))
+    +' (prima apertura di queste sezioni). Il passato non '
+    +'viene ricostruito.</p>'
+    +'<div class="row" role="tablist" aria-label="Sezioni modulo C">'
+    +'<button type="button" class="ghost" data-gnc="tab" data-arg="npc"'
+    +' aria-pressed="'+(gncView==='npc')+'">PNG e relazioni</button>'
+    +'<button type="button" class="ghost" data-gnc="tab" data-arg="stats"'
+    +' aria-pressed="'+(gncView==='stats')+'">Statistiche nel tempo</button>'
+    +'</div>';
+}
+function gncFoot(){
+  return '<div class="row"><button type="button" class="act" '
+    +'data-gnc="close">Chiudi</button></div>';
+}
+function gncNpcHtml(){
+  var c=gncChar(), d=gncCharData(c);
+  var list=gncNpcFilter(d.npcs,gncQuery,gncAttFilter);
+  var html=gncHead('PNG e relazioni');
+  html+='<div class="row"><input type="search" id="gnc-q" '
+    +'placeholder="Cerca nome, ruolo, luogo, note…" aria-label="Cerca PNG" '
+    +'value="'+gncEsc(gncQuery)+'" style="flex:1">'
+    +'<select id="gnc-att" class="cast-slot" aria-label="Filtra atteggiamento" '
+    +'style="width:auto"><option value="">Tutti gli atteggiamenti</option>'
+    +GNC_ATT.map(function(a){ return '<option'+(a===gncAttFilter?' selected':'')
+      +'>'+gncEsc(a)+'</option>'; }).join('')+'</select></div>';
+  html+='<div class="row"><input type="text" id="gnc-quick" '
+    +'placeholder="Nome del nuovo PNG" aria-label="Nome del nuovo PNG" '
+    +'style="flex:1"><button type="button" class="act" data-gnc="npc-add">'
+    +'Aggiungi</button></div>';
+  if(!d.npcs.length)
+    html+='<p role="status">Nessun PNG ancora. Aggiungi la prima '
+      +'scheda qui sopra: nome basta, il resto si compila dopo.</p>';
+  else if(!list.length)
+    html+='<p role="status">Nessun PNG corrisponde alla ricerca '
+      +'('+d.npcs.length+' in totale).</p>';
+  list.forEach(function(n){
+    var excerpt=gncNotesExcerpt(c&&c.sessionNotes,n.name);
+    html+='<article class="gnc-card"><div class="row" style="justify-content:flex-start">'
+      +'<strong class="grow">'+gncEsc(n.name)+'</strong>'
+      +'<span class="gnc-chip att-'+gncNorm(n.attitude)+'">'
+      +gncEsc(n.attitude)+'</span></div>'
+      +'<p class="small">'+gncEsc([n.role,n.place].filter(Boolean)
+        .join(' · ')||'Ruolo e luogo da definire')
+      +(n.lastMet?' · Ultimo incontro: '+gncEsc(gncDate(
+        new Date(n.lastMet+'T12:00:00').getTime())):'')+'</p>'
+      +(n.notes?'<p class="gnc-notes">'+gncEsc(n.notes)+'</p>':'')
+      +(excerpt?'<p class="small">Nelle note di sessione: «'
+        +gncEsc(excerpt)+'»</p>'
+        :'<p class="small">Non compare ancora nelle note di sessione.</p>')
+      +'<div class="row" style="justify-content:flex-start">'
+      +'<button type="button" class="ghost" data-gnc="npc-edit" data-arg="'
+      +gncEsc(n.id)+'">Modifica</button>'
+      +'<button type="button" class="ghost" data-gnc="npc-met" data-arg="'
+      +gncEsc(n.id)+'">Incontrato oggi</button>'
+      +'<button type="button" class="ghost" data-gnc="npc-notes" data-arg="'
+      +gncEsc(n.id)+'">Aggiungi alle note di sessione</button>'
+      +'<button type="button" class="ghost" data-gnc="npc-del" data-arg="'
+      +gncEsc(n.id)+'">'+(gncDelArm===n.id
+        ?'Confermi eliminazione?':'Elimina')+'</button>'
+      +'</div></article>';
+  });
+  if(d.npcs.length)
+    html+='<h3>Esporta in testo</h3>'
+      +'<textarea id="gnc-export" rows="6" readonly aria-label="PNG in testo">'
+      +gncEsc(gncNpcText(gncNpcFilter(d.npcs,'',''),c&&c.name))+'</textarea>'
+      +'<div class="row"><button type="button" class="ghost" '
+      +'data-gnc="npc-copy">Copia testo</button>'
+      +'<button type="button" class="ghost" data-gnc="npc-download">'
+      +'Scarica .txt</button></div>';
+  return html+gncFoot();
+}
+function gncNpcFormHtml(n){
+  var isNew=!n;
+  n=n||{name:'',role:'',place:'',attitude:'Sconosciuto',notes:'',
+    lastMet:gncDay()};
+  var field=function(id,label,val,type){
+    return '<label class="gnc-field" for="'+id+'">'+label+'</label>'
+      +'<input type="'+(type||'text')+'" id="'+id+'" value="'
+      +gncEsc(val)+'">'; };
+  return gncHead(isNew?'Nuovo PNG':'Modifica PNG')
+    +field('gnc-f-name','Nome',n.name)
+    +field('gnc-f-role','Ruolo (es. locandiere, capitano delle guardie)',n.role)
+    +field('gnc-f-place','Luogo (dove si trova di solito)',n.place)
+    +'<label class="gnc-field" for="gnc-f-att">Atteggiamento</label>'
+    +'<select id="gnc-f-att" class="cast-slot">'
+    +GNC_ATT.map(function(a){ return '<option'+(a===n.attitude?' selected':'')
+      +'>'+gncEsc(a)+'</option>'; }).join('')+'</select>'
+    +field('gnc-f-met','Ultimo incontro',n.lastMet,'date')
+    +'<label class="gnc-field" for="gnc-f-notes">Note (promesse, debiti, '
+    +'segreti, cosa vuole)</label>'
+    +'<textarea id="gnc-f-notes" rows="4">'+gncEsc(n.notes)+'</textarea>'
+    +'<div class="row"><button type="button" class="act" data-gnc="npc-save">'
+    +'Salva scheda</button>'
+    +'<button type="button" class="ghost" data-gnc="tab" data-arg="npc">'
+    +'Annulla</button></div>'+gncFoot();
+}
+function gncStatsHtml(){
+  var c=gncChar(), d=gncCharData(c);
+  var snaps=d.snaps;
+  var html=gncHead('Statistiche nel tempo');
+  var cur=c?gncSnapOf(c,false,Date.now()):null;
+  if(cur) html+='<p><strong>Ora:</strong> livello '+cur.level
+    +' · PF '+cur.hpCur+'/'+cur.hpMax
+    +(cur.hpTemp?' (+'+cur.hpTemp+' temp.)':'')
+    +' · '+cur.xp.toLocaleString('it-IT')+' PE · '
+    +gncFmtMO(gncCoinsMO(cur.coins))+' ('
+    +cur.coins.map(function(v,i){ return v+' '+GNC_COIN_NAMES[i]; })
+      .join(' · ')+')</p>';
+  html+='<div class="row"><button type="button" class="ghost" '
+    +'data-gnc="snap-now">Snapshot ora</button>'
+    +'<button type="button" class="ghost" data-gnc="snap-auto" '
+    +'aria-pressed="'+d.autoSnap+'">Snapshot giornaliero automatico: '
+    +(d.autoSnap?'attivo ◆':'spento ◇')+'</button></div>'
+    +'<p class="small">Uno snapshot automatico al giorno alla prima '
+    +'apertura (piu\' uno se cambia il livello): livello, PF, PE e '
+    +'monete. Snapshot conservati: '+snaps.length
+    +(snaps.length?' · dal '+gncEsc(gncDate(snaps[0].at))
+      +' al '+gncEsc(gncDate(snaps[snaps.length-1].at)):'')
+    +'.</p>';
+  if(snaps.length<2)
+    html+='<p role="status">Servono almeno due snapshot per grafici '
+      +'e confronti: il primo e\' stato preso ora, gli altri arrivano '
+      +'nei prossimi giorni (o con «Snapshot ora»).</p>';
+  else{
+    var series=function(get){ return snaps.map(function(s){
+      return {at:s.at,v:get(s)}; }); };
+    html+=gncLineChart(series(function(s){ return s.xp; }),
+        'Punti esperienza',function(v){
+          return v.toLocaleString('it-IT')+' PE'; })
+      +gncLineChart(series(function(s){ return gncCoinsMO(s.coins); }),
+        'Monete (valore in MO)',gncFmtMO)
+      +gncLineChart(series(function(s){ return s.hpMax; }),
+        'PF massimi',function(v){ return v+' PF'; })
+      +gncLineChart(series(function(s){ return s.level; }),
+        'Livello',function(v){ return v+'°'; });
+    /* Confronto tra due date scelte. */
+    var a=snaps.filter(function(s){ return s.at===gncCmpA; })[0]
+      ||snaps[0];
+    var b=snaps.filter(function(s){ return s.at===gncCmpB; })[0]
+      ||snaps[snaps.length-1];
+    if(a.at>b.at){ var tmp=a; a=b; b=tmp; }
+    var opt=function(sel){ return snaps.map(function(s){
+      return '<option value="'+s.at+'"'+(s.at===sel?' selected':'')+'>'
+        +gncEsc(gncWhen(s.at))+' · liv. '+s.level+'</option>'; }).join(''); };
+    var dl=gncDelta(a,b);
+    html+='<h3>Confronto tra date</h3><div class="row">'
+      +'<select id="gnc-cmp-a" class="cast-slot" aria-label="Data iniziale" '
+      +'style="flex:1">'+opt(a.at)+'</select>'
+      +'<select id="gnc-cmp-b" class="cast-slot" aria-label="Data finale" '
+      +'style="flex:1">'+opt(b.at)+'</select></div>'
+      +'<table class="gnc-table"><thead><tr><th></th><th>'
+      +gncEsc(gncDate(a.at))+'</th><th>'+gncEsc(gncDate(b.at))
+      +'</th><th>Variazione</th></tr></thead><tbody>'
+      +[['Livello',a.level+'°',b.level+'°',gncSigned(dl.level)],
+        ['PE',a.xp.toLocaleString('it-IT'),b.xp.toLocaleString('it-IT'),
+          gncSigned(dl.xp)],
+        ['PF massimi',a.hpMax,b.hpMax,gncSigned(dl.hpMax)],
+        ['PF al momento',a.hpCur,b.hpCur,gncSigned(dl.hpCur)],
+        ['Monete',gncFmtMO(gncCoinsMO(a.coins)),
+          gncFmtMO(gncCoinsMO(b.coins)),
+          (dl.mo>0?'+':'')+gncFmtMO(dl.mo)]]
+        .map(function(r){ return '<tr><th>'+gncEsc(r[0])+'</th><td>'
+          +gncEsc(r[1])+'</td><td>'+gncEsc(r[2])+'</td><td>'
+          +gncEsc(r[3])+'</td></tr>'; }).join('')
+      +'</tbody></table>';
+  }
+  /* Tiri / danni / cure: diario giro10 se c'e', altrimenti
+     solo il registro tiri attuale (senza orari, dichiarato). */
+  var diary=gncDiary(c), agg=gncDiaryAgg(diary);
+  html+='<h3>Tiri, danni e cure</h3>';
+  if(diary.present&&(agg.rolls||agg.dmg||agg.heal)){
+    html+='<p class="small">Dal diario di sessione'
+      +(diary.startedAt?' (registrazione dal '
+        +gncEsc(gncDate(diary.startedAt))+')':'')
+      +': solo eventi registrati da quando il diario e\' attivo '
+      +'su questo personaggio.</p>'
+      +'<p>Tiri registrati: '+agg.rolls
+      +(agg.rollAvg!=null?' · media totali '+agg.rollAvg.toFixed(1):'')
+      +' · 20 naturali '+agg.nat20+' · 1 naturali '+agg.nat1
+      +'<br>Danni subiti: '+agg.dmg+' · Cure ricevute: '+agg.heal+'</p>'
+      +gncBars(agg.days);
+  }else{
+    var rl=gncRollLogAgg();
+    html+='<p class="small">Diario di sessione senza eventi per '
+      +'questo personaggio: danni e cure non sono disponibili '
+      +'(si registrano da quando il diario e\' attivo). '
+      +'Registro dei tiri attuale: '+rl.count+' tiri'
+      +(rl.avg!=null?', media totali '+rl.avg.toFixed(1):'')
+      +' — il registro non ha orari, quindi niente andamento '
+      +'nel tempo per questi.</p>';
+  }
+  return html+gncFoot();
+}
+function gncRender(){
+  if(typeof showDialog!=='function') return;
+  showDialog(gncView==='stats'?gncStatsHtml():gncNpcHtml());
+  var q=gncEl('gnc-q');
+  if(q){ q.oninput=function(){ gncQuery=q.value;
+      var pos=q.selectionStart; gncRender();
+      var q2=gncEl('gnc-q'); if(q2){ q2.focus();
+        try{ q2.setSelectionRange(pos,pos); }catch(e){} } }; }
+  var att=gncEl('gnc-att');
+  if(att) att.onchange=function(){ gncAttFilter=att.value; gncRender(); };
+  var ca=gncEl('gnc-cmp-a'), cb=gncEl('gnc-cmp-b');
+  if(ca) ca.onchange=function(){ gncCmpA=+ca.value; gncRender(); };
+  if(cb) cb.onchange=function(){ gncCmpB=+cb.value; gncRender(); };
+}
+function gncOpen(view){
+  gncView=view==='stats'?'stats':'npc';
+  gncEditId=null; gncDelArm=null;
+  gncMaybeSnap(false);
+  gncRender();
+}
+
+/* ---------- azioni ---------- */
+function gncFindNpc(id){
+  var d=gncCharData();
+  return d.npcs.filter(function(n){ return n.id===id; })[0]||null;
+}
+function gncHandle(act,arg){
+  var c=gncChar(), d=gncCharData(c);
+  if(act==='close'){ if(typeof closeDialog==='function') closeDialog(false); }
+  else if(act==='tab'){ gncView=arg==='stats'?'stats':'npc';
+    gncEditId=null; gncDelArm=null; gncRender(); }
+  else if(act==='open-npc') gncOpen('npc');
+  else if(act==='open-stats') gncOpen('stats');
+  else if(act==='npc-add'){
+    var input=gncEl('gnc-quick');
+    var name=input?input.value.trim():'';
+    if(!name){ gncToast('Scrivi prima il nome del PNG.'); return; }
+    if(d.npcs.length>=GNC_MAX_NPC){
+      gncToast('Massimo '+GNC_MAX_NPC+' PNG per personaggio.'); return; }
+    var now=Date.now();
+    var npc=gncSanNpc({id:gncId(),name:name,attitude:'Sconosciuto',
+      lastMet:gncDay(now),createdAt:now,updatedAt:now});
+    d.npcs.push(npc); gncPersist(true);
+    gncEditId=npc.id;
+    showDialog(gncNpcFormHtml(npc));
+    gncToast('Scheda creata: completa ruolo, luogo e note.');
+  }
+  else if(act==='npc-edit'){
+    var n=gncFindNpc(arg); if(!n) return;
+    gncEditId=n.id; showDialog(gncNpcFormHtml(n));
+  }
+  else if(act==='npc-save'){
+    var val=function(id){ var el=gncEl(id); return el?el.value:''; };
+    var name2=val('gnc-f-name').trim();
+    if(!name2){ gncToast('Il nome e\' obbligatorio.'); return; }
+    var target=gncEditId?gncFindNpc(gncEditId):null;
+    var data={id:target?target.id:gncId(),name:name2,
+      role:val('gnc-f-role'),place:val('gnc-f-place'),
+      attitude:val('gnc-f-att'),lastMet:val('gnc-f-met'),
+      notes:val('gnc-f-notes'),
+      createdAt:target?target.createdAt:Date.now(),
+      updatedAt:Date.now()};
+    var clean=gncSanNpc(data); if(!clean) return;
+    if(target) d.npcs[d.npcs.indexOf(target)]=clean;
+    else d.npcs.push(clean);
+    gncEditId=null; gncPersist(true); gncRender();
+    gncToast('Scheda di '+clean.name+' salvata.');
+  }
+  else if(act==='npc-met'){
+    var n2=gncFindNpc(arg); if(!n2) return;
+    n2.lastMet=gncDay(); n2.updatedAt=Date.now();
+    gncPersist(true); gncRender();
+    gncToast('Ultimo incontro con '+n2.name+': oggi.');
+  }
+  else if(act==='npc-notes'){
+    var n3=gncFindNpc(arg); if(!n3||!c) return;
+    if(gncAppendToNotes(c,n3))
+      gncToast(n3.name+' aggiunto alle note di sessione.');
+    else gncToast('Note di sessione quasi piene (30.000 caratteri): '
+      +'accorciale prima.');
+    gncRender();
+  }
+  else if(act==='npc-del'){
+    if(gncDelArm!==arg){ gncDelArm=arg; gncRender(); return; }
+    var n4=gncFindNpc(arg);
+    d.npcs=d.npcs.filter(function(x){ return x.id!==arg; });
+    gncDelArm=null; gncPersist(true); gncRender();
+    gncToast('Scheda di '+((n4&&n4.name)||'PNG')+' eliminata.');
+  }
+  else if(act==='npc-copy'){
+    var ta=gncEl('gnc-export'); if(!ta) return;
+    var done=function(){ gncToast('Testo PNG copiato.'); };
+    if(typeof navigator!=='undefined'&&navigator.clipboard
+       &&navigator.clipboard.writeText)
+      navigator.clipboard.writeText(ta.value).then(done,function(){
+        ta.focus(); ta.select();
+        gncToast('Copia automatica non riuscita: testo selezionato, '
+          +'copialo a mano.'); });
+    else{ ta.focus(); ta.select();
+      gncToast('Testo selezionato: copialo a mano.'); }
+  }
+  else if(act==='npc-download'){
+    var ta2=gncEl('gnc-export'); if(!ta2) return;
+    try{
+      var blob=new Blob([ta2.value],{type:'text/plain;charset=utf-8'});
+      var url=URL.createObjectURL(blob);
+      var a=document.createElement('a');
+      a.href=url; a.download='png-relazioni.txt';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(url); },4000);
+      gncToast('File png-relazioni.txt scaricato.');
+    }catch(e){ gncToast('Download non riuscito: usa Copia testo.'); }
+  }
+  else if(act==='snap-now'){
+    var snap=gncMaybeSnap(true);
+    gncRender();
+    gncToast(snap?'Snapshot salvato: livello '+snap.level+', '
+      +snap.xp.toLocaleString('it-IT')+' PE, '
+      +gncFmtMO(gncCoinsMO(snap.coins))+'.':'Snapshot non riuscito.');
+  }
+  else if(act==='snap-auto'){
+    d.autoSnap=!d.autoSnap; gncPersist(true); gncRender();
+    gncToast('Snapshot giornaliero automatico '
+      +(d.autoSnap?'attivo.':'spento.'));
+  }
+}
+
+/* ---------- hub: voce in «Strumenti e aggiunte» ---------- */
+function gncInject(){
+  var dlg=gncEl('dialog'); if(!dlg||!dlg.querySelector) return;
+  var h2=dlg.querySelector('h2'); if(!h2) return;
+  if(h2.textContent.trim()!=='Strumenti e aggiunte') return;
+  if(dlg.querySelector('[data-gnc-inject]')) return;
+  var sec=document.createElement('div');
+  sec.setAttribute('data-gnc-inject','1');
+  sec.innerHTML='<h3>Relazioni e andamento</h3><div class="row">'
+    +'<button type="button" class="ghost" data-gnc="open-npc">'
+    +'PNG e relazioni</button>'
+    +'<button type="button" class="ghost" data-gnc="open-stats">'
+    +'Statistiche nel tempo</button></div>';
+  var rows=dlg.querySelectorAll('.row'), closeRow=null;
+  for(var i=0;i<rows.length;i++)
+    if(rows[i].querySelector('[onclick*="closeDialog"]')
+       ||rows[i].querySelector('[data-gnc="close"]'))
+      closeRow=rows[i];
+  if(closeRow) dlg.insertBefore(sec,closeRow); else dlg.appendChild(sec);
+}
+function gncInit(){
+  gncStore(); gncCharData(); gncMaybeSnap(false);
+  if(typeof document==='undefined') return;
+  document.addEventListener('click',function(e){
+    var b=e.target&&e.target.closest?e.target.closest('[data-gnc]'):null;
+    if(!b) return;
+    gncHandle(b.getAttribute('data-gnc'),b.getAttribute('data-arg'));
+  });
+  var dlg=gncEl('dialog');
+  if(dlg&&typeof MutationObserver!=='undefined')
+    new MutationObserver(function(){
+      try{ gncInject(); }catch(e){} }).observe(dlg,{childList:true});
+  /* Snapshot periodico anche senza aprire la sezione:
+     controllo ogni minuto, regola giornaliera in gncMaybeSnap. */
+  setInterval(function(){ try{ gncMaybeSnap(false); }catch(e){} },60000);
+  document.addEventListener('visibilitychange',function(){
+    if(document.visibilityState==='hidden'){
+      try{ gncMaybeSnap(false); gncPersist(false); }catch(e){} }
+  });
+}
+if(typeof document!=='undefined'){
+  if(document.readyState==='loading')
+    document.addEventListener('DOMContentLoaded',
+      function(){ setTimeout(gncInit,0); });
+  else setTimeout(gncInit,0);
+}
+if(typeof window!=='undefined') window.__gnc={
+  open:gncOpen, store:gncStore, charData:gncCharData,
+  maybeSnap:gncMaybeSnap,
+  _test:{sanStore:gncSanStore,sanNpc:gncSanNpc,sanSnap:gncSanSnap,
+    coinsMO:gncCoinsMO,npcFilter:gncNpcFilter,npcText:gncNpcText,
+    notesExcerpt:gncNotesExcerpt,lineChart:gncLineChart,bars:gncBars,
+    delta:gncDelta,diaryAgg:gncDiaryAgg,day:gncDay,
+    appendToNotes:gncAppendToNotes}
+};
 })();
