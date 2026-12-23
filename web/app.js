@@ -6339,14 +6339,15 @@ function diceGLInit(cv){
     const fs=`precision mediump float;varying vec3 vNor;varying vec2 vUv;
       uniform vec3 uColor;uniform sampler2D uTex;uniform float uLine;
       void main(){
-        if(uLine>0.5){gl_FragColor=vec4(0.08,0.03,0.03,0.34);return;}
+        if(uLine>0.5){gl_FragColor=vec4(0.10,0.04,0.04,0.30);return;}
         vec3 n=normalize(vNor);
-        float dif=max(dot(n,normalize(vec3(-0.42,0.72,0.62))),0.0);
-        float spec=pow(max(dot(reflect(-normalize(vec3(-0.42,0.72,0.62)),n),
-          vec3(0.0,0.0,1.0)),0.0),30.0)*0.10;
-        vec3 col=uColor*(0.36+0.66*dif)+spec;
+        vec3 ld=normalize(vec3(-0.42,0.72,0.62));
+        float dif=max(dot(n,ld),0.0);
+        float spec=pow(max(dot(reflect(-ld,n),vec3(0.0,0.0,1.0)),0.0),42.0)*0.22;
+        float rim=pow(1.0-max(n.z,0.0),3.0)*0.16;
+        vec3 col=uColor*(0.30+0.80*dif)+spec+rim*vec3(1.0,0.92,0.80);
         vec4 tex=texture2D(uTex,vUv);
-        col=mix(col,vec3(1.0),smoothstep(0.25,0.75,tex.a));
+        col=mix(col,vec3(1.0,0.985,0.945),smoothstep(0.25,0.75,tex.a));
         gl_FragColor=vec4(col,1.0);
       }`;
     const sh=(type,src)=>{const o=gl.createShader(type);
@@ -6456,12 +6457,16 @@ function diceDrawShadows(w,h,dpr){
   for(const d of diceState.dice){
     if(d.delay>0)continue;
     const lift=Math.min(1,d.z/2.2);
-    ctx.beginPath();
-    ctx.ellipse(d.x+d.R*0.10,d.y+d.R*0.66,
-      d.R*(0.88-lift*0.22),d.R*0.24*(1-lift*0.3),0,0,Math.PI*2);
-    ctx.fillStyle=`rgba(24,16,10,${0.46-lift*0.26})`;ctx.fill();
-    ctx.beginPath();ctx.ellipse(d.x+d.R*0.05,d.y+d.R*0.60,d.R*0.62,d.R*0.17,0,0,Math.PI*2);
-    ctx.fillStyle=`rgba(24,16,10,${0.30-lift*0.18})`;ctx.fill();
+    // Ombra morbida a gradiente: contatto netto a riposo, si
+    // allarga e schiarisce quando il dado è in aria.
+    const sx=d.x+d.R*0.10,sy=d.y+d.R*0.64,sr=d.R*(0.95-lift*0.18);
+    ctx.save();ctx.translate(sx,sy);ctx.scale(1,0.30-lift*0.05);
+    const gr=ctx.createRadialGradient(0,0,sr*0.08,0,0,sr);
+    gr.addColorStop(0,`rgba(20,12,6,${0.52-lift*0.30})`);
+    gr.addColorStop(0.62,`rgba(20,12,6,${0.30-lift*0.18})`);
+    gr.addColorStop(1,'rgba(20,12,6,0)');
+    ctx.beginPath();ctx.arc(0,0,sr,0,Math.PI*2);
+    ctx.fillStyle=gr;ctx.fill();ctx.restore();
   }
 }
 function diceDraw(){
@@ -6500,7 +6505,7 @@ function diceDraw(){
       xw,yw,zw,1]);
     gl.uniformMatrix4fv(diceGL.loc.uMvp,false,diceMatMul(proj,model));
     gl.uniformMatrix3fv(diceGL.loc.uRot,false,new Float32Array(rot));
-    gl.uniform3fv(diceGL.loc.uColor,diceHslRgb(d.type.hue,0.80,0.34));
+    gl.uniform3fv(diceGL.loc.uColor,diceHslRgb(d.type.hue,0.82,0.36));
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,buf.tex);
     gl.uniform1i(diceGL.loc.uTex,0);
     const bind=(loc,b,size)=>{gl.bindBuffer(gl.ARRAY_BUFFER,b);

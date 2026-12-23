@@ -1161,3 +1161,173 @@ body.dice-open .glass-dock,body.dice-open #hint,body.dice-open #direct-status{di
 @media (prefers-reduced-motion:reduce){#dice-roll:active{transform:none}}
 @media (prefers-reduced-transparency:reduce){.dice-panel,#dice-result{background:#fdfaf1;-webkit-backdrop-filter:none;backdrop-filter:none}}
 @media (forced-colors:active){.dice-panel,#dice-result{background:Canvas;color:CanvasText;border:1.5px solid ButtonText}}
+
+/* ============================================================
+   Rifinitura estetica 2026-12-23: la scheda carta su un tavolo
+   scuro caldo, luce ambrata dall'alto, controlli liquid glass
+   più luminosi. Identità intatta: scheda esatta, valori
+   centrati, finestrelle stessa forma/colore, niente fasce.
+   Solo gradienti statici + transform/opacity: niente blur in
+   più, niente costi per fotogramma.
+   ============================================================ */
+body{
+  background:
+    radial-gradient(900px 520px at 50% -12%,rgba(255,196,110,.34),transparent 62%),
+    radial-gradient(640px 420px at 88% 108%,rgba(155,34,38,.20),transparent 64%),
+    radial-gradient(560px 380px at 6% 104%,rgba(30,58,138,.16),transparent 62%),
+    radial-gradient(120% 90% at 50% 42%,#3a3128 0%,#2b241d 52%,#1d1915 100%);
+}
+/* Vignettatura morbida sopra i margini: profondità senza toccare
+   la leggibilità della scheda. */
+#stage::after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;
+  background:radial-gradient(115% 92% at 50% 46%,transparent 62%,rgba(12,9,6,.34) 100%)}
+#sheet{border-radius:3px;
+  box-shadow:0 34px 90px rgba(0,0,0,.58),0 10px 28px rgba(0,0,0,.42),
+    0 2px 6px rgba(0,0,0,.35),0 0 0 1px rgba(255,240,214,.10)}
+#sheet-img{border-radius:3px}
+
+/* --- Liquid glass: bordo luce, riflesso, ombra più profonda --- */
+:root{
+  --glass-border:rgba(255,255,255,.60);
+  --glass-shadow:0 18px 44px rgba(8,6,4,.42),0 4px 14px rgba(8,6,4,.30);
+  --glass-specular:inset 0 1px 0 rgba(255,255,255,.95),inset 1px 0 0 rgba(255,255,255,.45),
+    inset -1px 0 0 rgba(255,255,255,.18),inset 0 -1px 0 rgba(23,32,51,.14),
+    inset 0 -10px 18px rgba(255,255,255,.10);
+}
+.glass-group{
+  background:linear-gradient(150deg,rgba(255,255,255,.80),rgba(255,255,255,.52) 44%,rgba(255,255,255,.34) 78%,rgba(255,244,220,.42));
+  animation:glass-in .55s cubic-bezier(.32,.72,0,1) both;
+}
+.glass-dock{animation-delay:.08s}
+@keyframes glass-in{from{opacity:0}to{opacity:1}}
+#bar button.ctl-btn{letter-spacing:.005em}
+#bar button.ctl-btn .ctl-icon{filter:drop-shadow(0 1px 1px rgba(255,255,255,.55))}
+#bar button.ctl-btn:hover{background:rgba(255,255,255,.66)}
+#bar .page-btn.active{
+  background:linear-gradient(160deg,#39466a,#1b2438 70%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.42),inset 0 -8px 14px rgba(0,0,0,.28),
+    0 7px 18px rgba(10,14,28,.42);
+}
+#btn-fullscreen[aria-pressed="true"]{
+  background:linear-gradient(160deg,#39466a,#1b2438 70%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.42),0 7px 18px rgba(10,14,28,.42);
+}
+.direct-segmented .seg-thumb{
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.48),inset 0 -8px 14px rgba(0,0,0,.26),
+    0 8px 20px rgba(10,14,28,.40);
+}
+.direct-segmented[data-active="pen"] .seg-thumb{
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.48),inset 0 -8px 14px rgba(0,0,0,.24),
+    0 8px 20px rgba(30,58,138,.48);
+}
+.direct-segmented[data-active="eraser"] .seg-thumb{
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.48),inset 0 -8px 14px rgba(0,0,0,.24),
+    0 8px 20px rgba(155,34,38,.46);
+}
+#hint,#direct-status{
+  background:linear-gradient(150deg,rgba(255,255,255,.86),rgba(255,250,238,.66));
+  box-shadow:0 14px 34px rgba(8,6,4,.36),inset 0 1px 0 rgba(255,255,255,.95);
+  animation:glass-in .5s ease both;
+}
+#sheet-close-bottom{
+  background:linear-gradient(150deg,rgba(255,255,255,.90),rgba(255,250,238,.70));
+  transition:transform .18s cubic-bezier(.32,.72,0,1),background-color .18s ease;
+}
+#sheet-close-bottom:active{transform:translateX(-50%) scale(.96)}
+#dialog-backdrop{background:rgba(16,12,8,.52)}
+#dialog{
+  background:linear-gradient(165deg,rgba(255,255,255,.96),rgba(250,244,230,.93));
+  box-shadow:0 30px 80px rgba(8,6,4,.48),inset 0 1px 0 rgba(255,255,255,.95);
+  animation:panel-in .34s cubic-bezier(.32,.72,0,1) both;
+}
+@keyframes panel-in{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
+#sheet-backdrop{background:rgba(18,14,10,.46)}
+
+/* --- Compendio: carta calda, gerarchia editoriale --- */
+#compendio{background:rgba(16,12,8,.48)}
+.comp-panel{
+  background:linear-gradient(168deg,rgba(255,253,247,.93),rgba(250,243,227,.90) 62%,rgba(246,236,214,.92));
+  box-shadow:0 34px 90px rgba(8,6,4,.52),inset 0 1px 0 rgba(255,255,255,.95);
+  animation:panel-in .34s cubic-bezier(.32,.72,0,1) both;
+}
+.comp-titles h2{font-family:'Noto Serif',Georgia,serif;font-weight:700;letter-spacing:-.01em}
+.comp-titles p{color:#7a6a54}
+.comp-icon-btn{transition:transform .16s ease,background-color .16s ease}
+.comp-icon-btn:hover{background:rgba(255,255,255,.85)}
+.comp-icon-btn:active{transform:scale(.94)}
+#comp-search{background:rgba(255,255,255,.80);
+  box-shadow:inset 0 2px 6px rgba(43,38,32,.08),inset 0 1px 0 rgba(255,255,255,.9);
+  transition:border-color .18s ease,box-shadow .18s ease}
+#comp-search:focus{background:#fff}
+.comp-chip{transition:transform .16s ease,background-color .18s ease,color .18s ease}
+.comp-chip:hover{background:rgba(255,255,255,.85)}
+.comp-chip:active{transform:scale(.96)}
+.comp-chip.on{background:linear-gradient(160deg,#39466a,#1b2438 72%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.40),0 6px 16px rgba(10,14,28,.34)}
+#comp-body{scrollbar-width:thin;scrollbar-color:rgba(122,106,84,.55) transparent}
+#comp-body::-webkit-scrollbar{width:6px}
+#comp-body::-webkit-scrollbar-thumb{background:rgba(122,106,84,.45);border-radius:99px}
+.comp-item{border-radius:14px;padding-left:10px;padding-right:10px;
+  transition:background-color .16s ease}
+.comp-item:hover{background:rgba(255,255,255,.66)}
+.comp-item:active{background:rgba(243,234,214,.9)}
+.comp-item b{font-family:'Noto Serif',Georgia,serif}
+.comp-more{transition:transform .16s ease,background-color .16s ease}
+.comp-more:hover{background:rgba(255,255,255,.88)}
+.comp-more:active{transform:scale(.985)}
+.comp-detail h3{font-family:'Noto Serif',Georgia,serif;letter-spacing:-.01em}
+.comp-meta div{background:linear-gradient(165deg,rgba(255,255,255,.78),rgba(255,250,238,.55));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9)}
+.comp-table th{background:rgba(155,34,38,.08)}
+.comp-table tr:nth-child(even) td{background:rgba(255,255,255,.42)}
+
+/* --- Dadi: capsula e risultato coerenti col vetro --- */
+.dice-panel{
+  background:linear-gradient(150deg,rgba(255,255,255,.84),rgba(255,250,238,.58));
+  box-shadow:0 22px 52px rgba(8,6,4,.44),inset 0 1px 0 rgba(255,255,255,.95),
+    inset 0 -10px 18px rgba(255,255,255,.10);
+  animation:dice-panel-in .38s cubic-bezier(.32,.72,0,1) both;
+}
+@keyframes dice-panel-in{from{opacity:0;transform:translateX(-50%) translateY(14px)}
+  to{opacity:1;transform:translateX(-50%)}}
+#dice-result{
+  background:linear-gradient(150deg,rgba(255,255,255,.92),rgba(255,250,238,.78));
+  box-shadow:0 16px 38px rgba(8,6,4,.38),inset 0 1px 0 rgba(255,255,255,.95);
+  animation:dice-result-in .32s cubic-bezier(.32,1.3,.36,1) both;
+}
+@keyframes dice-result-in{from{opacity:0;transform:translateX(-50%) translateY(8px) scale(.94)}
+  to{opacity:1;transform:translateX(-50%)}}
+#dice-types button{transition:transform .15s ease,background-color .16s ease,color .16s ease}
+#dice-types button:hover{background:rgba(255,255,255,.80)}
+#dice-types button:active{transform:scale(.95)}
+#dice-types button.on{background:linear-gradient(160deg,#39466a,#1b2438 72%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.42),0 6px 16px rgba(10,14,28,.36)}
+.dice-stepper{background:rgba(255,255,255,.55);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.85)}
+.dice-stepper button{transition:transform .14s ease,background-color .14s ease}
+.dice-stepper button:active{transform:scale(.90);background:rgba(255,255,255,.75)}
+#dice-roll{
+  background:linear-gradient(160deg,#c2444a,#8f1f24 72%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.48),inset 0 -10px 16px rgba(0,0,0,.22),
+    0 10px 24px rgba(143,31,36,.44);
+  transition:transform .16s cubic-bezier(.32,.72,0,1)}
+.dice-icon-btn{transition:transform .15s ease,background-color .15s ease}
+.dice-icon-btn:hover{background:rgba(23,32,51,.14)}
+.dice-icon-btn:active{transform:scale(.92)}
+.comp-chip:focus-visible,.comp-item:focus-visible,.comp-more:focus-visible,
+.comp-icon-btn:focus-visible,#dice-types button:focus-visible,
+.dice-stepper button:focus-visible,#dice-roll:focus-visible,
+.dice-icon-btn:focus-visible{outline:3px solid var(--glass-blue);outline-offset:2px}
+
+@media (prefers-reduced-motion:reduce){
+  .glass-group,.glass-dock,#hint,#direct-status,#dialog,.comp-panel,
+  .dice-panel,#dice-result{animation:none}
+  #sheet-close-bottom,.comp-chip,.comp-icon-btn,#dice-types button,
+  .dice-stepper button,#dice-roll,.dice-icon-btn{transition:none}
+  #sheet-close-bottom:active{transform:translateX(-50%)}
+}
+@media (forced-colors:active){
+  #stage::after{display:none}
+  .glass-group,#dialog,.comp-panel,.dice-panel,#dice-result{
+    background:Canvas;color:CanvasText;border:1.5px solid ButtonText;box-shadow:none}
+}
