@@ -802,7 +802,6 @@ textarea#pen-transcript{min-height:110px;padding:12px 16px;font-size:22px;line-h
 #bar button.direct-tool[aria-pressed="true"]{background:#fdfdfd;color:#1e3a8a;border-color:#1e3a8a;box-shadow:inset 0 0 0 1px #1e3a8a}
 body.direct-pen #stage{cursor:crosshair}
 body.direct-eraser #stage{cursor:cell}
-#bar button.direct-tool.temporary{background:#9b2226;color:#fff;border-color:#fff;box-shadow:0 0 0 2px #9b2226}
 #direct-status{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);z-index:6;
   background:#1e3a8a;color:#fff;font-size:14px;font-weight:700;line-height:1.25;
   padding:9px 14px;border-radius:999px;pointer-events:none;max-width:96vw;
@@ -854,12 +853,11 @@ body{
     radial-gradient(760px 460px at 50% 112%,rgba(255,214,150,.34),transparent 66%),
     linear-gradient(160deg,#eee7d7,#ddd3bd 58%,#cfc3aa);
   color:var(--glass-ink);
-  padding-bottom:calc(74px + env(safe-area-inset-bottom));
 }
 #stage{background:transparent}
 #sheet{box-shadow:0 18px 52px rgba(43,38,32,.34),0 3px 12px rgba(43,38,32,.18)}
 #bar{
-  position:relative;z-index:30;flex:0 0 auto;
+  position:fixed;top:0;left:0;right:0;z-index:30;
   display:flex;align-items:flex-start;justify-content:space-between;gap:10px;
   background:transparent;color:var(--glass-ink);
   padding:calc(10px + env(safe-area-inset-top))
@@ -926,15 +924,6 @@ body{
   color:#fff;border-color:rgba(255,255,255,.55);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.40),0 7px 18px rgba(155,34,38,.32);
 }
-#bar button.direct-tool.temporary{
-  background:linear-gradient(160deg,#c73a40,#9b2226);color:#fff;
-  border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.92),
-    0 0 0 4px rgba(155,34,38,.72),0 8px 20px rgba(155,34,38,.36);
-}
-#bar button.direct-tool.temporary::after{
-  content:"";position:absolute;top:5px;right:7px;width:7px;height:7px;
-  border-radius:50%;background:#fff;box-shadow:0 0 0 2px rgba(155,34,38,.45);
-}
 #btn-fullscreen .fs-exit{display:none}
 #btn-fullscreen[aria-pressed="true"]{
   background:rgba(23,32,51,.88);color:#fff;
@@ -959,14 +948,12 @@ body{
 }
 /* Landscape: dock verticale a destra, la scheda guadagna altezza. */
 @media (orientation:landscape) and (max-height:560px){
-  body{padding-bottom:0;padding-right:calc(74px + env(safe-area-inset-right))}
   .glass-dock{left:auto;right:calc(10px + env(safe-area-inset-right));
     bottom:auto;top:50%;transform:translateY(-50%);flex-direction:column}
   .glass-dock .dock-label{display:none!important}
   #sheet-close-bottom{bottom:calc(12px + env(safe-area-inset-bottom))}
 }
 @media (orientation:landscape) and (min-width:900px) and (min-height:561px){
-  body{padding-bottom:0;padding-right:calc(78px + env(safe-area-inset-right))}
   .glass-dock{left:auto;right:calc(12px + env(safe-area-inset-right));
     bottom:auto;top:50%;transform:translateY(-50%);flex-direction:column}
 }
@@ -981,8 +968,8 @@ body{
   font:600 13.5px/1.35 system-ui,Roboto,Arial,sans-serif;
   padding:9px 16px;
 }
-#hint{bottom:8px;color:var(--glass-muted)}
-#direct-status{bottom:8px;color:var(--glass-blue);font-weight:750}
+#hint{bottom:calc(76px + env(safe-area-inset-bottom));color:var(--glass-muted)}
+#direct-status{bottom:calc(76px + env(safe-area-inset-bottom));color:var(--glass-blue);font-weight:750}
 body.direct-eraser #direct-status{color:var(--glass-red)}
 /* Chiusura flottante e dialoghi esterni: capsule/carte leggere.
    La finestrella scheda resta carta con forma/colore approvati. */
@@ -1005,36 +992,12 @@ body.direct-eraser #direct-status{color:var(--glass-red)}
 }
 #dialog button.act,#dialog button.ghost{border-radius:999px}
 #boot-help{border-radius:24px;border-color:rgba(23,32,51,.24)}
-/* Diagnostica penna: discreta, solo su richiesta. */
-#pen-debug{
-  position:fixed;z-index:90;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));
-  transform:translateX(-50%);width:min(680px,calc(100vw - 20px));
-  max-height:min(58dvh,520px);overflow:auto;padding:14px 16px;
-  border-radius:24px;color:var(--glass-ink);
-  background:linear-gradient(160deg,rgba(255,255,255,.92),rgba(246,248,255,.84));
-  border:1px solid rgba(255,255,255,.76);
-  box-shadow:0 24px 64px rgba(35,42,64,.32),inset 0 1px 0 rgba(255,255,255,.94);
-  -webkit-backdrop-filter:blur(14px) saturate(150%);
-  backdrop-filter:blur(14px) saturate(150%);
-  font:14px/1.45 system-ui,Roboto,Arial,sans-serif;
-}
-#pen-debug[hidden]{display:none!important}
-.pen-debug-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.pen-debug-head strong{font-size:17px}
-#pen-debug-close{width:48px;height:48px;border-radius:50%;border:1px solid rgba(23,32,51,.18);
-  background:rgba(255,255,255,.72);color:var(--glass-ink);font-size:17px;cursor:pointer}
-#pen-debug p{margin:6px 0 10px;color:var(--glass-muted)}
-#pen-debug-log{
-  margin:0;padding:10px 12px;border-radius:14px;overflow:auto;max-height:260px;
-  background:rgba(23,32,51,.92);color:#eef3ff;user-select:text;
-  font:12.5px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;
-}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
-  .glass-group,#sheet-close-bottom,#dialog,#pen-debug{
+  .glass-group,#sheet-close-bottom,#dialog{
     background:rgba(253,253,250,.96);backdrop-filter:none;-webkit-backdrop-filter:none}
 }
 @media (prefers-reduced-transparency:reduce){
-  .glass-group,#sheet-close-bottom,#dialog,#pen-debug,#hint,#direct-status{
+  .glass-group,#sheet-close-bottom,#dialog,#hint,#direct-status{
     background:rgba(253,253,250,.97);backdrop-filter:none;-webkit-backdrop-filter:none}
 }
 @media (prefers-reduced-motion:reduce){
@@ -1042,7 +1005,7 @@ body.direct-eraser #direct-status{color:var(--glass-red)}
   #bar button.ctl-btn:hover,#bar button.ctl-btn:active{transform:none}
 }
 @media (forced-colors:active){
-  .glass-group,#sheet-close-bottom,#dialog,#pen-debug,#hint,#direct-status{
+  .glass-group,#sheet-close-bottom,#dialog,#hint,#direct-status{
     background:Canvas;color:CanvasText;border:1.5px solid ButtonText;
     backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none}
   .glass-group::before{display:none}
@@ -1050,7 +1013,6 @@ body.direct-eraser #direct-status{color:var(--glass-red)}
   #bar .page-btn.active,#bar button.direct-tool[aria-pressed="true"],
   #btn-fullscreen[aria-pressed="true"]{
     background:Highlight;color:HighlightText;box-shadow:none}
-  #bar button.direct-tool.temporary{outline:3px dashed Highlight;outline-offset:2px}
   #bar button.ctl-btn:focus-visible{outline:3px solid Highlight}
 }
 @media (max-width:380px){
@@ -1066,5 +1028,28 @@ body.direct-eraser #direct-status{color:var(--glass-red)}
     bottom:calc(12px + env(safe-area-inset-bottom));
     max-width:min(430px,44vw);text-align:left;
   }
-  #pen-debug{left:calc(50% - 37px);bottom:calc(12px + env(safe-area-inset-bottom))}
+}
+
+/* Slider segmentato Mano/Penna/Gomma: indicatore liquid glass
+   che scorre tra le tre posizioni, controlli fluttuanti. */
+.direct-segmented{position:relative;display:flex;align-items:stretch;gap:0;
+  padding:0;border-radius:999px;touch-action:none}
+.direct-segmented .seg-thumb{position:absolute;top:0;bottom:0;left:0;
+  width:calc(100%/3);border-radius:999px;pointer-events:none;
+  background:linear-gradient(160deg,#2b3550,#172033);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.42),0 7px 18px rgba(23,32,51,.30);
+  transition:transform .38s cubic-bezier(.32,1.25,.36,1),background-color .25s ease}
+.direct-segmented[data-active="pen"] .seg-thumb{transform:translateX(100%);
+  background:linear-gradient(160deg,rgba(49,88,190,.96),rgba(30,58,138,.97))}
+.direct-segmented[data-active="eraser"] .seg-thumb{transform:translateX(200%);
+  background:linear-gradient(160deg,rgba(190,55,60,.96),rgba(155,34,38,.97))}
+#bar .direct-segmented button.seg-btn{flex:1 1 0;min-width:52px;background:transparent;
+  box-shadow:none;border-color:transparent;transition:color .2s ease,transform .18s ease}
+#bar .direct-segmented button.seg-btn[aria-pressed="true"]{color:#fff;background:transparent;
+  box-shadow:none;border-color:transparent}
+#bar .direct-segmented button.seg-btn:hover{background:transparent}
+@media (prefers-reduced-motion:reduce){.direct-segmented .seg-thumb{transition:none}}
+@media (forced-colors:active){
+  .direct-segmented .seg-thumb{background:Highlight;box-shadow:none}
+  #bar .direct-segmented button.seg-btn[aria-pressed="true"]{color:HighlightText;background:transparent}
 }

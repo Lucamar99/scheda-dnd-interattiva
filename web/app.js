@@ -2902,98 +2902,38 @@ async function penRecognizeStrokes(strokes,kind){
 let directTool=null, directGroups=[], directQueue=Promise.resolve();
 let directGroupSeq=0, directStrokeSeq=0, directActiveStroke=null;
 let directEraserGesture=null, directPenActive=false, directPenSeenAt=0;
-let directBarrelEraser=false, directBarrelHeld=false, directBarrelPointerId=null;
-let directBarrelArmedAt=0;
-let directBarrelSource=null; // standard|hover1|contextmenu|mouse|key
 let directContactPointerId=null, directCanvasResizeTimer=null;
 let directRecognizeImpl=null; // solo test: sostituisce penRecognizeStrokes
-let penDebugEnabled=false, penDebugLogLines=[], penDebugLastMoveKey='';
-let penDebugLastMoveAt=0, directSuppressEraserClick=false;
-function directDebugTarget(e){
-  const t=e&&e.target;
-  if(!t) return '-';
-  return t.id?('#'+t.id):(t.className&&typeof t.className==='string'
-    ? '.'+t.className.split(' ')[0] : (t.tagName||'-'));
-}
-function directDebugLog(type,e){
-  if(!e) e={};
-  const now=Date.now();
-  if(type==='pointermove'){
-    const key=[e.pointerType,e.button,e.buttons,
-      Math.round((e.pressure||0)*10),directBarrelEraser,
-      directContactPointerId].join('|');
-    if(key===penDebugLastMoveKey&&now-penDebugLastMoveAt<350) return;
-    penDebugLastMoveKey=key; penDebugLastMoveAt=now;
-  }
-  const parts=[new Date(now).toLocaleTimeString('it-IT'),type];
-  if(e.pointerType) parts.push('type='+e.pointerType);
-  if(e.pointerId!=null) parts.push('id='+e.pointerId);
-  if(e.button!=null) parts.push('button='+e.button);
-  if(e.buttons!=null) parts.push('buttons='+e.buttons);
-  if(e.pressure!=null) parts.push('pressure='+Number(e.pressure).toFixed(2));
-  if(e.width!=null||e.height!=null)
-    parts.push('size='+Math.round(e.width||0)+'x'+Math.round(e.height||0));
-  if(e.tiltX!=null||e.tiltY!=null)
-    parts.push('tilt='+(e.tiltX||0)+','+(e.tiltY||0));
-  if(e.key) parts.push('key='+e.key);
-  if(e.code) parts.push('code='+e.code);
-  parts.push('target='+directDebugTarget(e));
-  parts.push('tool='+(effectiveDirectTool()||'normale'));
-  if(directBarrelSource) parts.push('gomma-da='+directBarrelSource);
-  penDebugLogLines.push(parts.join(' '));
-  if(penDebugLogLines.length>48)
-    penDebugLogLines=penDebugLogLines.slice(-48);
-  const el=$('pen-debug-log');
-  if(el){ el.textContent=penDebugLogLines.join('\n');
-    el.scrollTop=el.scrollHeight||0; }
-}
-function setPenDebug(on){
-  penDebugEnabled=!!on;
-  const panel=$('pen-debug');
-  if(panel) panel.hidden=!penDebugEnabled;
-  if(penDebugEnabled){
-    const el=$('pen-debug-log');
-    if(el&&penDebugLogLines.length) el.textContent=penDebugLogLines.join('\n');
-    directDebugLog('diagnostica-attiva',{});
-    announce('Diagnostica penna attiva: premi il tasto laterale S Pen e osserva gli eventi.');
-  }
-  return penDebugEnabled;
-}
 function directStatus(msg){
   const el=$('direct-status');
   if(el){ el.hidden=!msg; el.textContent=msg||''; }
   if(msg) announce(msg);
 }
 function effectiveDirectTool(){
-  return directBarrelEraser ? 'eraser' : directTool;
+  return directTool;
 }
 function updateDirectToolUI(){
   const tool=effectiveDirectTool();
   document.body.classList.toggle('direct-pen',tool==='pen');
   document.body.classList.toggle('direct-eraser',tool==='eraser');
-  document.body.classList.toggle('direct-barrel-eraser',directBarrelEraser);
-  const bp=$('btn-direct-pen'), be=$('btn-direct-eraser');
+  const bh=$('btn-direct-hand'), bp=$('btn-direct-pen'), be=$('btn-direct-eraser');
+  if(bh) bh.setAttribute('aria-pressed',String(!tool));
   if(bp) bp.setAttribute('aria-pressed',String(tool==='pen'));
-  if(be){
-    be.setAttribute('aria-pressed',String(tool==='eraser'));
-    be.classList.toggle('temporary',directBarrelEraser);
-    be.title=directBarrelEraser
-      ? 'Gomma temporanea: tasto della penna premuto'
-      : 'Gomma: cancella lettere e tratti sulla scheda';
-  }
+  if(be) be.setAttribute('aria-pressed',String(tool==='eraser'));
+  const seg=$('direct-segmented');
+  if(seg) seg.dataset.active=tool||'hand';
   return tool;
 }
 function directToolStatus(){
-  if(directBarrelEraser)
-    return 'Gomma dal tasto penna: cancella solo mentre tieni premuto il tasto con la punta poggiata.';
   if(directTool==='pen')
-    return 'Penna attiva: il testo va dove inizi a scrivere. Tasto penna premuto + punta poggiata = gomma; se non reagisce, tieni premuto Gomma per la diagnostica.';
+    return 'Penna attiva: il testo va dove inizi a scrivere.';
   if(directTool==='eraser')
     return 'Gomma attiva: passa sopra lettere o tratti da cancellare. Tocca Gomma per uscire.';
   return '';
 }
-function setDirectTool(tool){
-  directTool = directTool===tool ? null : tool;
+function setDirectTool(tool,exact){
+  directTool = exact ? (tool==='hand'?null:tool)
+    : (directTool===tool||tool==='hand' ? null : tool);
   updateDirectToolUI();
   if(directTool==='pen'){
     prewarmPenEngine();
@@ -3686,106 +3626,6 @@ function directIsPalm(e){
     &&(directPenActive||Date.now()-directPenSeenAt<900
       ||(e.width||0)>42||(e.height||0)>42);
 }
-/* Tasto laterale S Pen: segnale standard Pointer Events
-   (barrel button=2/buttons bit2, eraser button=5/bit32), ma su
-   Chrome Android il bit può perdersi prima della pagina:
-   segnalazioni Chromium descrivono hover con buttons=1 e
-   pressione 0, contextmenu come mouse al tocco col tasto già
-   premuto, e pointermove a contatto indistinguibili dal disegno.
-   Qui ascoltiamo tutti i segnali plausibili, tenendo traccia
-   della sorgente: una gomma attivata da hover/contextmenu non
-   si spegne ai move a contatto con buttons=1, si spegne quando
-   in hover torna buttons=0. Dito e tasto destro mouse fuori
-   contesto (niente penna recente, niente modalità Penna) non
-   attivano nulla. */
-function directPenButtonPressed(e){
-  if(!e||e.pointerType!=='pen') return false;
-  const buttons=e.buttons||0;
-  return (buttons&34)!==0 || e.button===2 || e.button===5;
-}
-function directHoverButtonSignal(e){
-  return !!e&&e.pointerType==='pen'
-    &&(e.type==='pointermove'||e.type==='pointerover'
-      ||e.type==='pointerenter')
-    &&(e.pressure||0)===0&&(e.buttons||0)===1
-    &&directContactPointerId==null;
-}
-function directTipContact(e){
-  if(!e) return false;
-  if(e.pointerType==='mouse') return ((e.buttons||0)&1)!==0||e.button===0;
-  if(e.pointerType!=='pen') return false;
-  if(directContactPointerId===e.pointerId) return true;
-  return (e.pressure||0)>0
-    || (e.type==='pointerdown'&&e.button===0);
-}
-function directPenRecent(ms=2500){
-  return directPenActive||Date.now()-directPenSeenAt<ms;
-}
-function setDirectBarrelEraser(on,e,source){
-  /* on = tasto laterale tenuto premuto. La gomma è attiva solo
-     se anche la punta è a contatto: in hover il pulsante Gomma
-     resta inattivo e nulla viene evidenziato. */
-  if(on){
-    if(!directBarrelHeld) directBarrelArmedAt=Date.now();
-    directBarrelHeld=true;
-    if(e&&e.pointerId!=null) directBarrelPointerId=e.pointerId;
-    if(source==='standard'||!directBarrelSource)
-      directBarrelSource=source||directBarrelSource||'standard';
-    if(directContactPointerId!=null&&!directBarrelEraser){
-      directBarrelEraser=true; directBarrelArmedAt=Date.now();
-      updateDirectToolUI(); directStatus(directToolStatus());
-      drawDirectInk();
-    } else updateDirectToolUI();
-    return directBarrelEraser;
-  }
-  directBarrelHeld=false; directBarrelPointerId=null;
-  directBarrelSource=null;
-  if(directBarrelEraser){
-    directBarrelEraser=false;
-    updateDirectToolUI();
-    if(directContactPointerId==null) directStatus(directToolStatus());
-    drawDirectInk();
-  } else updateDirectToolUI();
-  return false;
-}
-function deactivateBarrelEraser(){
-  // Punta sollevata: gomma finita, tasto può restare tenuto.
-  if(!directBarrelEraser) return;
-  directBarrelEraser=false; updateDirectToolUI(); drawDirectInk();
-}
-function discardActivePenStroke(){
-  if(!directActiveStroke) return false;
-  const group=directActiveStroke.group;
-  directActiveStroke=null;
-  if(group&&!group.strokes.length&&group.pendingText==null
-     &&group.status==='collecting'){
-    group.status='done'; cleanupDirectGroup(group);
-  }
-  return true;
-}
-function convertContactToEraser(e){
-  if(directContactPointerId==null) return false;
-  discardActivePenStroke();
-  const p=directPoint(e);
-  // MouseEvent/contextmenu non hanno pointerId penna: il gesto
-  // deve restare legato al contatto penna già in corso.
-  startDirectEraserGesture(
-    Object.assign({},e,{pointerId:directContactPointerId}),p);
-  drawDirectInk();
-  return true;
-}
-function beginBarrelContact(e){
-  // Chrome Android può non mandare pointerdown della punta col
-  // tasto già premuto: il primo move a pressione è il contatto.
-  directContactPointerId=e.pointerId;
-  directPenActive=true; directPenSeenAt=Date.now();
-  pointers.clear(); gesturePinched=false; swipePreview=false;
-  resizeDirectCanvas();
-  setDirectBarrelEraser(true,e,directBarrelSource);
-  startDirectEraserGesture(e,directPoint(e));
-  drawDirectInk();
-  return true;
-}
 function startDirectEraserGesture(e,p){
   if(directEraserGesture&&directEraserGesture.pointerId===e.pointerId){
     directEraserGesture.last=p; directEraserGesture.cursor=p;
@@ -3824,25 +3664,14 @@ function finishDirectPenStroke(e,addPoint=true){
   return group;
 }
 function directPointerDown(e){
-  directDebugLog('pointerdown',e);
   if(e.pointerType==='touch'){
-    if(!effectiveDirectTool()) return false;
+    if(!directTool) return false;
     if(directIsPalm(e)) return true;
     return false;
   }
-  if(e.pointerType==='mouse'&&e.button>0) return !!effectiveDirectTool();
+  if(e.pointerType==='mouse'&&e.button>0) return !!directTool;
   if(e.pointerType!=='pen'&&e.pointerType!=='mouse') return false;
-  const barrel=directPenButtonPressed(e);
-  const contact=directTipContact(e);
-  if(e.pointerType==='pen'){
-    directPenSeenAt=Date.now();
-    if(barrel&&!contact){
-      // Tasto premuto prima del contatto (hover): solo indicatore.
-      e.preventDefault(); setDirectBarrelEraser(true,e,'standard');
-      return true;
-    }
-  }
-  if(!effectiveDirectTool()&&!barrel&&!directBarrelHeld) return false;
+  if(!directTool) return false;
   e.preventDefault();
   try{ stage.setPointerCapture(e.pointerId); }catch(err){}
   pointers.clear(); gesturePinched=false; swipePreview=false;
@@ -3852,63 +3681,20 @@ function directPointerDown(e){
   directContactPointerId=e.pointerId;
   if(e.pointerType==='pen'){
     directPenActive=true; directPenSeenAt=Date.now();
-    if(barrel||directBarrelHeld)
-      setDirectBarrelEraser(true,e,barrel?'standard':directBarrelSource);
   }
-  if(effectiveDirectTool()==='eraser') startDirectEraserGesture(e,p);
+  if(directTool==='eraser') startDirectEraserGesture(e,p);
   else startDirectPenStroke(e,p);
   drawDirectInk();
   return true;
 }
 function directPointerMove(e){
-  directDebugLog('pointermove',e);
   if(e.pointerType==='touch')
-    return effectiveDirectTool()?directIsPalm(e):false;
-  if(e.pointerType==='pen'){
-    directPenSeenAt=Date.now();
-    const barrel=directPenButtonPressed(e);
-    const contact=directTipContact(e)
-      ||directContactPointerId===e.pointerId;
-    if(barrel&&(!directBarrelEraser||!directBarrelHeld)){
-      setDirectBarrelEraser(true,e,'standard');
-      if(contact&&directContactPointerId===e.pointerId){
-        convertContactToEraser(e); return true;
-      }
-      if(contact&&directContactPointerId==null)
-        return beginBarrelContact(e);
-      if(!contact) return true;
-    }
-    if(!barrel&&directHoverButtonSignal(e)&&!directBarrelHeld){
-      // Chrome Android: tasto tenuto in hover riportato come
-      // buttons=1, pressione 0. È il segnale che mancava.
-      setDirectBarrelEraser(true,e,'hover1');
-      return true;
-    }
-    if(!contact&&(e.buttons||0)===0&&(e.pressure||0)===0
-       &&directBarrelHeld){
-      // Hover pulito: tasto rilasciato, qualunque fosse la sorgente.
-      setDirectBarrelEraser(false,e);
-      return true;
-    }
-    if(directBarrelHeld&&directContactPointerId==null
-       &&(e.pressure||0)>0&&((e.buttons||0)&1)!==0)
-      return beginBarrelContact(e);
-    if(!barrel&&directBarrelHeld
-       &&directBarrelSource==='standard'
-       &&directBarrelPointerId===e.pointerId){
-      // Tasto rilasciato a punta giù: gomma ferma subito, niente
-      // nuovo tratto penna finché non solleva. Quanto già colpito
-      // resta in attesa e si applica al sollevamento.
-      setDirectBarrelEraser(false,e);
-      return true;
-    }
-    // Sorgenti hover1/contextmenu/mouse a contatto: i move con
-    // buttons=1 sono indistinguibili dal disegno, non spegnere.
-  }
-  if(!effectiveDirectTool()&&directContactPointerId!==e.pointerId)
+    return directTool?directIsPalm(e):false;
+  if(e.pointerType==='pen') directPenSeenAt=Date.now();
+  if(!directTool&&directContactPointerId!==e.pointerId)
     return false;
   if(directActiveStroke&&directActiveStroke.pointerId===e.pointerId
-     &&effectiveDirectTool()==='pen'){
+     &&directTool==='pen'){
     e.preventDefault();
     const events=e.getCoalescedEvents?e.getCoalescedEvents():[e];
     (events.length?events:[e]).forEach(ev=>
@@ -3916,7 +3702,7 @@ function directPointerMove(e){
     drawDirectInk(); return true;
   }
   if(directEraserGesture&&directEraserGesture.pointerId===e.pointerId
-     &&effectiveDirectTool()==='eraser'
+     &&directTool==='eraser'
      &&directContactPointerId===e.pointerId){
     e.preventDefault();
     const events=e.getCoalescedEvents?e.getCoalescedEvents():[e];
@@ -3927,38 +3713,15 @@ function directPointerMove(e){
     });
     drawDirectInk(); return true;
   }
-  return directContactPointerId===e.pointerId
-    ||(e.pointerType==='pen'&&directBarrelHeld);
+  return directContactPointerId===e.pointerId;
 }
 function directPointerUp(e){
-  directDebugLog('pointerup',e);
   if(e.pointerType==='touch')
-    return effectiveDirectTool()?directIsPalm(e):false;
-  if(e.pointerType==='pen'){
-    directPenSeenAt=Date.now();
-    const barrel=directPenButtonPressed(e);
-    const tipStillDown=((e.buttons||0)&1)!==0&&(e.pressure||0)>0;
-    if((e.button===2||e.button===5)&&tipStillDown){
-      setDirectBarrelEraser(false,e); return true;
-    }
-    if(barrel&&directContactPointerId!==e.pointerId){
-      setDirectBarrelEraser(true,e,'standard'); return true;
-    }
-    if(!barrel&&directBarrelHeld
-       &&directBarrelSource==='standard'
-       &&directBarrelPointerId===e.pointerId
-       &&directContactPointerId!==e.pointerId){
-      setDirectBarrelEraser(false,e); return true;
-    }
-  }
-  if(directContactPointerId==='contextmenu'&&e.pointerType==='pen'){
-    return directPointerUp({pointerId:'contextmenu',pointerType:'pen',
-      clientX:e.clientX,clientY:e.clientY,pressure:0,buttons:1,button:0,
-      timeStamp:e.timeStamp||Date.now(),preventDefault(){}});
-  }
+    return directTool?directIsPalm(e):false;
+  if(e.pointerType==='pen') directPenSeenAt=Date.now();
   if(directContactPointerId!==e.pointerId){
     if(e.pointerType==='pen'){ directPenActive=false; directPenSeenAt=Date.now(); }
-    return !!effectiveDirectTool()&&(e.pointerType==='pen'||e.pointerType==='mouse');
+    return !!directTool&&(e.pointerType==='pen'||e.pointerType==='mouse');
   }
   e.preventDefault();
   const p=directPoint(e);
@@ -3966,7 +3729,7 @@ function directPointerUp(e){
   if(directActiveStroke&&directActiveStroke.pointerId===e.pointerId)
     group=finishDirectPenStroke(e,true);
   if(directEraserGesture&&directEraserGesture.pointerId===e.pointerId
-     &&effectiveDirectTool()==='eraser')
+     &&directTool==='eraser')
     directEraseSegment(directEraserGesture.last,p,directEraserGesture);
   // Da qui la penna è sollevata: solo ora cancellazione,
   // ricentraggio e riconoscimento possono aggiornare la scritta.
@@ -3983,28 +3746,14 @@ function directPointerUp(e){
     directStatus('Scrivo in «'+group.spec.label+'»: riconoscimento tra un attimo, puoi continuare o cambiare casella.');
   }
   resumeDirectAfterLift();
-  if(e.pointerType==='pen'){
-    deactivateBarrelEraser();
-    if(directPenButtonPressed(e)){
-      setDirectBarrelEraser(true,e,'standard');
-    } else if((e.buttons||0)===1&&(e.pressure||0)===0
-              &&directBarrelHeld){
-      // Tasto ancora tenuto dopo il sollevamento: resta pronto,
-      // gomma inattiva finché la punta non tocca di nuovo.
-    } else if((e.buttons||0)===0){
-      setDirectBarrelEraser(false,e);
-    }
-  }
   scheduleDirectCanvasResize();
   drawDirectInk();
   return true;
 }
 function directPointerCancel(e){
-  directDebugLog('pointercancel',e);
   if(directContactPointerId===e.pointerId) directContactPointerId=null;
   if(e.pointerType==='pen'){
     directPenActive=false; directPenSeenAt=Date.now();
-    if(directBarrelHeld) setDirectBarrelEraser(false,e);
   }
   let handled=false;
   if(directActiveStroke&&directActiveStroke.pointerId===e.pointerId){
@@ -4024,173 +3773,32 @@ function directPointerCancel(e){
   if(handled){ resumeDirectAfterLift(); drawDirectInk(); }
   return handled;
 }
-function directEventInControls(e){
-  const t=e&&e.target;
-  if(!t||!t.closest) return true;
-  if(t.closest('#dialog-backdrop,#pen-backdrop,#bottom-sheet,input,textarea,select'))
-    return false;
-  return !!(t.closest('#stage,#bar')||t===document.body);
-}
-function directContextMenu(e){
-  directDebugLog('contextmenu',e);
-  const penContext=e.pointerType==='pen'||directBarrelHeld
-    ||directPenRecent()||directTool==='pen';
-  if(!penContext||!directEventInControls(e)) return false;
-  e.preventDefault();
-  if(currentSheet||penState||e.pointerType==='touch') return true;
-  const wasBarrel=directBarrelEraser;
-  setDirectBarrelEraser(true,e,'contextmenu');
-  if(directContactPointerId!=null&&!wasBarrel)
-    convertContactToEraser(e);
-  else if(directContactPointerId==null&&e.clientX!=null
-          &&directEventInControls(e)&&e.target
-          &&e.target.closest&&e.target.closest('#stage')){
-    // Chrome Android può non mandare pointerdown toccando col
-    // tasto già premuto: il contextmenu è l'unico segnale del
-    // contatto, quindi evidenzia da quel punto e segui i move
-    // mouse finché non arriva il rilascio.
-    const synthetic={pointerId:'contextmenu',pointerType:'pen',
-      clientX:e.clientX,clientY:e.clientY,pressure:.55,
-      timeStamp:e.timeStamp||Date.now()};
-    directContactPointerId='contextmenu';
-    directPenActive=true; directPenSeenAt=Date.now();
-    setDirectBarrelEraser(true,e,'contextmenu');
-    resizeDirectCanvas();
-    startDirectEraserGesture(synthetic,directPoint(synthetic));
-    drawDirectInk();
-  }
-  return true;
-}
-function directMouseButton(e){
-  directDebugLog(e.type,e);
-  const penContext=directBarrelHeld||directPenRecent()
-    ||directTool==='pen';
-  if(e.button!==2||!penContext||!directEventInControls(e)) return false;
-  e.preventDefault();
-  if(e.type==='mousedown'){
-    if(currentSheet||penState) return true;
-    const wasBarrel=directBarrelEraser;
-    setDirectBarrelEraser(true,e,'mouse');
-    if(directContactPointerId!=null&&!wasBarrel)
-      convertContactToEraser(e);
-  } else if(e.type==='mouseup'){
-    if(directContactPointerId!=null&&directBarrelEraser
-       &&Date.now()-directBarrelArmedAt<800)
-      // mouseup destro di compatibilità sintetizzato da Chrome
-      // subito dopo contextmenu/contatto: la penna è ancora giù,
-      // non è il rilascio del tasto.
-      return true;
-    if(directContactPointerId==='contextmenu'){
-      const synthetic={pointerId:'contextmenu',pointerType:'pen',
-        clientX:e.clientX,clientY:e.clientY,pressure:0,buttons:0,
-        button:0,timeStamp:e.timeStamp||Date.now(),
-        preventDefault(){}};
-      directPointerUp(synthetic);
-      setDirectBarrelEraser(false,e);
-    } else if(directBarrelSource==='mouse'
-         ||directBarrelSource==='contextmenu'
-         ||directBarrelSource==='hover1')
-      // Rilascio tasto anche a punta giù: gomma ferma subito.
-      setDirectBarrelEraser(false,e);
-  }
-  return true;
-}
-function directMouseMove(e){
-  if(directContactPointerId!=='contextmenu'
-     ||!directEraserGesture||!directBarrelEraser) return false;
-  directDebugLog('mousemove',e);
-  const synthetic={pointerId:'contextmenu',pointerType:'pen',
-    clientX:e.clientX,clientY:e.clientY,pressure:.55,buttons:1,
-    button:-1,timeStamp:e.timeStamp||Date.now(),preventDefault(){}};
-  const p=directPoint(synthetic);
-  directEraseSegment(directEraserGesture.last,p,directEraserGesture);
-  directEraserGesture.last=p; directEraserGesture.cursor=p;
-  drawDirectInk();
-  return true;
-}
-function directKeyButton(e){
-  directDebugLog(e.type,e);
-  const target=e.target;
-  if(target&&/INPUT|TEXTAREA|SELECT/.test(target.tagName||'')) return false;
-  if(e.key!=='ContextMenu') return false;
-  if(!(directBarrelHeld||directPenRecent()||directTool==='pen'))
-    return false;
-  e.preventDefault();
-  if(e.type==='keydown'&&!e.repeat){
-    const wasBarrel=directBarrelEraser;
-    setDirectBarrelEraser(true,e,'key');
-    if(directContactPointerId!=null&&!wasBarrel){
-      const p=directEraserGesture?directEraserGesture.cursor
-        :directActiveStroke&&directActiveStroke.stroke.points.length
-          ?directActiveStroke.stroke.points[
-            directActiveStroke.stroke.points.length-1]:null;
-      if(p){ discardActivePenStroke();
-        startDirectEraserGesture({pointerId:directContactPointerId},p); }
-    }
-  } else if(e.type==='keyup'&&directBarrelSource==='key'){
-    setDirectBarrelEraser(false,e);
-  }
-  return true;
-}
-stage.addEventListener('contextmenu',e=>{ directContextMenu(e); });
 if(typeof window!=='undefined'&&window.addEventListener){
-  const outsideStage=e=>!(e.target&&e.target.closest
-    &&e.target.closest('#stage'));
-  window.addEventListener('pointermove',e=>{
-    if(e.pointerType==='pen'&&outsideStage(e)) directPointerMove(e);
-  },{passive:true});
-  window.addEventListener('pointerup',e=>{
-    if(e.pointerType==='pen'&&outsideStage(e)
-       &&directContactPointerId!==e.pointerId) directPointerUp(e);
-  },{passive:true});
   window.addEventListener('pointercancel',e=>{
     if(e.pointerType==='pen') directPointerCancel(e);
   },{passive:true});
-  window.addEventListener('pointerout',e=>{
-    directDebugLog('pointerout',e);
-    if(e.pointerType==='pen'&&directContactPointerId==null
-       &&!e.relatedTarget) setDirectBarrelEraser(false,e);
-  },{passive:true});
-  window.addEventListener('contextmenu',e=>{
-    if(outsideStage(e)) directContextMenu(e);
-  });
-  window.addEventListener('mousedown',e=>{ directMouseButton(e); });
-  window.addEventListener('mouseup',e=>{ directMouseButton(e); });
-  window.addEventListener('mousemove',e=>{ directMouseMove(e); },{passive:true});
-  window.addEventListener('auxclick',e=>{
-    directDebugLog('auxclick',e);
-    if(e.button===2&&(directBarrelHeld||directPenRecent()
-       ||directTool==='pen')) e.preventDefault();
-  });
-  window.addEventListener('keydown',e=>{ directKeyButton(e); });
-  window.addEventListener('keyup',e=>{ directKeyButton(e); });
 }
-bindClick('btn-direct-pen',()=>setDirectTool('pen'),'penna diretta');
-bindClick('btn-direct-eraser',()=>{
-  if(directSuppressEraserClick){ directSuppressEraserClick=false; return; }
-  setDirectTool('eraser');
-},'gomma diretta');
-bindClick('pen-debug-close',()=>setPenDebug(false),'diagnostica penna');
-(function initPenDebug(){
-  try{
-    const params=new URLSearchParams(location.search);
-    if(params.get('pen-debug')==='1') setPenDebug(true);
-  }catch(e){}
-  const btn=$('btn-direct-eraser');
-  if(btn&&btn.addEventListener){
-    let timer=null;
-    const cancel=()=>{ if(timer){clearTimeout(timer);timer=null;} };
-    btn.addEventListener('pointerdown',e=>{
-      if(e.pointerType==='mouse'&&e.button>0) return;
-      cancel();
-      timer=setTimeout(()=>{
-        timer=null; directSuppressEraserClick=true;
-        setPenDebug(!penDebugEnabled);
-      },650);
-    });
-    ['pointerup','pointercancel','pointerleave'].forEach(type=>
-      btn.addEventListener(type,cancel));
-  }
+bindClick('btn-direct-hand',()=>setDirectTool('hand',true),'mano');
+bindClick('btn-direct-pen',()=>setDirectTool('pen',true),'penna diretta');
+bindClick('btn-direct-eraser',()=>setDirectTool('eraser',true),'gomma diretta');
+(function initDirectSegmentedDrag(){
+  const seg=$('direct-segmented');
+  if(!seg||!seg.addEventListener) return;
+  let dragging=false;
+  const pick=e=>{
+    const r=seg.getBoundingClientRect();
+    if(!r.width) return;
+    const i=Math.max(0,Math.min(2,Math.floor((e.clientX-r.left)/r.width*3)));
+    setDirectTool(['hand','pen','eraser'][i],true);
+  };
+  seg.addEventListener('pointerdown',e=>{
+    if(e.pointerType==='mouse'&&e.button>0) return;
+    dragging=true;
+    try{ seg.setPointerCapture(e.pointerId); }catch(err){}
+  });
+  seg.addEventListener('pointermove',e=>{ if(dragging) pick(e); });
+  ['pointerup','pointercancel'].forEach(t=>
+    seg.addEventListener(t,()=>{ dragging=false; }));
 })();
 
 /* --- Overlay carta --- */
@@ -6293,14 +5901,7 @@ window.__scheda={openSheet,closeSheet,currentSheet:()=>currentSheet,setPage,shap
   ui:{toggleFullscreen,updateFullscreenUI,
     isFullscreen:()=>!!fullscreenElement()},
   direct:{setTool:setDirectTool,tool:()=>directTool,
-    effectiveTool:effectiveDirectTool,barrel:()=>directBarrelEraser,barrelHeld:()=>directBarrelHeld,
-    barrelSource:()=>directBarrelSource,
-    penButtonPressed:directPenButtonPressed,
-    hoverButtonSignal:directHoverButtonSignal,
-    contextMenu:directContextMenu,mouseButton:directMouseButton,
-    mouseMove:directMouseMove,keyButton:directKeyButton,
-    setPenDebug,penDebug:()=>penDebugEnabled,
-    debugLog:()=>penDebugLogLines.slice(),
+    effectiveTool:effectiveDirectTool,
     canvasFactor:directCanvasFactor,resizeCanvas:resizeDirectCanvas,
     contact:()=>directContactPointerId,labelsFor,
     targetAt:directTargetAt,targetSpec:directTargetSpec,

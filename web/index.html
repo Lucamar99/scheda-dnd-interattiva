@@ -42,8 +42,12 @@
     <button id="btn-p2" class="ctl-btn page-btn" aria-label="Pagina 2"><span class="page-full">Pagina 2</span><span class="page-short" aria-hidden="true">2</span></button>
   </div>
   <div class="glass-group glass-right" role="group" aria-label="Scrittura e schermo">
-    <button id="btn-direct-pen" class="ctl-btn direct-tool" title="Penna: scrivi direttamente sulla scheda, il testo va dove inizi a scrivere; tasto penna premuto = gomma temporanea" aria-label="Penna: scrivi direttamente sulla scheda, il testo va dove inizi a scrivere; tasto penna premuto, gomma temporanea" aria-pressed="false"><svg class="ctl-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16.8 3.8a2.1 2.1 0 0 1 3 0l.4.4a2.1 2.1 0 0 1 0 3L9.5 17.9 4 19.5l1.6-5.5Z"/><path d="m14.5 6 3.5 3.5"/></svg><span class="ctl-label">Penna</span></button>
-    <button id="btn-direct-eraser" class="ctl-btn direct-tool" title="Gomma: evidenzia lettere e tratti, cancella quando sollevi la penna. Tieni premuto per la diagnostica penna" aria-label="Gomma: evidenzia lettere e tratti, cancella quando sollevi la penna. Tieni premuto per la diagnostica penna" aria-pressed="false"><svg class="ctl-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7 20-3.2-3.2a2 2 0 0 1 0-2.8L13.6 4.2a2 2 0 0 1 2.8 0l3.4 3.4a2 2 0 0 1 0 2.8L12 18.2"/><path d="M7 20h13"/><path d="m8.5 11.5 4 4"/></svg><span class="ctl-label">Gomma</span></button>
+    <div id="direct-segmented" class="direct-segmented" role="group" aria-label="Strumento: Mano, Penna o Gomma" data-active="hand">
+      <span class="seg-thumb" aria-hidden="true"></span>
+      <button id="btn-direct-hand" class="ctl-btn seg-btn" data-tool="hand" title="Mano: tocchi normali sulle caselle" aria-label="Mano: tocchi normali sulle caselle" aria-pressed="true"><svg class="ctl-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12.5V6a1.6 1.6 0 0 1 3.2 0v5V4.8a1.6 1.6 0 0 1 3.2 0V11V5.6a1.6 1.6 0 0 1 3.2 0V12V7.4a1.6 1.6 0 0 1 3.2 0v6.1c0 4-2.6 6.5-6.3 6.5-3 0-4.6-1.2-6.1-3.7L5 12.6c-.5-.9-.2-1.9.6-2.3.7-.4 1.6-.1 2.1.6L8 12.5Z"/></svg><span class="ctl-label">Mano</span></button>
+      <button id="btn-direct-pen" class="ctl-btn seg-btn" data-tool="pen" title="Penna: scrivi direttamente sulla scheda, il testo va dove inizi a scrivere" aria-label="Penna: scrivi direttamente sulla scheda, il testo va dove inizi a scrivere" aria-pressed="false"><svg class="ctl-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16.8 3.8a2.1 2.1 0 0 1 3 0l.4.4a2.1 2.1 0 0 1 0 3L9.5 17.9 4 19.5l1.6-5.5Z"/><path d="m14.5 6 3.5 3.5"/></svg><span class="ctl-label">Penna</span></button>
+      <button id="btn-direct-eraser" class="ctl-btn seg-btn" data-tool="eraser" title="Gomma: evidenzia lettere e tratti, cancella quando sollevi la penna" aria-label="Gomma: evidenzia lettere e tratti, cancella quando sollevi la penna" aria-pressed="false"><svg class="ctl-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7 20-3.2-3.2a2 2 0 0 1 0-2.8L13.6 4.2a2 2 0 0 1 2.8 0l3.4 3.4a2 2 0 0 1 0 2.8L12 18.2"/><path d="M7 20h13"/><path d="m8.5 11.5 4 4"/></svg><span class="ctl-label">Gomma</span></button>
+    </div>
     <span class="glass-sep" aria-hidden="true"></span>
     <button id="btn-fullscreen" class="ctl-btn" title="Schermo intero" aria-label="Schermo intero" aria-pressed="false"><span class="fs-enter"><svg class="ctl-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15"/></svg></span><span class="fs-exit"><svg class="ctl-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v3.5A1.5 1.5 0 0 1 7.5 9H4M20 9h-3.5A1.5 1.5 0 0 1 15 7.5V4M15 20v-3.5A1.5 1.5 0 0 1 16.5 15H20M4 15h3.5A1.5 1.5 0 0 1 9 16.5V20"/></svg></span><span class="ctl-label fs-label">Schermo intero</span></button>
   </div>
@@ -97,12 +101,6 @@
   in Chrome/Samsung Internet.</p></noscript>
 </div>
 <button id="sheet-close-bottom" hidden aria-label="Chiudi dettaglio">Chiudi</button>
-<section id="pen-debug" hidden aria-label="Diagnostica penna">
-  <div class="pen-debug-head"><strong>Diagnostica penna</strong>
-    <button id="pen-debug-close" aria-label="Chiudi diagnostica penna">✕</button></div>
-  <p>Premi e rilascia il tasto laterale S Pen in hover e a contatto, poi riferisci le righe qui sotto. Se non compare nessun evento nuovo, prova a disattivare <strong>Impostazioni → Funzioni avanzate → S Pen → Air command → Apri Air command con il tasto Penna</strong>.</p>
-  <pre id="pen-debug-log" tabindex="0">In attesa di eventi penna…</pre>
-</section>
 <div id="sr-live" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
 <script src="app.js"></script>
 </body>
