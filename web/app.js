@@ -6182,21 +6182,21 @@ function diceCanvasSize(){
 }
 function diceRadius(w,h,qty){
   const base=Math.min(w,h)*(qty>6?0.075:qty>3?0.09:0.11);
-  return Math.max(30,Math.min(58,base));
+  return Math.max(38,Math.min(68,base*1.18));
 }
 function diceExclusions(R){
   const rects=[];
   const add=(el,pad)=>{if(!el)return;const r=el.getBoundingClientRect();
     if(r.width&&r.height)rects.push({x1:r.left-pad,y1:r.top-pad,x2:r.right+pad,y2:r.bottom+pad});};
-  document.querySelectorAll('#bar .glass-group').forEach(el=>add(el,R*0.55));
-  add(document.querySelector('.dice-panel'),R*0.75);
-  add($('dice-result'),R*0.4);
+  document.querySelectorAll('#bar .glass-group,#bar .glass-dock').forEach(el=>add(el,R));
+  add(document.querySelector('.dice-panel'),R);
+  add($('dice-result'),R*0.8);
   return rects;
 }
 function diceTargets(n,w,h,R){
   // Posizioni finali casuali sulla scheda, mai sotto controlli o capsula.
   const rects=diceExclusions(R);
-  const top=R+10,bottom=h-R-10,left=R+8,right=w-R-8;
+  const top=R+14,bottom=h-R-14,left=R+14,right=w-R-14;
   const free=(x,y)=>rects.every(r=>x<r.x1||x>r.x2||y<r.y1||y>r.y2);
   const out=[];let guard=0;
   while(out.length<n&&guard++<1200){
@@ -6210,7 +6210,7 @@ function diceTargets(n,w,h,R){
     const y=top+Math.random()*Math.max(1,bottom-top);
     if(free(x,y)&&out.every(o=>Math.hypot(o.x-x,o.y-y)>R*1.55))out.push({x,y});
   }
-  while(out.length<n)out.push({x:w/2+(out.length-(n-1)/2)*R*1.7,y:h*0.42});
+  while(out.length<n){const i=out.length;out.push({x:Math.min(right,Math.max(left,w/2+(i%3-1)*R*2.2)),y:Math.min(bottom,Math.max(top,h*0.30+Math.floor(i/3)*R*2.2))});}
   return out;
 }
 function diceRoll(){
@@ -6222,7 +6222,7 @@ function diceRoll(){
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   diceState.dice=targets.map((target,i)=>{
     const value=diceRandom(t.sides),face=geom.faces.find(f=>f.value===value);
-    const tu=[1,0,0],tn=DV.norm([0,0.24,0.971]),tv=DV.cross(tn,tu);
+    const tn=DV.norm([0,0.16,0.987]);let tu=[1,0,0];const tv=DV.norm(DV.cross(tn,tu));tu=DV.cross(tv,tn);
     return{type:t,geom,face,value,target,R,
       x:R+Math.random()*Math.max(1,w-2*R),y:-R-Math.random()*h*0.25,
       z:2.4+Math.random(),vx:(Math.random()-0.5)*420,
@@ -6252,9 +6252,9 @@ function diceStep(dt){
       if(Math.abs(d.vz)>1.6){d.vz=-d.vz*0.42;d.vx*=0.82;d.vy*=0.82;d.spin*=0.7;}
       else d.vz=0;}
     d.x+=d.vx*dt;d.y+=d.vy*dt;
-    const R=d.R,floorY=h-150-R;
-    if(d.x<R){d.x=R;d.vx=Math.abs(d.vx)*0.6;}
-    if(d.x>w-R){d.x=w-R;d.vx=-Math.abs(d.vx)*0.6;}
+    const R=d.R,panel=document.querySelector('.dice-panel'),floorY=(panel?panel.getBoundingClientRect().top:h)-R-12;
+    if(d.x<R+10){d.x=R+10;d.vx=Math.abs(d.vx)*0.6;}
+    if(d.x>w-R-10){d.x=w-R-10;d.vx=-Math.abs(d.vx)*0.6;}
     if(d.y>floorY){d.y=floorY;d.vy=-Math.abs(d.vy)*0.55;}
     if(d.t>0.75){ // assestamento verso il punto casuale assegnato
       d.vx+=(d.target.x-d.x)*9*dt;d.vy+=(d.target.y-d.y)*9*dt;
@@ -6327,14 +6327,14 @@ function diceGLInit(cv){
     const fs=`precision mediump float;varying vec3 vNor;varying vec2 vUv;
       uniform vec3 uColor;uniform sampler2D uTex;uniform float uLine;
       void main(){
-        if(uLine>0.5){gl_FragColor=vec4(1.0,0.98,0.92,0.38);return;}
+        if(uLine>0.5){gl_FragColor=vec4(0.08,0.03,0.03,0.34);return;}
         vec3 n=normalize(vNor);
         float dif=max(dot(n,normalize(vec3(-0.42,0.72,0.62))),0.0);
         float spec=pow(max(dot(reflect(-normalize(vec3(-0.42,0.72,0.62)),n),
-          vec3(0.0,0.0,1.0)),0.0),26.0)*0.28;
-        vec3 col=uColor*(0.42+0.68*dif)+spec;
+          vec3(0.0,0.0,1.0)),0.0),30.0)*0.10;
+        vec3 col=uColor*(0.36+0.66*dif)+spec;
         vec4 tex=texture2D(uTex,vUv);
-        col=mix(col,vec3(1.0,0.98,0.93),tex.a);
+        col=mix(col,vec3(1.0),smoothstep(0.25,0.75,tex.a));
         gl_FragColor=vec4(col,1.0);
       }`;
     const sh=(type,src)=>{const o=gl.createShader(type);
@@ -6357,20 +6357,22 @@ function diceGLInit(cv){
 }
 function diceAtlas(geom){
   const faces=geom.faces,cols=Math.ceil(Math.sqrt(faces.length)),
-    rows=Math.ceil(faces.length/cols),cell=160;
+    rows=Math.ceil(faces.length/cols),cell=256;
   const cv=document.createElement('canvas');
-  cv.width=cols*cell;cv.height=rows*cell;
+  // WebGL1: texture NPOT con mipmap = incompleta (alpha 1 ovunque,
+  // dado crema senza numeri). Atlante sempre potenza di due.
+  cv.width=1024;cv.height=1024;
   const ctx=cv.getContext('2d');ctx.clearRect(0,0,cv.width,cv.height);
   ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';
   faces.forEach((f,i)=>{
     const cx=(i%cols)*cell+cell/2,cy=Math.floor(i/cols)*cell+cell/2;
-    const fs=f.label.length>1?54:68;
+    const fs=f.label.length>1?92:118;
     ctx.font=`800 ${fs}px system-ui,Roboto,Arial,sans-serif`;
     ctx.fillText(f.label,cx,cy+2);
     if(f.label==='6'||f.label==='9'){
-      ctx.beginPath();ctx.arc(cx,cy+fs*0.66,6,0,Math.PI*2);ctx.fill();}
+      ctx.beginPath();ctx.arc(cx,cy+fs*0.66,10,0,Math.PI*2);ctx.fill();}
   });
-  return{cv,cols,rows};
+  return{cv,cols,rows,cell};
 }
 function diceGLBuffer(type,geom){
   if(diceGL.bufs[type])return diceGL.bufs[type];
@@ -6387,8 +6389,8 @@ function diceGLBuffer(type,geom){
     const col=fi%atlas.cols,row=Math.floor(fi/atlas.cols);
     const uvOf=i=>{
       const p=DV.sub(geom.verts[i],f.c);
-      const uu=0.5+DV.dot(p,f.u)/(2.35*fr),vv=0.5-DV.dot(p,f.v)/(2.35*fr);
-      return[(col+uu)/atlas.cols,(row+vv)/atlas.rows];};
+      const uu=0.5+DV.dot(p,f.u)/(2.05*fr),vv=0.5-DV.dot(p,f.v)/(2.05*fr);
+      return[(col+uu)*atlas.cell/1024,(row+vv)*atlas.cell/1024];};
     for(let k=1;k<idx.length-1;k++){
       for(const i of[idx[0],idx[k],idx[k+1]]){
         pos.push(...geom.verts[i]);nor.push(...f.n);uv.push(...uvOf(i));
@@ -6405,6 +6407,7 @@ function diceGLBuffer(type,geom){
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(arr),gl.STATIC_DRAW);return b;};
   const tex=gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D,tex);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,atlas.cv);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
@@ -6430,7 +6433,9 @@ function diceDrawShadows(w,h,dpr){
     ctx.beginPath();
     ctx.ellipse(d.x+d.R*0.10,d.y+d.R*0.66,
       d.R*(0.88-lift*0.22),d.R*0.24*(1-lift*0.3),0,0,Math.PI*2);
-    ctx.fillStyle=`rgba(28,22,16,${0.34-lift*0.20})`;ctx.fill();
+    ctx.fillStyle=`rgba(24,16,10,${0.46-lift*0.26})`;ctx.fill();
+    ctx.beginPath();ctx.ellipse(d.x+d.R*0.05,d.y+d.R*0.60,d.R*0.62,d.R*0.17,0,0,Math.PI*2);
+    ctx.fillStyle=`rgba(24,16,10,${0.30-lift*0.18})`;ctx.fill();
   }
 }
 function diceDraw(){
@@ -6460,13 +6465,13 @@ function diceDraw(){
       2*(qx*qy-qz*qw),1-2*(qx*qx+qz*qz),2*(qy*qz+qx*qw),
       2*(qx*qz+qy*qw),2*(qy*qz-qx*qw),1-2*(qx*qx+qy*qy)];
     const model=new Float32Array([
-      rot[0]*rad,rot[1]*rad,rot[2]*rad,0,
-      rot[3]*rad,rot[4]*rad,rot[5]*rad,0,
-      rot[6]*rad,rot[7]*rad,rot[8]*rad,0,
+      rot[0]*rad,rot[3]*rad,rot[6]*rad,0,
+      rot[1]*rad,rot[4]*rad,rot[7]*rad,0,
+      rot[2]*rad,rot[5]*rad,rot[8]*rad,0,
       xw,yw,zw,1]);
     gl.uniformMatrix4fv(diceGL.loc.uMvp,false,diceMatMul(proj,model));
-    gl.uniformMatrix3fv(diceGL.loc.uRot,false,new Float32Array(rot));
-    gl.uniform3fv(diceGL.loc.uColor,diceHslRgb(d.type.hue,0.62,0.40));
+    gl.uniformMatrix3fv(diceGL.loc.uRot,false,new Float32Array([rot[0],rot[3],rot[6],rot[1],rot[4],rot[7],rot[2],rot[5],rot[8]]));
+    gl.uniform3fv(diceGL.loc.uColor,diceHslRgb(d.type.hue,0.80,0.34));
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,buf.tex);
     gl.uniform1i(diceGL.loc.uTex,0);
     const bind=(loc,b,size)=>{gl.bindBuffer(gl.ARRAY_BUFFER,b);

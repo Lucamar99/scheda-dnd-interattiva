@@ -1128,14 +1128,14 @@ body.dice-open .glass-dock,body.dice-open #hint,body.dice-open #direct-status{di
   border:1px solid rgba(23,32,51,.10);background:rgba(255,255,255,.45);color:#172033;
   font:750 14.5px system-ui,Roboto,Arial,sans-serif;white-space:nowrap}
 #dice-types button.on{background:linear-gradient(160deg,#2b3550,#172033);color:#fff}
-.dice-controls{display:flex;gap:6px;align-items:center;margin-top:6px}
+.dice-controls{display:flex;gap:5px;min-width:0;align-items:center;margin-top:6px}
 .dice-stepper{display:flex;align-items:center;padding:2px;border-radius:999px;flex:0 0 auto;
   background:rgba(255,255,255,.45);border:1px solid rgba(23,32,51,.08);
   font:650 13px system-ui,Roboto,Arial,sans-serif}
 .dice-stepper button{width:34px;height:38px;border:0;border-radius:999px;cursor:pointer;
   background:transparent;color:#172033;font-size:18px;padding:0}
 .dice-stepper output{min-width:26px;text-align:center;font-weight:800;font-size:15px}
-#dice-roll{flex:1 1 auto;min-width:96px;min-height:44px;border:0;border-radius:999px;cursor:pointer;
+#dice-roll{flex:1 1 0;min-width:0;min-height:44px;border:0;border-radius:999px;cursor:pointer;
   background:linear-gradient(160deg,#b03a3f,#8f1f24);color:#fff;white-space:nowrap;padding:0 14px;
   font:800 16px system-ui,Roboto,Arial,sans-serif;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 8px 18px rgba(143,31,36,.32)}
