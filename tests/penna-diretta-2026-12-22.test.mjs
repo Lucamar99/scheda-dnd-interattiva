@@ -107,10 +107,10 @@ async function boot(store=new Map()){
      &&html.includes('id="btn-direct-eraser"')&&html.includes('<span class="ctl-label">Gomma</span>')
      &&html.includes('glass-group glass-left')&&html.includes('glass-dock')
      &&(html.match(/aria-pressed="false"/g)||[]).length>=4);
-  ok('schermo intero e diagnostica penna in markup',
+  ok('schermo intero in markup, niente diagnostica/tasto penna',
      html.includes('id="btn-fullscreen"')&&html.includes('Schermo intero')
-     &&html.includes('id="pen-debug"')&&html.includes('pen-debug-log')
-     &&html.includes('Apri Air command con il tasto Penna'));
+     &&!html.includes('pen-debug')&&!html.includes('tasto Penna')
+     &&!js.includes('directBarrel')&&!js.includes('penDebug'));
   ok('liquid glass solo controlli: capsule, blur limitato, fallback',
      css.includes('.glass-group')&&css.includes('backdrop-filter:blur(14px) saturate(165%)')
      &&css.includes('prefers-reduced-transparency')
@@ -130,7 +130,14 @@ async function boot(store=new Map()){
   ok('file unico rigenerato con penna/gomma, glass e fullscreen',
      single.includes('btn-direct-pen')&&single.includes('btn-direct-eraser')
      &&single.includes('btn-fullscreen')&&single.includes('glass-dock')
-     &&single.includes('pen-debug')&&single.includes('direct-ink'));
+     &&!single.includes('pen-debug')&&single.includes('direct-ink'));
+  ok('slider Mano/Penna/Gomma e controlli fluttuanti senza fasce',
+     html.includes('id="direct-segmented"')&&html.includes('btn-direct-hand')
+     &&html.includes('>Mano</span>')&&css.includes('.seg-thumb')
+     &&css.includes('translateX(200%)')
+     &&css.includes('#bar{\n  position:fixed;top:0;left:0;right:0')
+     &&css.includes('.glass-dock{\n  position:fixed')
+     &&!css.includes('padding-bottom:calc(74px'));
   ok('109 hotspot invariati',hotspots.length===109);
 }
 
@@ -370,88 +377,56 @@ async function boot(store=new Map()){
   api.closeSheet();
 }
 
-// ---------- H. Sollevamento, tasto S Pen, canvas nitido ----------
+// ---------- H. Sollevamento, niente tasto laterale, canvas nitido ----------
 {
-  ok('statico: gomma differita, barrel/eraser, canvas DPR×zoom',
+  ok('statico: gomma differita, canvas DPR×zoom, niente tasto laterale',
      js.includes('si cancellano quando sollevi la penna')
-     &&js.includes('(buttons&34)!==0')&&js.includes('e.button===5')
      &&js.includes('dpr*Math.max(1,scale||1)')
      &&js.includes('12000000')&&js.includes('quadraticCurveTo')
-     &&css.includes('.direct-tool.temporary'));
+     &&!js.includes('directBarrel')&&!css.includes('.direct-tool.temporary'));
   const app=await boot(); const {D,fire,pointer}=app;
   app.C().name='Valombra'; app.refreshLabels();
   D.setTool('eraser');
   fire('pointerdown',pointer('pointerdown','pen',250,29,{buttons:1}));
   fire('pointermove',pointer('pointermove','pen',264,29,{buttons:1}));
-  ok('gomma a contatto: scritta ferma, lettere solo evidenziate',
+  ok('gomma manuale a contatto: scritta ferma, lettere solo evidenziate',
      app.C().name==='Valombra'&&D.eraserGesture()?.pendingRects.length>0,
      app.C().name);
   fire('pointerup',pointer('pointerup','pen',264,29,{buttons:0,pressure:0}));
-  ok('gomma al sollevamento: cancella e ricentra una volta',
+  ok('gomma manuale al sollevamento: cancella e ricentra una volta',
      app.C().name==='Valom',app.C().name);
-  // Cancel: evidenziazione scartata.
   app.refreshLabels();
   fire('pointerdown',pointer('pointerdown','pen',250,29,{buttons:1}));
   fire('pointermove',pointer('pointermove','pen',264,29,{buttons:1}));
   fire('pointercancel',pointer('pointercancel','pen',264,29,{buttons:0,pressure:0}));
   ok('pointercancel gomma: valore intatto',app.C().name==='Valom',app.C().name);
-  D.setTool('eraser'); // esci
-  // Tasto prima del contatto, da tocchi normali.
-  fire('pointermove',pointer('pointermove','pen',250,29,
-    {button:-1,buttons:2,pressure:0}));
-  ok('tasto in hover: pronto ma gomma inattiva, pulsante non attivo',
-     D.effectiveTool()===null&&!D.barrel()&&D.barrelHeld()
+  D.setTool('hand',true);
+  ok('slider su Mano: tocchi normali, indicatore su hand',
+     D.effectiveTool()===null
+     &&app.el('direct-segmented').dataset.active==='hand'
+     &&app.el('btn-direct-hand').getAttribute('aria-pressed')==='true');
+  // Tasto laterale: nessun segnale attiva la gomma.
+  fire('pointermove',pointer('pointermove','pen',250,29,{button:-1,buttons:2,pressure:0}));
+  fire('pointermove',pointer('pointermove','pen',250,29,{button:5,buttons:32,pressure:0}));
+  fire('pointermove',pointer('pointermove','pen',250,29,{button:-1,buttons:1,pressure:0}));
+  ok('tasto laterale in hover non attiva nulla',
+     D.effectiveTool()===null
      &&app.el('btn-direct-eraser').getAttribute('aria-pressed')==='false');
   fire('pointerdown',pointer('pointerdown','pen',250,29,{button:0,buttons:3}));
   fire('pointermove',pointer('pointermove','pen',264,29,{button:-1,buttons:3}));
-  ok('gomma da tasto a contatto non sposta ancora la scritta',
-     app.C().name==='Valom');
-  fire('pointerup',pointer('pointerup','pen',264,29,
-    {button:0,buttons:2,pressure:0}));
-  ok('sollevamento punta cancella e spegne gomma, tasto resta tenuto',
-     app.C().name!=='Valom'&&D.effectiveTool()===null
-     &&!D.barrel()&&D.barrelHeld(),app.C().name);
-  fire('pointerdown',pointer('pointerdown','pen',250,29,{button:0,buttons:3}));
-  ok('riappoggio col tasto tenuto riattiva la gomma',D.barrel());
-  fire('pointerup',pointer('pointerup','pen',250,29,
-    {button:0,buttons:2,pressure:0}));
-  ok('secondo sollevamento spegne di nuovo la gomma',
-     !D.barrel()&&D.barrelHeld());
-  fire('pointermove',pointer('pointermove','pen',264,29,
-    {button:-1,buttons:0,pressure:0}));
-  ok('rilascio tasto torna ai tocchi normali',
-     D.effectiveTool()===null&&!D.barrel());
-  // Tasto durante tratto Penna, rilascio con punta ancora giù.
-  app.C().name='Valombra'; app.refreshLabels(); D.setTool('pen');
-  fire('pointerdown',pointer('pointerdown','pen',230,29,{button:0,buttons:1}));
-  fire('pointermove',pointer('pointermove','pen',250,29,{button:2,buttons:3}));
-  fire('pointermove',pointer('pointermove','pen',264,29,{button:-1,buttons:3}));
-  ok('tasto durante tratto: gomma temporanea, scritta ancora ferma',
-     D.effectiveTool()==='eraser'&&app.C().name==='Valombra');
-  fire('pointermove',pointer('pointermove','pen',264,29,{button:-1,buttons:1}));
-  ok('rilascio tasto a punta giù ferma la gomma senza cancellare ancora',
-     D.effectiveTool()==='pen'&&!D.barrel()&&!D.barrelHeld()
-     &&app.C().name==='Valombra');
-  fire('pointermove',pointer('pointermove','pen',292,29,{button:-1,buttons:1}));
-  fire('pointerup',pointer('pointerup','pen',264,29,{button:0,buttons:0,pressure:0}));
-  ok('cancellazione in attesa applicata solo al sollevamento finale',
-     app.C().name==='Valom',app.C().name);
-  // Segnale eraser 32 e dito che non attiva.
-  fire('pointermove',pointer('pointermove','pen',250,29,
-    {button:5,buttons:32,pressure:0}));
-  ok('buttons eraser 32 in hover: tenuto ma inattivo',D.effectiveTool()==='pen'&&!D.barrel()&&D.barrelHeld());
-  fire('pointermove',pointer('pointermove','pen',250,29,
-    {button:-1,buttons:0,pressure:0}));
-  fire('pointermove',pointer('pointermove','touch',250,29,
-    {button:2,buttons:2,pressure:0.5}));
-  ok('dito con buttons 2 non attiva gomma da tasto',
-     D.effectiveTool()==='pen'&&!D.barrel());
-  let prevented=false;
+  fire('pointerup',pointer('pointerup','pen',264,29,{button:0,buttons:2,pressure:0}));
+  ok('tasto laterale a contatto non cancella',app.C().name==='Valom',app.C().name);
+  D.setTool('pen',true);
+  ok('slider su Penna: indicatore e aria-pressed coerenti',
+     D.effectiveTool()==='pen'
+     &&app.el('direct-segmented').dataset.active==='pen'
+     &&app.el('btn-direct-pen').getAttribute('aria-pressed')==='true');
+  D.setTool('eraser',true);
+  ok('slider su Gomma: indicatore e aria-pressed coerenti',
+     D.effectiveTool()==='eraser'
+     &&app.el('direct-segmented').dataset.active==='eraser');
+  D.setTool('hand',true);
   const stage=app.els.get('stage');
-  (stage.listeners.contextmenu||[]).forEach(fn=>fn(
-    {pointerType:'pen',button:2,buttons:3,preventDefault(){prevented=true}}));
-  ok('contextmenu penna col tasto soppresso',prevented);
-  D.setTool('pen');
   // Canvas: DPR e zoom aumentano backing store, con tetto pixel.
   app.sandbox.devicePixelRatio=2; D.resizeCanvas();
   const canvas=app.el('direct-ink'), v=D.view();
@@ -487,7 +462,7 @@ async function boot(store=new Map()){
   D.setTool('pen');
 }
 
-// ---------- I. Inserimento ancorato, tasto Chrome Android, glass ----------
+// ---------- I. Inserimento ancorato, slider, glass ----------
 {
   const app=await boot(); const {D,api,fire,pointer}=app;
   const texts=[]; D.setRecognizerForTest(async()=>({text:texts.shift()||''}));
@@ -530,69 +505,7 @@ async function boot(store=new Map()){
   D.setTool('pen');
 }
 {
-  const app=await boot(); const {D,fire,pointer}=app;
-  app.C().name='Valombra'; app.refreshLabels(); D.setTool('pen');
-  // Hover buttons=1 pressione 0 = tasto tenuto su Chrome Android.
-  fire('pointermove',pointer('pointermove','pen',250,29,
-    {button:-1,buttons:1,pressure:0}));
-  ok('hover penna buttons=1: tasto tenuto, gomma inattiva',
-     !D.barrel()&&D.barrelHeld()&&D.barrelSource()==='hover1'&&D.effectiveTool()==='pen',
-     D.barrelSource()+' '+D.effectiveTool()+' '+D.debugLog().slice(-3).join(' | '));
-  fire('pointerdown',pointer('pointerdown','pen',250,29,
-    {button:0,buttons:1,pressure:.6}));
-  fire('pointermove',pointer('pointermove','pen',264,29,
-    {button:-1,buttons:1,pressure:.6}));
-  ok('contatto buttons=1 non spegne gomma da hover, scritta ferma',
-     D.barrel()&&app.C().name==='Valombra');
-  D.mouseButton({type:'mouseup',button:2,buttons:0,clientX:264,clientY:29,
-    preventDefault(){}});
-  ok('mouseup destro di compatibilità a punta giù non spegne la gomma',
-     D.barrel()&&D.barrelHeld());
-  fire('pointerup',pointer('pointerup','pen',264,29,
-    {button:0,buttons:1,pressure:0}));
-  ok('sollevamento cancella e spegne gomma, tasto ancora tenuto',
-     app.C().name!=='Valombra'&&!D.barrel()&&D.barrelHeld(),app.C().name);
-  fire('pointermove',pointer('pointermove','pen',264,29,
-    {button:-1,buttons:0,pressure:0}));
-  ok('hover buttons=0 rilascia il tasto tenuto',
-     !D.barrel()&&!D.barrelHeld()&&D.effectiveTool()==='pen');
-  // Nessun pointerdown punta: primo move a pressione = contatto.
-  app.C().name='Valombra'; app.refreshLabels();
-  fire('pointermove',pointer('pointermove','pen',250,29,
-    {button:-1,buttons:1,pressure:0}));
-  fire('pointermove',pointer('pointermove','pen',256,29,
-    {button:-1,buttons:1,pressure:.6}));
-  ok('contatto da solo move a pressione attiva gomma da tasto',
-     D.barrel()&&app.C().name==='Valombra');
-  fire('pointerup',pointer('pointerup','pen',256,29,
-    {button:0,buttons:1,pressure:0}));
-  ok('sollevamento dopo contatto-move cancella e spegne gomma',
-     app.C().name!=='Valombra'&&!D.barrel()&&D.barrelHeld(),app.C().name);
-  fire('pointermove',pointer('pointermove','pen',256,29,
-    {button:-1,buttons:0,pressure:0}));
-  // Contextmenu dopo penna recente; mouse destro fuori contesto no.
-  let prevented=false;
-  const handled=D.contextMenu({pointerType:'mouse',button:2,buttons:2,
-    clientX:600,clientY:100,preventDefault(){prevented=true}});
-  ok('contextmenu senza contatto: tasto tenuto, gomma inattiva',
-     handled&&prevented&&!D.barrel()&&D.barrelHeld()&&D.barrelSource()==='contextmenu');
-  D.mouseButton({type:'mouseup',button:2,buttons:0,clientX:600,clientY:100,
-    preventDefault(){}});
-  ok('mouseup destro rilascia ripiego contextmenu',!D.barrel()&&!D.barrelHeld());
-  D.setPenDebug(true);
-  ok('diagnostica penna mostra eventi registrati',
-     D.penDebug()&&D.debugLog().some(x=>x.includes('contextmenu'))
-     &&app.el('pen-debug').hidden===false);
-  D.setPenDebug(false); D.setTool('pen');
-}
-{
   const app=await boot(); const {D}=app;
-  // Nessuna penna recente, nessun tool: tasto destro normale libero.
-  let prevented=false;
-  const handled=D.contextMenu({pointerType:'mouse',button:2,buttons:2,
-    clientX:600,clientY:100,preventDefault(){prevented=true}});
-  ok('mouse destro fuori contesto non attiva gomma né viene bloccato',
-     !handled&&!prevented&&!D.barrel());
   // Fullscreen mock: entra, stato, esce.
   const doc=app.sandbox.document;
   doc.fullscreenElement=null; doc.fullscreenEnabled=true;
