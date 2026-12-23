@@ -1146,32 +1146,17 @@ function focusHotspot(id){
    con Range ogni etichetta a ogni stepper/cambio pagina: si
    misura solo ciò che è cambiato (testo/casella/larghezza). */
 
-/* Fit deterministico celle Armi: misura canvas (non Range, che su
-   testo tagliato da overflow può mentire), wrap max 2 righe dentro
-   colonna E altezza riga stampata. Abbreviazione solo note se serve,
-   line-clamp CSS come ultima risorsa: mai overlap. */
+/* Fit celle Armi: UNA riga per cella, mai wrap (le seconde righe
+   venivano attraversate dalle linee stampate). Abbreviazioni sempre
+   attive per danno/note/nomi lunghi, misura canvas conservativa:
+   font fallback largo (Arial 600, non il condensed reale) + 12%
+   di margine, testo entro colonna-8%. Ellipsis CSS solo ultima
+   risorsa. Altezza cella = riga stampata, centrata verticalmente. */
 const weaponMeasureCtx = (()=>{ try{ return document.createElement('canvas').getContext('2d'); }catch(e){ return null; } })();
-function weaponWrapLines(text, px, maxW){
-  const ctx=weaponMeasureCtx; if(!ctx) return [text];
-  ctx.font=`500 ${px}px 'Roboto Condensed','Arial Narrow',Roboto,system-ui,sans-serif`;
-  const width=t=>ctx.measureText(t).width*1.03;
-  const lines=[]; let line='';
-  const pushWord=w=>{
-    while(width(w)>maxW && w.length>1){ // parola lunghissima: spezza
-      let n=w.length-1; while(n>1 && width(w.slice(0,n))>maxW) n--;
-      if(line){ lines.push(line); line=''; }
-      lines.push(w.slice(0,n)); w=w.slice(n);
-    }
-    if(!line) line=w;
-    else if(width(line+' '+w)<=maxW) line+=' '+w;
-    else { lines.push(line); line=w; }
-  };
-  String(text).split(/\s+/).filter(Boolean).forEach(pushWord);
-  if(line) lines.push(line);
-  return lines.length?lines:[''];
-}
-function abbreviateWeaponNotes(t){
+function abbreviateWeaponText(t){
   return String(t)
+    .replace(/marchio del cacciatore/gi,'Marchio Cacc.')
+    .replace(/rallentamento/gi,'Rallent.').replace(/vessazione/gi,'Vessaz.')
     .replace(/concentrazione/gi,'conc.').replace(/gittata/gi,'gitt.')
     .replace(/perforanti/gi,'perf.').replace(/taglienti/gi,'tagl.')
     .replace(/contundenti/gi,'cont.').replace(/leggera/gi,'legg.')
@@ -1179,29 +1164,24 @@ function abbreviateWeaponNotes(t){
     .replace(/versatile/gi,'vers.').replace(/a ogni colpo/gi,'/colpo')
     .replace(/\s+/g,' ').trim();
 }
+function weaponTextWidth(text, px){
+  const ctx=weaponMeasureCtx;
+  if(!ctx) return text.length*px*0.62*1.12; // fallback largo
+  ctx.font=`600 ${px}px Arial,Helvetica,Roboto,system-ui,sans-serif`;
+  return ctx.measureText(text).width*1.12; // margine extra 12%
+}
 function fitWeaponCell(l, fs){
-  const bw=l.w*fs-4, bh=l.h*fs*(2365/1843)-2;
-  const maxPx=l.size*fs, minPx=6.4*fs;
-  const isNotes=/^weapon:\d+:notes$/.test(l.meta||'');
-  const candidates=[String(l.text)];
-  const abbr=abbreviateWeaponNotes(l.text);
-  if(isNotes && abbr!==candidates[0]) candidates.push(abbr);
-  for(const text of candidates){
-    // binary search: più grande px con <=2 righe e altezza nella riga
-    let lo=minPx, hi=maxPx, best=null;
-    for(let i=0;i<14;i++){
-      const px=(lo+hi)/2;
-      const lines=weaponWrapLines(text,px,bw);
-      const fits=lines.length<=2 && lines.length*px*0.92<=bh;
-      if(fits){ best=px; lo=px; } else hi=px;
-    }
-    if(best) return {text, px:best};
-    // anche al minimo leggibile? prova esattamente minPx
-    const lines=weaponWrapLines(text,minPx,bw);
-    if(lines.length<=2 && lines.length*minPx*0.92<=bh) return {text, px:minPx};
+  const maxW=l.w*fs*0.92; // entro colonna-8%
+  const maxPx=l.size*fs, minPx=6.0*fs;
+  const text=abbreviateWeaponText(l.text);
+  if(weaponTextWidth(text,maxPx)<=maxW) return {text, px:maxPx};
+  if(weaponTextWidth(text,minPx)>maxW) return {text, px:minPx}; // ellipsis CSS
+  let lo=minPx, hi=maxPx;
+  for(let i=0;i<16;i++){
+    const px=(lo+hi)/2;
+    if(weaponTextWidth(text,px)<=maxW) lo=px; else hi=px;
   }
-  // Ultima risorsa: abbreviato al minimo, CSS line-clamp 2 con ellipsis.
-  return {text:candidates[candidates.length-1], px:minPx};
+  return {text, px:lo};
 }
 
 let labelsKey = '', charVersion = 0, currentLabels = [];
