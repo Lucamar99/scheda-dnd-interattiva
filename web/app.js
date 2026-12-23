@@ -6136,6 +6136,23 @@ function diceGeometry(type){
     const v=DV.cross(n,u);
     return{idx,c,n,u,v,label:labels[i%labels.length],value:i};
   });
+  // Numerazione da dado vero: facce opposte sommano a lati+1.
+  if(type!=='d4'){
+    const used=new Set();let low=1;
+    for(let i=0;i<faceData.length;i++){
+      if(used.has(i))continue;
+      let opp=-1,best=1;
+      for(let j=0;j<faceData.length;j++){
+        if(j===i||used.has(j))continue;
+        const d=DV.dot(faceData[i].n,faceData[j].n);
+        if(d<best){best=d;opp=j;}
+      }
+      const hi=sides+1-low;
+      faceData[i].value=low-1;faceData[i].label=labels[low-1];used.add(i);
+      if(opp>=0&&best<-0.9){faceData[opp].value=hi-1;faceData[opp].label=labels[hi-1];used.add(opp);}
+      low++;
+    }
+  }
   const g={verts,faces:faceData};
   diceState.geom[type]=g;return g;
 }
@@ -6167,20 +6184,33 @@ function diceRadius(w,h,qty){
   const base=Math.min(w,h)*(qty>6?0.075:qty>3?0.09:0.11);
   return Math.max(30,Math.min(58,base));
 }
+function diceExclusions(R){
+  const rects=[];
+  const add=(el,pad)=>{if(!el)return;const r=el.getBoundingClientRect();
+    if(r.width&&r.height)rects.push({x1:r.left-pad,y1:r.top-pad,x2:r.right+pad,y2:r.bottom+pad});};
+  document.querySelectorAll('#bar .glass-group').forEach(el=>add(el,R*0.55));
+  add(document.querySelector('.dice-panel'),R*0.75);
+  add($('dice-result'),R*0.4);
+  return rects;
+}
 function diceTargets(n,w,h,R){
-  // Posizioni finali casuali sulla scheda, lontane da capsula e risultato.
-  const panelH=118,top=R+54,bottom=h-panelH-R,left=R+8,right=w-R-8;
+  // Posizioni finali casuali sulla scheda, mai sotto controlli o capsula.
+  const rects=diceExclusions(R);
+  const top=R+10,bottom=h-R-10,left=R+8,right=w-R-8;
+  const free=(x,y)=>rects.every(r=>x<r.x1||x>r.x2||y<r.y1||y>r.y2);
   const out=[];let guard=0;
-  while(out.length<n&&guard++<600){
+  while(out.length<n&&guard++<1200){
     const x=left+Math.random()*Math.max(1,right-left);
     const y=top+Math.random()*Math.max(1,bottom-top);
-    if(out.every(o=>Math.hypot(o.x-x,o.y-y)>R*2.2))out.push({x,y});
+    if(free(x,y)&&out.every(o=>Math.hypot(o.x-x,o.y-y)>R*2.15))out.push({x,y});
   }
-  while(out.length<n){ // ripiego a griglia con jitter se lo schermo è stretto
-    const i=out.length,cols=Math.ceil(Math.sqrt(n));
-    out.push({x:left+(right-left)*((i%cols)+0.5)/cols,
-      y:top+Math.max(1,bottom-top)*(Math.floor(i/cols)+0.5)/Math.ceil(n/cols)});
+  guard=0;
+  while(out.length<n&&guard++<1200){ // schermo stretto: rilassa solo la distanza
+    const x=left+Math.random()*Math.max(1,right-left);
+    const y=top+Math.random()*Math.max(1,bottom-top);
+    if(free(x,y)&&out.every(o=>Math.hypot(o.x-x,o.y-y)>R*1.55))out.push({x,y});
   }
+  while(out.length<n)out.push({x:w/2+(out.length-(n-1)/2)*R*1.7,y:h*0.42});
   return out;
 }
 function diceRoll(){
@@ -6191,8 +6221,8 @@ function diceRoll(){
   const targets=diceTargets(diceState.qty,w,h,R);
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   diceState.dice=targets.map((target,i)=>{
-    const value=diceRandom(t.sides),face=geom.faces[value];
-    const tu=[1,0,0],tn=t.id==='d4'?DV.norm([0,0.55,0.835]):[0,0,1],tv=DV.cross(tn,tu);
+    const value=diceRandom(t.sides),face=geom.faces.find(f=>f.value===value);
+    const tu=[1,0,0],tn=DV.norm([0,0.24,0.971]),tv=DV.cross(tn,tu);
     return{type:t,geom,face,value,target,R,
       x:R+Math.random()*Math.max(1,w-2*R),y:-R-Math.random()*h*0.25,
       z:2.4+Math.random(),vx:(Math.random()-0.5)*420,
@@ -6222,7 +6252,7 @@ function diceStep(dt){
       if(Math.abs(d.vz)>1.6){d.vz=-d.vz*0.42;d.vx*=0.82;d.vy*=0.82;d.spin*=0.7;}
       else d.vz=0;}
     d.x+=d.vx*dt;d.y+=d.vy*dt;
-    const R=d.R,floorY=h-118-R;
+    const R=d.R,floorY=h-150-R;
     if(d.x<R){d.x=R;d.vx=Math.abs(d.vx)*0.6;}
     if(d.x>w-R){d.x=w-R;d.vx=-Math.abs(d.vx)*0.6;}
     if(d.y>floorY){d.y=floorY;d.vy=-Math.abs(d.vy)*0.55;}
@@ -6276,44 +6306,221 @@ function diceFinish(){
   logRoll({label:'Dadi '+diceFormula(),total,
     detail:labels.join(' + ')+(diceState.mod?` ${diceState.mod>0?'+':'−'} ${Math.abs(diceState.mod)}`:'')});
 }
+/* Renderer WebGL vero: poliedri con numeri come texture ancorate
+   al piano di ogni faccia (mai testo piatto sopra il dado).
+   Camera prospettica, depth test, backface culling, luce
+   direzionale. Ombre su canvas 2D separato, a contatto. */
+const diceGL={gl:null,prog:null,bufs:{},failed:false};
+function diceHslRgb(h,sat,li){
+  const c=(1-Math.abs(2*li-1))*sat,x=c*(1-Math.abs((h/60)%2-1)),m=li-c/2;
+  const seg=[[c,x,0],[x,c,0],[0,c,x],[0,x,c],[x,0,c],[c,0,x]][Math.floor(h/60)%6];
+  return[seg[0]+m,seg[1]+m,seg[2]+m];
+}
+function diceGLInit(cv){
+  if(diceGL.gl||diceGL.failed)return diceGL.gl;
+  try{
+    const gl=cv.getContext('webgl',{alpha:true,antialias:true,depth:true});
+    if(!gl)throw new Error('no webgl');
+    const vs=`attribute vec3 aPos;attribute vec3 aNor;attribute vec2 aUv;
+      uniform mat4 uMvp;uniform mat3 uRot;varying vec3 vNor;varying vec2 vUv;
+      void main(){vNor=uRot*aNor;vUv=aUv;gl_Position=uMvp*vec4(aPos,1.0);}`;
+    const fs=`precision mediump float;varying vec3 vNor;varying vec2 vUv;
+      uniform vec3 uColor;uniform sampler2D uTex;uniform float uLine;
+      void main(){
+        if(uLine>0.5){gl_FragColor=vec4(1.0,0.98,0.92,0.38);return;}
+        vec3 n=normalize(vNor);
+        float dif=max(dot(n,normalize(vec3(-0.42,0.72,0.62))),0.0);
+        float spec=pow(max(dot(reflect(-normalize(vec3(-0.42,0.72,0.62)),n),
+          vec3(0.0,0.0,1.0)),0.0),26.0)*0.28;
+        vec3 col=uColor*(0.42+0.68*dif)+spec;
+        vec4 tex=texture2D(uTex,vUv);
+        col=mix(col,vec3(1.0,0.98,0.93),tex.a);
+        gl_FragColor=vec4(col,1.0);
+      }`;
+    const sh=(type,src)=>{const o=gl.createShader(type);
+      gl.shaderSource(o,src);gl.compileShader(o);
+      if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))
+        throw new Error(gl.getShaderInfoLog(o));return o;};
+    const prog=gl.createProgram();
+    gl.attachShader(prog,sh(gl.VERTEX_SHADER,vs));
+    gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,fs));
+    gl.linkProgram(prog);
+    if(!gl.getProgramParameter(prog,gl.LINK_STATUS))
+      throw new Error(gl.getProgramInfoLog(prog));
+    diceGL.gl=gl;diceGL.prog=prog;
+    diceGL.loc={};
+    for(const n of['aPos','aNor','aUv'])diceGL.loc[n]=gl.getAttribLocation(prog,n);
+    for(const n of['uMvp','uRot','uColor','uTex','uLine'])
+      diceGL.loc[n]=gl.getUniformLocation(prog,n);
+  }catch(e){diceGL.failed=true;diceGL.gl=null;}
+  return diceGL.gl;
+}
+function diceAtlas(geom){
+  const faces=geom.faces,cols=Math.ceil(Math.sqrt(faces.length)),
+    rows=Math.ceil(faces.length/cols),cell=160;
+  const cv=document.createElement('canvas');
+  cv.width=cols*cell;cv.height=rows*cell;
+  const ctx=cv.getContext('2d');ctx.clearRect(0,0,cv.width,cv.height);
+  ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';
+  faces.forEach((f,i)=>{
+    const cx=(i%cols)*cell+cell/2,cy=Math.floor(i/cols)*cell+cell/2;
+    const fs=f.label.length>1?54:68;
+    ctx.font=`800 ${fs}px system-ui,Roboto,Arial,sans-serif`;
+    ctx.fillText(f.label,cx,cy+2);
+    if(f.label==='6'||f.label==='9'){
+      ctx.beginPath();ctx.arc(cx,cy+fs*0.66,6,0,Math.PI*2);ctx.fill();}
+  });
+  return{cv,cols,rows};
+}
+function diceGLBuffer(type,geom){
+  if(diceGL.bufs[type])return diceGL.bufs[type];
+  const gl=diceGL.gl,atlas=diceAtlas(geom);
+  const pos=[],nor=[],uv=[],lines=[];
+  const edgeSeen=new Set();
+  geom.faces.forEach((f,fi)=>{
+    let idx=[...f.idx];
+    // Winding coerente verso l'esterno per il backface culling.
+    const a=geom.verts[idx[0]],b=geom.verts[idx[1]],c=geom.verts[idx[2]];
+    const wn=DV.cross(DV.sub(b,a),DV.sub(c,a));
+    if(DV.dot(wn,f.n)<0)idx.reverse();
+    const fr=Math.max(...idx.map(i=>DV.len(DV.sub(geom.verts[i],f.c))))||1;
+    const col=fi%atlas.cols,row=Math.floor(fi/atlas.cols);
+    const uvOf=i=>{
+      const p=DV.sub(geom.verts[i],f.c);
+      const uu=0.5+DV.dot(p,f.u)/(2.35*fr),vv=0.5-DV.dot(p,f.v)/(2.35*fr);
+      return[(col+uu)/atlas.cols,(row+vv)/atlas.rows];};
+    for(let k=1;k<idx.length-1;k++){
+      for(const i of[idx[0],idx[k],idx[k+1]]){
+        pos.push(...geom.verts[i]);nor.push(...f.n);uv.push(...uvOf(i));
+      }
+    }
+    for(let k=0;k<idx.length;k++){
+      const i=idx[k],j=idx[(k+1)%idx.length],key=Math.min(i,j)+'-'+Math.max(i,j);
+      if(edgeSeen.has(key))continue;edgeSeen.add(key);
+      lines.push(...geom.verts[i],...geom.verts[j]);
+    }
+  });
+  const mk=(arr)=>{const b=gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,b);
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(arr),gl.STATIC_DRAW);return b;};
+  const tex=gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D,tex);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,atlas.cv);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  const buf={pos:mk(pos),nor:mk(nor),uv:mk(uv),lines:mk(lines),
+    count:pos.length/3,lineCount:lines.length/3,tex};
+  diceGL.bufs[type]=buf;return buf;
+}
+function diceMatMul(a,b){const o=new Float32Array(16);
+  for(let c=0;c<4;c++)for(let r=0;r<4;r++){
+    let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s;}return o;}
+function diceDrawShadows(w,h,dpr){
+  const cv=$('dice-shadow');if(!cv)return;
+  if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){
+    cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);}
+  const ctx=cv.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,w,h);
+  for(const d of diceState.dice){
+    if(d.delay>0)continue;
+    const lift=Math.min(1,d.z/2.2);
+    ctx.beginPath();
+    ctx.ellipse(d.x+d.R*0.10,d.y+d.R*0.66,
+      d.R*(0.88-lift*0.22),d.R*0.24*(1-lift*0.3),0,0,Math.PI*2);
+    ctx.fillStyle=`rgba(28,22,16,${0.34-lift*0.20})`;ctx.fill();
+  }
+}
 function diceDraw(){
   const{cv,w,h,dpr}=diceCanvasSizeCache||diceCanvasSize();
-  const ctx=cv.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);
-  ctx.clearRect(0,0,w,h); // niente tavolo: sotto c'è la scheda vera
-  const camDir=DV.norm([0,-0.5,0.86]),light=DV.norm([-0.45,-0.55,0.7]);
+  diceDrawShadows(w,h,dpr);
+  const gl=diceGLInit(cv);
+  if(!gl){diceDrawFallback(cv,w,h,dpr);return;}
+  gl.viewport(0,0,cv.width,cv.height);
+  gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);
+  gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+  gl.useProgram(diceGL.prog);
+  const aspect=w/h,fov=32*Math.PI/180,dist=7;
+  const f=1/Math.tan(fov/2),near=0.1,far=30;
+  const proj=new Float32Array([f/aspect,0,0,0, 0,f,0,0,
+    0,0,(far+near)/(near-far),-1, 0,0,2*far*near/(near-far),0]);
+  const worldH=2*dist*Math.tan(fov/2);
   const order=[...diceState.dice].filter(d=>d.delay<=0).sort((a,b)=>a.y-b.y);
   for(const d of order){
-    const R=d.R,lift=d.z*R*0.85,cy=d.y-lift;
-    ctx.save();
-    ctx.beginPath();
-    ctx.ellipse(d.x+R*0.14,d.y+R*0.62,R*(0.8+d.z*0.10),R*0.30*(0.8+d.z*0.10),0,0,Math.PI*2);
-    ctx.fillStyle=`rgba(30,25,18,${Math.max(0.10,0.34-d.z*0.07)})`;ctx.fill();
-    ctx.restore();
-    const verts=d.geom.verts.map(v=>{
-      const r=diceQuatRot(d.q,v);
-      return[d.x+r[0]*R*0.92,cy+(r[1]*0.58-r[2])*R*0.92];});
+    const buf=diceGLBuffer(d.type.id,d.geom);
+    const rad=d.R/h*worldH;
+    const xw=(d.x/w-0.5)*worldH*aspect;
+    const yw=(0.5-d.y/h)*worldH+d.z*rad*0.85;
+    const zw=-dist+d.z*rad*0.45;
+    const q=d.q,[qw,qx,qy,qz]=q;
+    const rot=[1-2*(qy*qy+qz*qz),2*(qx*qy+qz*qw),2*(qx*qz-qy*qw),
+      2*(qx*qy-qz*qw),1-2*(qx*qx+qz*qz),2*(qy*qz+qx*qw),
+      2*(qx*qz+qy*qw),2*(qy*qz-qx*qw),1-2*(qx*qx+qy*qy)];
+    const model=new Float32Array([
+      rot[0]*rad,rot[1]*rad,rot[2]*rad,0,
+      rot[3]*rad,rot[4]*rad,rot[5]*rad,0,
+      rot[6]*rad,rot[7]*rad,rot[8]*rad,0,
+      xw,yw,zw,1]);
+    gl.uniformMatrix4fv(diceGL.loc.uMvp,false,diceMatMul(proj,model));
+    gl.uniformMatrix3fv(diceGL.loc.uRot,false,new Float32Array(rot));
+    gl.uniform3fv(diceGL.loc.uColor,diceHslRgb(d.type.hue,0.62,0.40));
+    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,buf.tex);
+    gl.uniform1i(diceGL.loc.uTex,0);
+    const bind=(loc,b,size)=>{gl.bindBuffer(gl.ARRAY_BUFFER,b);
+      gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,0,0);};
+    bind(diceGL.loc.aPos,buf.pos,3);bind(diceGL.loc.aNor,buf.nor,3);
+    bind(diceGL.loc.aUv,buf.uv,2);
+    gl.uniform1f(diceGL.loc.uLine,0);
+    gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1,1);
+    gl.drawArrays(gl.TRIANGLES,0,buf.count);
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    bind(diceGL.loc.aPos,buf.lines,3);
+    gl.uniform1f(diceGL.loc.uLine,1);
+    gl.drawArrays(gl.LINES,0,buf.lineCount);
+  }
+}
+function diceDrawFallback(cv,w,h,dpr){
+  // Senza WebGL: proiezione ortografica corretta, numeri piccoli
+  // solo sulle facce ben rivolte alla camera.
+  const ctx=cv.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,w,h);
+  const light=DV.norm([-0.42,0.72,0.62]);
+  for(const d of diceState.dice){
+    if(d.delay>0)continue;
+    const cy=d.y-d.z*d.R*0.85;
+    const verts=d.geom.verts.map(v=>{const r=diceQuatRot(d.q,v);
+      const sc=1/(1-r[2]*0.10);
+      return[d.x+r[0]*d.R*sc,cy-r[1]*d.R*sc];});
     const faces=d.geom.faces.map(f=>{
-      const n=diceQuatRot(d.q,f.n),c=diceQuatRot(d.q,f.c);
-      return{f,n,c,depth:DV.dot(c,camDir),vis:DV.dot(n,camDir)};})
-      .filter(x=>x.vis>0.015).sort((a,b)=>a.depth-b.depth);
-    for(const{f,n,c,vis}of faces){
+      const n=diceQuatRot(d.q,f.n);
+      return{f,n,vis:n[2]};}).filter(x=>x.vis>0.02)
+      .sort((a,b)=>a.vis-b.vis);
+    for(const{f,n,vis}of faces){
       const pts=f.idx.map(i=>verts[i]);
       const shade=0.5+0.5*Math.max(0,DV.dot(n,light));
       ctx.beginPath();
       pts.forEach((pt,i)=>i?ctx.lineTo(pt[0],pt[1]):ctx.moveTo(pt[0],pt[1]));
       ctx.closePath();
-      ctx.fillStyle=`hsl(${d.type.hue} 58% ${18+shade*30}%)`;ctx.fill();
-      ctx.lineJoin='round';ctx.lineWidth=1.4;
-      ctx.strokeStyle='rgba(255,255,255,.40)';ctx.stroke();
-      if(vis>0.42){ // numero sempre dritto e leggibile, mai specchiato
-        const px=d.x+c[0]*R*0.92,py=cy+(c[1]*0.58-c[2])*R*0.92;
-        const fs=R*(f.label.length>1?0.42:0.52)*Math.min(1,vis+0.25);
-        ctx.font=`800 ${fs}px system-ui,Roboto,Arial,sans-serif`;
-        ctx.textAlign='center';ctx.textBaseline='middle';
-        ctx.fillStyle='rgba(0,0,0,.35)';ctx.fillText(f.label,px+1,py+1.5);
-        ctx.fillStyle='#fff8ea';ctx.fillText(f.label,px,py);
-        if((f.label==='6'||f.label==='9')&&d.type.id!=='d%'){
-          ctx.beginPath();ctx.arc(px,py+fs*0.62,Math.max(1.6,fs*0.07),0,Math.PI*2);ctx.fill();}
+      ctx.fillStyle=`hsl(${d.type.hue} 58% ${20+shade*28}%)`;ctx.fill();
+      ctx.lineJoin='round';ctx.lineWidth=1.3;
+      ctx.strokeStyle='rgba(255,255,255,.45)';ctx.stroke();
+      if(vis>0.55){
+        const cx=pts.reduce((s,p)=>s+p[0],0)/pts.length;
+        const cyy=pts.reduce((s,p)=>s+p[1],0)/pts.length;
+        let inr=1e9;
+        for(let k=0;k<pts.length;k++){
+          const a=pts[k],b=pts[(k+1)%pts.length];
+          const vx=b[0]-a[0],vy=b[1]-a[1],L=Math.hypot(vx,vy)||1;
+          inr=Math.min(inr,Math.abs((cx-a[0])*vy-(cyy-a[1])*vx)/L);}
+        const fs=Math.min(d.R*0.46,inr*(f.label.length>1?1.25:1.45));
+        if(fs>9){
+          ctx.font=`800 ${fs}px system-ui,Roboto,Arial,sans-serif`;
+          ctx.textAlign='center';ctx.textBaseline='middle';
+          ctx.fillStyle='#fff8ea';ctx.fillText(f.label,cx,cyy);
+        }
       }
     }
   }
@@ -6321,14 +6528,16 @@ function diceDraw(){
 let diceCanvasSizeCache=null;
 function diceResize(){diceCanvasSizeCache=diceCanvasSize();const{w,h}=diceCanvasSizeCache;
   for(const d of diceState.dice){d.x=Math.max(d.R,Math.min(w-d.R,d.x));
-    d.y=Math.max(d.R,Math.min(h-118-d.R,d.y));}
+    d.y=Math.max(d.R,Math.min(h-150-d.R,d.y));}
   if(!$('dice3d').hidden)diceDraw();}
 function openDice(){
+  document.body.classList.add('dice-open');
   $('dice3d').hidden=false;diceRenderControls();diceResize();
   if(!diceState.dice.length)diceDraw();
   $('dice-roll').focus({preventScroll:true});
 }
 function closeDice(){
+  document.body.classList.remove('dice-open');
   cancelAnimationFrame(diceState.raf);diceState.rolling=false;
   $('dice3d').hidden=true;const b=$('btn-dice');if(b)b.focus({preventScroll:true});
 }
