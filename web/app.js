@@ -5916,6 +5916,110 @@ window.__scheda={openSheet,closeSheet,currentSheet:()=>currentSheet,setPage,shap
     commitErase:commitDirectErase,eraserGesture:()=>directEraserGesture,
     setRecognizerForTest:fn=>{directRecognizeImpl=fn;},
     drafts:()=>directDrafts,view:()=>({scale,tx,ty,sheetW,sheetH,page}),toSheet}}
+
+/* ===== Compendio (caricato solo alla prima apertura) ===== */
+let compItems=null, compById={}, compCat='Tutte', compSub='', compQuery='', compShown=80, compDetail=null, compLoading=null;
+const COMP_CATS=['Tutte','Incantesimi','Specie','Classi','Sottoclassi','Background','Talenti','Equipaggiamento','Condizioni','Regole','Opzioni','Servizi','Creature','Lingue'];
+function compSpellItem(sp){
+  const lvl=+sp.level===0?'Trucchetto':'Livello '+sp.level;
+  const meta=[['Livello',lvl],['Scuola',sp.school],['Classi',String(sp.classes||'').replace(/[\[\]']/g,'')],
+    ['Tempo di lancio',sp.castingTime],['Gittata',sp.range],['Componenti',sp.components],['Durata',sp.duration],
+    ['Concentrazione',sp.concentration==='True'?'Sì':''],['Rituale',sp.ritual==='True'?'Sì':''],
+    ['Danni',String(sp.damageDice||'').replace(/[\[\]']/g,'')],['Cura',String(sp.healingDice||'').replace(/[\[\]']/g,'')],
+    ['Tiro salvezza',sp.savingThrow],['Area',sp.area]].filter(m=>m[1]);
+  return {id:sp.id,name:sp.name,cat:'Incantesimi',sub:lvl+' · '+sp.school,
+    summary:(sp.description||'').slice(0,180),desc:sp.description||'',higher:sp.higherLevels||'',
+    page:sp.page||'',chapter:'Capitolo 7: Incantesimi',meta,tags:[],related:[],tables:[]};
+}
+async function loadCompendio(){
+  if(compItems) return compItems;
+  if(compLoading) return compLoading;
+  compLoading=(async()=>{
+    const [data]=await Promise.all([
+      fetch('compendio.json',{cache:'force-cache'}).then(r=>{if(r.ok===false)throw new Error('compendio '+r.status);return r.json();}),
+      loadSpells()]);
+    compItems=[...data.items,...SPELLS.map(compSpellItem)]
+      .sort((a,b)=>a.name.localeCompare(b.name,'it'));
+    compItems.forEach(i=>{i._key=i.cat+'/'+i.id;compById[i._key]=i;if(!compById[i.id])compById[i.id]=i;
+      i._hay=norm(i.name+' '+i.cat+' '+i.sub+' '+i.summary+' '+(i.tags||[]).join(' '));});
+    return compItems;
+  })();
+  try{return await compLoading;}catch(e){compLoading=null;throw e;}
+}
+function compFiltered(){
+  const words=norm(compQuery).split(/\s+/).filter(Boolean);
+  return (compItems||[]).filter(i=>
+    (compCat==='Tutte'||i.cat===compCat)&&(!compSub||i.sub===compSub||i.sub.startsWith(compSub+' ·'))&&
+    words.every(w=>i._hay.includes(w)||norm(i.desc).includes(w)));
+}
+function compRenderCats(){
+  const counts={}; (compItems||[]).forEach(i=>counts[i.cat]=(counts[i.cat]||0)+1);
+  counts['Tutte']=(compItems||[]).length;
+  $('comp-cats').innerHTML=COMP_CATS.filter(c=>counts[c]).map(c=>
+    `<button class="comp-chip${c===compCat?' on':''}" data-comp-cat="${esc(c)}" aria-pressed="${c===compCat}">${esc(c)}<small>${counts[c]}</small></button>`).join('');
+  let subs=[];
+  if(compCat==='Incantesimi') subs=['Trucchetto',...Array.from({length:9},(_,n)=>'Livello '+(n+1))];
+  else if(compCat!=='Tutte') subs=[...new Set(compItems.filter(i=>i.cat===compCat).map(i=>i.sub))].sort((a,b)=>a.localeCompare(b,'it'));
+  $('comp-filters').innerHTML=subs.length>1?subs.map(x=>
+    `<button class="comp-chip${x===compSub?' on':''}" data-comp-sub="${esc(x)}" aria-pressed="${x===compSub}">${esc(x)}</button>`).join(''):'';
+}
+function compRenderList(){
+  compDetail=null; $('comp-back').hidden=true; $('comp-tools').hidden=false;
+  $('comp-title').textContent='Compendio';
+  $('comp-sub').textContent=compItems?compItems.length.toLocaleString('it')+' voci · Manuale del Giocatore 2024':'Manuale del Giocatore 2024';
+  compRenderCats();
+  const list=compFiltered();
+  $('comp-body').innerHTML=`<p class="comp-count">${list.length.toLocaleString('it')} risultat${list.length===1?'o':'i'}</p>`+
+    list.slice(0,compShown).map(i=>`<button class="comp-item" data-comp-id="${esc(i._key)}"><em>${esc(i.cat)} · ${esc(i.sub)}</em><b>${esc(i.name)}</b><span>${esc(i.summary)}</span></button>`).join('')+
+    (list.length>compShown?`<button class="comp-more" id="comp-more">Mostra altri (${list.length-compShown})</button>`:'')+
+    (!list.length?'<p class="comp-count">Nessuna voce trovata. Prova con meno parole.</p>':'');
+  const more=$('comp-more'); if(more) more.onclick=()=>{compShown+=120;compRenderList();};
+}
+function compRenderDetail(i){
+  compDetail=i; $('comp-back').hidden=false; $('comp-tools').hidden=true;
+  $('comp-title').textContent=i.cat;
+  $('comp-sub').textContent=[i.chapter,i.page?'pag. '+i.page:''].filter(Boolean).join(' · ');
+  const paras=String(i.desc||'').split(/\n{2,}/).filter(Boolean)
+    .map(t=>`<p>${esc(t.trim())}</p>`).join('');
+  const higher=i.higher?`<p><strong>A livelli superiori.</strong> ${esc(i.higher.replace(/^Utilizzo di uno slot incantesimo di livello superiore\.\s*/i,''))}</p>`:'';
+  const tables=(i.tables||[]).map(t=>`<div class="comp-table">${t.title?`<p><strong>${esc(t.title)}</strong></p>`:''}<table>`+
+    (t.headers&&t.headers.length?`<tr>${t.headers.map(h=>`<th>${esc(h)}</th>`).join('')}</tr>`:'')+
+    (t.rows||[]).map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')+'</table></div>').join('');
+  const related=(i.related||[]).map(id=>compById[id]).filter(Boolean);
+  $('comp-body').innerHTML=`<article class="comp-detail"><h3>${esc(i.name)}</h3>
+    <p class="comp-count">${esc(i.cat)} · ${esc(i.sub)}</p>
+    ${i.meta&&i.meta.length?`<dl class="comp-meta">${i.meta.map(m=>`<div><dt>${esc(m[0])}</dt><dd>${esc(m[1])}</dd></div>`).join('')}</dl>`:''}
+    <div class="comp-text">${paras}${higher}</div>${tables}
+    ${related.length?`<div class="comp-related">${related.map(r=>`<button class="comp-chip" data-comp-id="${esc(r.id)}">${esc(r.name)}</button>`).join('')}</div>`:''}
+  </article>`;
+  $('comp-body').scrollTop=0;
+}
+async function openCompendio(){
+  const el=$('compendio'); el.hidden=false;
+  if(!compItems){ $('comp-body').innerHTML='<p class="comp-count" role="status">Caricamento del compendio…</p>';
+    try{await loadCompendio();}catch(e){
+      $('comp-body').innerHTML='<p class="comp-count" role="alert">Compendio non caricato. Controlla la connessione e riapri.</p>'; return;} }
+  compRenderList(); $('comp-search').focus({preventScroll:true});
+}
+function closeCompendio(){ $('compendio').hidden=true; const b=$('btn-compendio'); if(b)b.focus({preventScroll:true}); }
+bindClick('btn-compendio',openCompendio);
+bindClick('comp-close',closeCompendio);
+bindClick('comp-back',()=>{compRenderList();$('comp-body').scrollTop=0;});
+document.addEventListener('input',e=>{ if(e.target&&e.target.id==='comp-search'){
+  compQuery=e.target.value; compShown=80; if(compItems&&!compDetail) compRenderList(); }});
+document.addEventListener('click',e=>{
+  const cat=e.target.closest&&e.target.closest('[data-comp-cat]');
+  if(cat){compCat=cat.dataset.compCat;compSub='';compShown=80;compRenderList();return;}
+  const sub=e.target.closest&&e.target.closest('[data-comp-sub]');
+  if(sub){compSub=compSub===sub.dataset.compSub?'':sub.dataset.compSub;compShown=80;compRenderList();return;}
+  const item=e.target.closest&&e.target.closest('[data-comp-id]');
+  if(item&&compById[item.dataset.compId]) compRenderDetail(compById[item.dataset.compId]);
+});
+document.addEventListener('keydown',e=>{
+  if($('compendio').hidden) return;
+  if(e.key==='Escape'){ if(compDetail){compRenderList();} else closeCompendio(); }
+});
+
 init().catch(err=>{
   /* Mai schermo morto: il riquadro di avvio resta con istruzioni
      e dettaglio tecnico, la scheda statica resta visibile. */
