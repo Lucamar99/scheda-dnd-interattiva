@@ -10196,7 +10196,7 @@ function vtBSanitizeExtras(raw){
   if(!raw||typeof raw!=='object') return x;
   if(raw.giro15&&typeof raw.giro15==='object')x.giro15=raw.giro15;
   if(raw.giro10&&typeof raw.giro10==='object')x.giro10=raw.giro10;
-  for(const k of ['giroNextA','giroNextB','giroNextC']) if(raw[k]&&typeof raw[k]==='object')x[k]=raw[k];
+  for(const k of ['giroNextA','giroNextB','giroNextC','giocatore']) if(raw[k]&&typeof raw[k]==='object')x[k]=raw[k];
   x.cursive=!!raw.cursive;
   x.penHighlight=raw.penHighlight!==false;
   x.marginShow=raw.marginShow!==false;
@@ -10244,7 +10244,7 @@ function vtBSanitizeCharExtras(raw){
   if(!raw||typeof raw!=='object') return x;
   if(raw.giro15&&typeof raw.giro15==='object')x.giro15=raw.giro15;
   if(raw.giro10&&typeof raw.giro10==='object')x.giro10=raw.giro10;
-  for(const k of ['giroNextA','giroNextB','giroNextC']) if(raw[k]&&typeof raw[k]==='object')x[k]=raw[k];
+  for(const k of ['giroNextA','giroNextB','giroNextC','giocatore']) if(raw[k]&&typeof raw[k]==='object')x[k]=raw[k];
   x.marginNotes=(Array.isArray(raw.marginNotes)?raw.marginNotes:[])
     .slice(0,600).map(vtBStrokeDecode).filter(Boolean)
     .map(vtBStrokeEncode);
@@ -19378,4 +19378,385 @@ if(typeof window!=='undefined') window.__gnc={
     delta:gncDelta,diaryAgg:gncDiaryAgg,day:gncDay,
     appendToNotes:gncAppendToNotes}
 };
+})();
+
+/* ============================================================
+   Giocatore facile 1-15 — scheda del personaggio, niente master.
+   Persistenza: extrasVaiTuttoB.giocatore + character.vaiTuttoB.giocatore
+   (backup/sync esistenti) + specchio localStorage di sicurezza.
+   ============================================================ */
+(function(){
+'use strict';
+var MIRROR='scheda-giocatore-v1';
+function obj(x){return x&&typeof x==='object'&&!Array.isArray(x);}
+function arr(x){return Array.isArray(x)?x:[];}
+function str(x,n){return typeof x==='string'?x.slice(0,n||300):'';}
+function num(x,d,min,max){var v=Number(x);if(!isFinite(v))v=d;return Math.max(min,Math.min(max,v));}
+function id(p){return p+'-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7);}
+function ch(){try{return C();}catch(e){return state.characters[state.active||0];}}
+function escH(x){return typeof esc==='function'?esc(x):String(x==null?'':x).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function toast(m){if(typeof showToast==='function')showToast(m);}
+function persist(){try{localStorage.setItem(MIRROR,JSON.stringify({g:state.extrasVaiTuttoB&&state.extrasVaiTuttoB.giocatore,chars:state.characters.map(function(c){return c.vaiTuttoB&&c.vaiTuttoB.giocatore;})}));}catch(e){}
+ if(typeof save==='function')save(); renderQuick(); renderSimple();}
+function defaultsG(){return{v:1,simple:false,reminders:true,ambVol:.45,amb:'off',quickOpen:false};}
+function defaultsC(){return{v:1,ammo:{},containers:[{id:'addosso',name:'Addosso',capacity:0,items:[]},{id:'zaino',name:'Zaino',capacity:0,items:[]}],recipes:[],missions:[],places:[],known:[],calendar:[],diary:[],compare:null,lastSnap:null};}
+function sanG(raw){var x=defaultsG();if(!obj(raw))return x;x.simple=!!raw.simple;x.reminders=raw.reminders!==false;x.ambVol=num(raw.ambVol,.45,0,1);x.amb=str(raw.amb,30)||'off';x.quickOpen=!!raw.quickOpen;return x;}
+function sanItems(a){return arr(a).slice(0,200).filter(obj).map(function(i){return{name:str(i.name,160),qty:num(i.qty,1,0,9999),kg:num(i.kg,0,0,999)};}).filter(function(i){return i.name;});}
+function sanC(raw){var x=defaultsC();if(!obj(raw))return x;
+ if(obj(raw.ammo))Object.keys(raw.ammo).slice(0,30).forEach(function(k){x.ammo[str(k,80)]=num(raw.ammo[k],0,0,9999);});
+ if(Array.isArray(raw.containers)&&raw.containers.length)x.containers=raw.containers.slice(0,20).filter(obj).map(function(c){return{id:str(c.id,60)||id('cont'),name:str(c.name,80)||'Contenitore',capacity:num(c.capacity,0,0,9999),items:sanItems(c.items)};});
+ x.recipes=arr(raw.recipes).slice(0,100).filter(obj).map(function(r){return{id:str(r.id,60)||id('ric'),name:str(r.name,120),materials:str(r.materials,500),time:str(r.time,80),check:str(r.check,120),done:num(r.done,0,0,9999)};});
+ x.missions=arr(raw.missions).slice(0,100).filter(obj).map(function(r){return{id:str(r.id,60)||id('mis'),title:str(r.title,160),reward:str(r.reward,200),due:str(r.due,80),done:!!r.done,notes:str(r.notes,800)};});
+ x.places=arr(raw.places).slice(0,100).filter(obj).map(function(r){return{id:str(r.id,60)||id('luo'),name:str(r.name,140),notes:str(r.notes,1200)};});
+ x.known=arr(raw.known).slice(0,150).filter(obj).map(function(r){return{id:str(r.id,60)||id('png'),name:str(r.name,140),notes:str(r.notes,1200)};});
+ x.calendar=arr(raw.calendar).slice(0,200).filter(obj).map(function(r){return{id:str(r.id,60)||id('cal'),when:str(r.when,80),title:str(r.title,200),notes:str(r.notes,500)};});
+ x.diary=arr(raw.diary).slice(0,500).filter(obj).map(function(r){return{at:num(r.at,0,0,9999999999999),text:str(r.text,600)};});
+ x.compare=obj(raw.compare)?raw.compare:null;x.lastSnap=obj(raw.lastSnap)?raw.lastSnap:null;return x;}
+function hydrate(){
+ if(!state.extrasVaiTuttoB||!obj(state.extrasVaiTuttoB))state.extrasVaiTuttoB={};
+ var mirror=null;try{mirror=JSON.parse(localStorage.getItem(MIRROR)||'null');}catch(e){}
+ if(!state.extrasVaiTuttoB.giocatore&&mirror&&mirror.g)state.extrasVaiTuttoB.giocatore=mirror.g;
+ state.extrasVaiTuttoB.giocatore=sanG(state.extrasVaiTuttoB.giocatore);
+ state.characters.forEach(function(c,i){if(!c.vaiTuttoB||!obj(c.vaiTuttoB))c.vaiTuttoB={};
+  if(!c.vaiTuttoB.giocatore&&mirror&&mirror.chars&&mirror.chars[i])c.vaiTuttoB.giocatore=mirror.chars[i];
+  c.vaiTuttoB.giocatore=sanC(c.vaiTuttoB.giocatore);});
+}
+function G(){hydrate();return state.extrasVaiTuttoB.giocatore;}
+function P(){hydrate();return ch().vaiTuttoB.giocatore;}
+function diary(text){var p=P();p.diary.unshift({at:Date.now(),text:String(text).slice(0,600)});p.diary=p.diary.slice(0,500);}
+function refresh(){if(typeof renderLabels==='function')renderLabels();if(typeof currentSheet!=='undefined'&&currentSheet&&typeof renderSheet==='function')renderSheet(currentSheet,true);renderQuick();renderSimple();}
+function commit(text){if(text)diary(text);persist();refresh();}
+function bonusOf(w){var m=String(w&&w.bonus||'').match(/[+-]?\d+/);return m?parseInt(m[0],10):null;}
+function isAmmoWeapon(w){return /arco|balestra|fionda|pistola|fucile|dardo/i.test((w.name||'')+' '+(w.notes||''))||/gittata/i.test(w.notes||'');}
+function ammoFor(w){var p=P();if(p.ammo[w.name]==null){var m=String(ch().equipment||'').match(/(\d+)\s+(frecce|dardi|proiettili|munizioni)/i);p.ammo[w.name]=m?+m[1]:0;}return p.ammo[w.name];}
+function attack(i,adv){
+ var c=ch(),w=c.weapons[i];if(!w||!w.name)return;var b=bonusOf(w);if(b==null||/^\s*CD/i.test(w.bonus)){toast('Questa riga non è un attacco: controlla bonus/CD.');return;}
+ if(isAmmoWeapon(w)){var a=ammoFor(w);if(a<=0){toast('Munizioni finite per '+w.name+'. Aggiungile in Giocatore facile → Attacchi.');return;}P().ammo[w.name]=a-1;}
+ if(typeof pushUndo==='function')pushUndo('attacco '+w.name);
+ var atk=rollD20('Attacco '+w.name,b,adv||0);logRoll(atk);var msg='Attacco '+w.name+': '+atk.total+(atk.raw===20?' critico!':atk.raw===1?' 1 naturale':'');
+ if(atk.raw!==1){var dmg=rollExpression(w.damage,'Danni '+w.name,atk.raw===20);if(dmg){logRoll(dmg);msg+=', danni '+dmg.total;}}
+ diary(msg+(isAmmoWeapon(w)?' · munizioni rimaste '+P().ammo[w.name]:''));toast(msg);persist();refresh();return msg;
+}
+function castSpell(rowIdx,slotLv){
+ var c=ch(),row=c.spellRows[rowIdx];if(!row||!row.name)return;
+ var sp=(typeof SPELLS_BY_ID!=='undefined'&&row.spellId)?SPELLS_BY_ID[row.spellId]:null;
+ var lv=row.level||0,use=lv;
+ if(lv>0){use=slotLv||0;if(!use){for(var l=lv;l<=9;l++)if(c.slotsTotal[l-1]-c.slotsSpent[l-1]>0){use=l;break;}}
+  if(!use||c.slotsTotal[use-1]-c.slotsSpent[use-1]<=0){toast('Nessuno slot disponibile per '+row.name+'.');return;}}
+ if(typeof pushUndo==='function')pushUndo('lancio '+row.name);
+ if(use>0)c.slotsSpent[use-1]++;
+ var conc=(sp&&sp.concentration)||/concentrazione/i.test(row.notes||'');
+ if(conc)c.concentration=row.name;
+ var msg='Lanciato '+row.name+(use?' con slot '+use+'°':' (trucchetto)')+(conc?' · concentrazione attiva':'');
+ try{if(sp&&typeof spellDiceFor==='function'){var d=spellDiceFor(c,sp,use||lv);var expr=d&&(d.damage||d.healing||d.expr||d.dice);if(expr){var r=rollExpression(expr,row.name);if(r){logRoll(r);msg+=' · '+r.total;}}}}catch(e){}
+ diary(msg);toast(msg);commit();openCards();return msg;
+}
+function hpDelta(d,label){var c=ch();if(typeof pushUndo==='function')pushUndo(label||(d<0?'danni':'cura'));
+ if(d<0){var rem=-d;var t=Math.min(c.hpTemp,rem);c.hpTemp-=t;rem-=t;c.hpCurrent=Math.max(0,c.hpCurrent-rem);}
+ else c.hpCurrent=Math.min(c.hpMax,c.hpCurrent+d);
+ commit((label||(d<0?'Danni':'Cura'))+': PF '+c.hpCurrent+'/'+c.hpMax);toast('PF '+c.hpCurrent+'/'+c.hpMax);}
+function rollSkill(name){var c=ch();var b=D.skill(c,name)-D.exhPenalty(c);var r=rollD20(name,b,0);logRoll(r);diary(name+': '+r.total);toast(name+': '+r.total);persist();}
+function topSkills(){return SKILLS.map(function(s){return s[0];}).sort(function(a,b){return D.skill(ch(),b)-D.skill(ch(),a);}).slice(0,6);}
+function dialog(html){showDialog(html+'<div class="row"><button type="button" class="act" data-pg="hub">← Giocatore facile</button><button type="button" class="ghost" onclick="closeDialog(false)">Chiudi</button></div>');}
+function openHub(){
+ var c=ch(),g=G();
+ showDialog('<h2>Giocatore facile</h2><p class="small">Tutto del tuo personaggio, a un tocco. Niente roba da master.</p>'
+ +'<div class="pg-grid">'
+ +[['quick','⚡ Tutto a un tocco'],['cards','🃏 Carte incantesimo'],['attacks','⚔️ Attacchi e munizioni'],['containers','🎒 Contenitori'],['craft','🛠️ Crafting'],['missions','🎯 Missioni personali'],['known','📍 Luoghi e PNG'],['calendar','📅 Calendario'],['ambient','🌧️ Rumori ambiente'],['voice','🎙️ Dadi vocali'],['photo','📷 Foto scheda'],['compare','⚖️ Confronta equipaggiamento'],['diary','📖 Diario automatico']]
+ .map(function(x){return '<button type="button" class="ghost pg-card" data-pg="'+x[0]+'">'+x[1]+'</button>';}).join('')
+ +'</div><div class="row"><button type="button" class="act" data-pg="simple">'+(g.simple?'Esci da modalità semplicissima':'Modalità semplicissima')+'</button>'
+ +'<button type="button" class="ghost" data-pg="reminders">Promemoria: '+(g.reminders?'attivi':'spenti')+'</button></div>'
+ +'<p class="small">'+escH(c.name||'Personaggio')+' · PF '+c.hpCurrent+'/'+c.hpMax+' · CA '+(c.armorClass+(c.shield?2:0))+'</p>'
+ +'<div class="row"><button type="button" class="ghost" onclick="closeDialog(false)">Chiudi</button></div>');
+}
+function openQuick(){
+ var c=ch();
+ dialog('<h2>Tutto a un tocco</h2><div class="pg-quick">'
+ +'<button data-pg="hp" data-arg="-5">PF −5</button><button data-pg="hp" data-arg="-1">PF −1</button><button data-pg="hp" data-arg="1">PF +1</button><button data-pg="hp" data-arg="5">PF +5</button>'
+ +'<button data-pg="init">Iniziativa '+signed(D.initiative(c))+'</button><button data-pg="cards">Incantesimi</button>'
+ +c.weapons.map(function(w,i){return w.name&&bonusOf(w)!=null&&!/^\s*CD/i.test(w.bonus)?'<button data-pg="attack" data-arg="'+i+'">⚔️ '+escH(w.name)+'</button>':'';}).join('')
+ +topSkills().map(function(s){return '<button data-pg="skill" data-arg="'+escH(s)+'">'+escH(s)+' '+signed(D.skill(c,s))+'</button>';}).join('')
+ +'</div><p class="small">CA '+(c.armorClass+(c.shield?2:0))+' · Percezione passiva '+D.passive(c)+' · Velocità '+escH(c.speed)+'</p>');
+}
+function openCards(){
+ var c=ch();var rows=c.spellRows.map(function(r,i){return{r:r,i:i};}).filter(function(x){return x.r.name;});
+ dialog('<h2>Carte incantesimo</h2>'+(rows.length?'<div class="pg-cards">'+rows.map(function(x){
+  var sp=x.r.spellId&&typeof SPELLS_BY_ID!=='undefined'?SPELLS_BY_ID[x.r.spellId]:null;
+  var slots=x.r.level===0?'Trucchetto':'Slot '+x.r.level+'°: '+(c.slotsTotal[x.r.level-1]-c.slotsSpent[x.r.level-1])+' liberi';
+  return '<article class="pg-spell"><strong>'+escH(x.r.name)+'</strong><small>'+slots+(sp&&sp.concentration?' · concentrazione':'')+'</small>'
+   +(sp?'<p>'+escH(String(sp.description||'').slice(0,220))+'…</p>':'')
+   +'<button type="button" class="act" data-pg="cast" data-arg="'+x.i+'">Lancia</button></article>';}).join('')+'</div>'
+  :'<p>Nessun incantesimo sulla scheda. Aggiungili da Pagina 2 o dal Compendio.</p>'));
+ if(typeof loadSpells==='function'&&(!window.SPELLS||!SPELLS.length))loadSpells().then(function(){var d=document.getElementById('dialog');if(d&&d.querySelector('.pg-cards'))openCards();}).catch(function(){});
+}
+function openAttacks(){
+ var c=ch();
+ dialog('<h2>Attacchi e munizioni</h2>'+c.weapons.map(function(w,i){
+  if(!w.name)return '';var ammo=isAmmoWeapon(w);
+  return '<div class="pg-row"><div class="grow"><strong>'+escH(w.name)+'</strong><div class="small">'+escH(w.bonus)+' · '+escH(w.damage)+(ammo?' · munizioni '+ammoFor(w):'')+'</div></div>'
+  +(ammo?'<button class="ghost" data-pg="ammo" data-arg="'+i+':-1">−</button><button class="ghost" data-pg="ammo" data-arg="'+i+':1">+</button><button class="ghost" data-pg="ammo" data-arg="'+i+':20">+20</button>':'')
+  +'<button class="ghost" data-pg="attack-adv" data-arg="'+i+'">Vant.</button><button class="act" data-pg="attack" data-arg="'+i+'">Attacca</button></div>';}).join(''));
+}
+function containerWeight(cn){return cn.items.reduce(function(a,i){return a+i.qty*i.kg;},0);}
+function openContainers(){
+ var p=P();
+ dialog('<h2>Contenitori</h2>'+p.containers.map(function(cn,ci){
+  var w=containerWeight(cn);
+  return '<h3>'+escH(cn.name)+' · '+w.toFixed(1)+' kg'+(cn.capacity?' / '+cn.capacity+' kg':'')+(cn.capacity&&w>cn.capacity?' ⚠️ oltre capacità':'')+'</h3>'
+  +cn.items.map(function(it,ii){return '<div class="pg-row"><span class="grow">'+escH(it.name)+' ×'+it.qty+' · '+(it.qty*it.kg).toFixed(1)+' kg</span><button class="link" data-pg="cont-del" data-arg="'+ci+':'+ii+'">Togli</button></div>';}).join('')
+  +'<div class="row"><input id="pg-cont-name-'+ci+'" placeholder="Oggetto"><input id="pg-cont-qty-'+ci+'" type="number" value="1" min="1" style="max-width:70px"><input id="pg-cont-kg-'+ci+'" type="number" step="0.1" value="0" min="0" style="max-width:90px" aria-label="kg"><button class="ghost" data-pg="cont-add" data-arg="'+ci+'">Aggiungi</button></div>';}).join('')
+ +'<div class="row"><input id="pg-new-cont" placeholder="Nuovo contenitore (borsa, cavallo, casa…)"><input id="pg-new-cap" type="number" placeholder="kg max" style="max-width:100px"><button class="act" data-pg="cont-new">Crea</button></div>');
+}
+function listSection(kind,title,fields,render){
+ var p=P(),items=p[kind];
+ dialog('<h2>'+title+'</h2>'+(items.length?items.map(render).join(''):'<p>Ancora niente qui.</p>')
+ +fields+'<div class="row"><button class="act" data-pg="add" data-arg="'+kind+'">Aggiungi</button></div>');
+}
+function openCraft(){listSection('recipes','Crafting personale',
+ '<input id="pg-f1" placeholder="Ricetta / oggetto"><input id="pg-f2" placeholder="Materiali"><div class="row"><input id="pg-f3" placeholder="Tempo"><input id="pg-f4" placeholder="Prova richiesta"></div>',
+ function(r){return '<div class="pg-row"><div class="grow"><strong>'+escH(r.name)+'</strong><div class="small">'+escH(r.materials)+' · '+escH(r.time)+' · '+escH(r.check)+' · creati '+r.done+'</div></div><button class="ghost" data-pg="craft-done" data-arg="'+r.id+'">Creato</button><button class="link" data-pg="del" data-arg="recipes:'+r.id+'">Elimina</button></div>';});}
+function openMissions(){listSection('missions','Missioni personali',
+ '<input id="pg-f1" placeholder="Obiettivo"><input id="pg-f2" placeholder="Ricompensa"><input id="pg-f3" placeholder="Scadenza"><textarea id="pg-f4" placeholder="Note"></textarea>',
+ function(r){return '<div class="pg-row"><div class="grow"><strong>'+(r.done?'✓ ':'')+escH(r.title)+'</strong><div class="small">'+escH(r.reward)+' · '+escH(r.due)+'</div><div class="small">'+escH(r.notes)+'</div></div><button class="ghost" data-pg="mission-done" data-arg="'+r.id+'">'+(r.done?'Riapri':'Fatta')+'</button><button class="link" data-pg="del" data-arg="missions:'+r.id+'">Elimina</button></div>';});}
+function openKnown(){
+ var p=P();
+ dialog('<h2>Luoghi e PNG che conosci</h2><h3>Luoghi</h3>'
+ +p.places.map(function(r){return '<div class="pg-row"><div class="grow"><strong>'+escH(r.name)+'</strong><div class="small">'+escH(r.notes)+'</div></div><button class="link" data-pg="del" data-arg="places:'+r.id+'">Elimina</button></div>';}).join('')
+ +'<div class="row"><input id="pg-place" placeholder="Luogo"><input id="pg-place-notes" placeholder="Cosa sai"><button class="ghost" data-pg="place-add">Aggiungi</button></div>'
+ +'<h3>PNG</h3>'+p.known.map(function(r){return '<div class="pg-row"><div class="grow"><strong>'+escH(r.name)+'</strong><div class="small">'+escH(r.notes)+'</div></div><button class="link" data-pg="del" data-arg="known:'+r.id+'">Elimina</button></div>';}).join('')
+ +'<div class="row"><input id="pg-npc" placeholder="PNG"><input id="pg-npc-notes" placeholder="Chi è per te"><button class="ghost" data-pg="npc-add">Aggiungi</button></div>');
+}
+function openCalendar(){listSection('calendar','Calendario personale',
+ '<input id="pg-f1" placeholder="Quando (data in-game)"><input id="pg-f2" placeholder="Cosa"><textarea id="pg-f4" placeholder="Note"></textarea>',
+ function(r){return '<div class="pg-row"><div class="grow"><strong>'+escH(r.when)+' · '+escH(r.title)+'</strong><div class="small">'+escH(r.notes)+'</div></div><button class="link" data-pg="del" data-arg="calendar:'+r.id+'">Elimina</button></div>';});}
+var ambCtx=null,ambNodes=null;
+function stopAmbient(){if(ambNodes){ambNodes.forEach(function(n){try{n.stop();}catch(e){}try{n.disconnect();}catch(e){}});ambNodes=null;}G().amb='off';persist();}
+function startAmbient(kind){
+ stopAmbient();var AC=window.AudioContext||window.webkitAudioContext;if(!AC){toast('Audio non supportato da questo browser.');return;}
+ ambCtx=ambCtx||new AC();if(ambCtx.resume)ambCtx.resume();
+ var len=ambCtx.sampleRate*2,buf=ambCtx.createBuffer(1,len,ambCtx.sampleRate),d=buf.getChannelData(0),last=0;
+ for(var i=0;i<len;i++){var w=Math.random()*2-1;last=(last+.02*w)/1.02;d[i]=kind==='pioggia'?w*.35:last*3;}
+ var src=ambCtx.createBufferSource();src.buffer=buf;src.loop=true;
+ var f=ambCtx.createBiquadFilter();f.type=kind==='dungeon'?'lowpass':kind==='foresta'?'bandpass':'lowpass';
+ f.frequency.value=kind==='pioggia'?1800:kind==='foresta'?900:kind==='taverna'?500:220;
+ var g=ambCtx.createGain();g.gain.value=G().ambVol*.35;
+ var lfo=ambCtx.createOscillator(),lg=ambCtx.createGain();lfo.frequency.value=kind==='foresta'?.13:.07;lg.gain.value=G().ambVol*.12;
+ lfo.connect(lg);lg.connect(g.gain);src.connect(f);f.connect(g);g.connect(ambCtx.destination);src.start();lfo.start();
+ ambNodes=[src,lfo];G().amb=kind;persist();toast('Ambiente: '+kind);
+}
+function openAmbient(){
+ dialog('<h2>Rumori d’ambiente</h2><p class="small">Generati sul dispositivo, niente file e niente rete.</p><div class="pg-grid">'
+ +['pioggia','foresta','taverna','dungeon'].map(function(k){return '<button class="ghost pg-card" data-pg="amb" data-arg="'+k+'">'+k+'</button>';}).join('')
+ +'</div><label class="field">Volume <input id="pg-amb-vol" type="range" min="0" max="1" step="0.05" value="'+G().ambVol+'"></label>'
+ +'<div class="row"><button class="act" data-pg="amb-stop">Stop</button></div>');
+ var v=document.getElementById('pg-amb-vol');if(v)v.oninput=function(){G().ambVol=+v.value;persist();if(G().amb!=='off')startAmbient(G().amb);};
+}
+function voiceCommand(text){
+ var t=norm(text);diary('Comando vocale: '+text);
+ var skill=SKILLS.map(function(s){return s[0];}).find(function(s){return t.includes(norm(s));});
+ if(skill){rollSkill(skill);return skill;}
+ var wi=ch().weapons.findIndex(function(w){return w.name&&t.includes(norm(w.name));});
+ if(wi>=0||/attacco|attacca/.test(t)){attack(wi>=0?wi:0,0);return 'attacco';}
+ var ri=ch().spellRows.findIndex(function(r){return r.name&&t.includes(norm(r.name));});
+ if(ri>=0){castSpell(ri);return 'incantesimo';}
+ var m=t.match(/(\d+)\s*d\s*(\d+)/);if(m){var r=rollExpression(m[1]+'d'+m[2],'Dadi vocali');logRoll(r);toast(r.label+': '+r.total);persist();return 'dadi';}
+ if(/iniziativa/.test(t)){var r2=rollD20('Iniziativa',D.initiative(ch()),0);logRoll(r2);toast('Iniziativa: '+r2.total);persist();return 'iniziativa';}
+ toast('Non ho capito: prova “tira Furtività”, “attacco arco” o “2d6”.');return null;
+}
+function openVoice(){
+ var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ dialog('<h2>Dadi vocali</h2>'+(SR?'<p>Premi e parla in italiano: “tira Furtività”, “attacco arco lungo”, “lancia Cura Ferite”, “2d6”.</p><div class="row"><button class="act" data-pg="voice-start">🎙️ Ascolta</button></div><p id="pg-voice-out" class="small"></p>'
+ :'<p>Questo browser non offre riconoscimento vocale. Nessuna finzione: usa i pulsanti qui sotto.</p><div class="pg-quick">'
+  +topSkills().map(function(s){return '<button data-pg="skill" data-arg="'+escH(s)+'">'+escH(s)+'</button>';}).join('')+'</div>'));
+}
+function parsePhotoText(text){
+ var out={},t=String(text||'');
+ function grab(re,key){var m=t.match(re);if(m)out[key]=m[1].trim();}
+ grab(/(?:nome|personaggio)\s*[:\-]?\s*([A-Za-zÀ-ÿ' ]{2,40})/i,'name');
+ grab(/(?:classe)\s*[:\-]?\s*([A-Za-zÀ-ÿ' ]{2,30})/i,'clazz');
+ grab(/(?:specie|razza)\s*[:\-]?\s*([A-Za-zÀ-ÿ' ]{2,30})/i,'species');
+ grab(/(?:livello)\s*[:\-]?\s*(\d{1,2})/i,'level');
+ grab(/(?:CA|classe armatura)\s*[:\-]?\s*(\d{1,2})/i,'armorClass');
+ grab(/(?:PF|punti ferita)\s*[:\-]?\s*(\d{1,3})\s*\/\s*(\d{1,3})/i,'hp');
+ var hp=t.match(/(?:PF|punti ferita)\s*[:\-]?\s*(\d{1,3})\s*\/\s*(\d{1,3})/i);if(hp){out.hpCurrent=hp[1];out.hpMax=hp[2];delete out.hp;}
+ ABILITIES.forEach(function(a,i){var m=t.match(new RegExp(a+'\\s*[:\\-]?\\s*(\\d{1,2})','i'));if(m)out['score'+i]=m[1];});
+ return out;
+}
+async function ocrPhoto(file){
+ if(typeof loadOcrEngine!=='function')throw new Error('OCR non disponibile');
+ var engine=await loadOcrEngine();
+ var bmp=await createImageBitmap(file);
+ var strips=24,lines=[];
+ for(var s=0;s<strips;s++){
+  var y0=Math.floor(bmp.height*s/strips),h=Math.ceil(bmp.height/strips);
+  var W=Math.max(96,Math.min(1600,Math.round(48*bmp.width/Math.max(1,h))));
+  var cv=document.createElement('canvas');cv.width=W;cv.height=48;var ctx=cv.getContext('2d');
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,W,48);ctx.drawImage(bmp,0,y0,bmp.width,h,0,0,W,48);
+  var img=ctx.getImageData(0,0,W,48).data,data=new Float32Array(3*48*W);
+  for(var i=0;i<48*W;i++){var lum=(img[i*4]+img[i*4+1]+img[i*4+2])/765;var v=((lum<.62?0:1)-.5)/.5;data[i]=v;data[48*W+i]=v;data[2*48*W+i]=v;}
+  var out=await engine.session.run({[engine.inputName]:new engine.ort.Tensor('float32',data,[1,3,48,W])});
+  var ten=out[Object.keys(out)[0]];var r=ctcDecode(ten.data,ten.dims[1],ten.dims[2],engine.dict);
+  if(r.text)lines.push(r.text);
+ }
+ return lines.join('\n');
+}
+var photoParsed=null;
+function openPhoto(){
+ dialog('<h2>Foto scheda cartacea</h2><p class="small">Riconoscimento sul dispositivo con lo stesso motore della penna. Controlla sempre: applichi solo i campi spuntati.</p>'
+ +'<input id="pg-photo" type="file" accept="image/*" capture="environment"><p id="pg-photo-status" class="small"></p><div id="pg-photo-result"></div>');
+ var inp=document.getElementById('pg-photo');
+ inp.onchange=async function(){var f=inp.files&&inp.files[0];if(!f)return;var st=document.getElementById('pg-photo-status');st.textContent='Leggo la foto sul dispositivo…';
+  try{var text=await ocrPhoto(f);photoParsed=parsePhotoText(text);
+   var labels={name:'Nome',clazz:'Classe',species:'Specie',level:'Livello',armorClass:'CA',hpCurrent:'PF attuali',hpMax:'PF massimi'};
+   ABILITIES.forEach(function(a,i){labels['score'+i]=a;});
+   var keys=Object.keys(photoParsed);
+   document.getElementById('pg-photo-result').innerHTML='<textarea id="pg-photo-text" rows="6">'+escH(text)+'</textarea>'
+    +(keys.length?keys.map(function(k){return '<label class="pg-check"><input type="checkbox" data-photo-key="'+k+'" checked> '+labels[k]+': <input data-photo-val="'+k+'" value="'+escH(photoParsed[k])+'"></label>';}).join('')
+     +'<div class="row"><button class="act" data-pg="photo-apply">Applica campi spuntati</button></div>'
+     :'<p>Nessun campo riconosciuto con sicurezza. Correggi il testo qui sopra o inserisci i valori a mano sulla scheda.</p>');
+   st.textContent='Fatto. Controlla prima di applicare.';
+  }catch(e){st.textContent='Lettura non riuscita su questo dispositivo: puoi comunque inserire i valori a mano.';}};
+}
+function equipSnapshot(){var c=ch(),p=P();var weight=p.containers.reduce(function(a,cn){return a+containerWeight(cn);},0);
+ return{ca:c.armorClass+(c.shield?2:0),shield:c.shield,speed:c.speed,weight:Math.round(weight*10)/10,
+  weapons:c.weapons.filter(function(w){return w.name;}).map(function(w){return w.name+' '+w.bonus+' '+w.damage;}).join('; ')};}
+function openCompare(){
+ var p=P(),now=equipSnapshot(),base=p.compare;
+ dialog('<h2>Confronta equipaggiamento</h2>'
+ +(base?'<div class="pg-compare"><div><h3>Prima</h3><p>CA '+base.ca+'<br>Velocità '+escH(base.speed)+'<br>Peso contenitori '+base.weight+' kg<br>'+escH(base.weapons)+'</p></div>'
+  +'<div><h3>Ora</h3><p>CA '+now.ca+' ('+(now.ca-base.ca>=0?'+':'')+(now.ca-base.ca)+')<br>Velocità '+escH(now.speed)+'<br>Peso contenitori '+now.weight+' kg ('+(now.weight-base.weight>=0?'+':'')+(Math.round((now.weight-base.weight)*10)/10)+')<br>'+escH(now.weapons)+'</p></div></div>'
+  :'<p>Segna lo stato attuale, cambia equipaggiamento, poi torna qui per vedere prima/dopo.</p>')
+ +'<div class="row"><button class="act" data-pg="compare-mark">Segna come “prima”</button>'+(base?'<button class="ghost" data-pg="compare-clear">Azzera confronto</button>':'')+'</div>');
+}
+function openDiary(){
+ var p=P();
+ dialog('<h2>Diario automatico</h2><p class="small">Tiri, attacchi, incantesimi, PF e comandi vocali registrati da ora in poi.</p>'
+ +(p.diary.length?p.diary.slice(0,100).map(function(e){return '<div class="pg-row"><span class="small">'+new Date(e.at).toLocaleString('it-IT')+'</span><span class="grow">'+escH(e.text)+'</span></div>';}).join(''):'<p>Ancora vuoto: gioca un po’ e si riempie da solo.</p>')
+ +'<div class="row"><input id="pg-diary-note" placeholder="Aggiungi una nota"><button class="ghost" data-pg="diary-add">Aggiungi</button><button class="ghost" data-pg="diary-notes">Copia nelle note sessione</button></div>');
+}
+function remindersCheck(){
+ if(!G().reminders)return;var c=ch(),msgs=[];
+ if(c.concentration&&c.hpCurrent<=Math.max(1,c.hpMax*.35))msgs.push('Concentrazione su '+c.concentration+' con PF bassi: ricordati il TS se subisci danni.');
+ if(c.hpCurrent===0)msgs.push('Sei a 0 PF: tiro contro morte a inizio turno.');
+ if(c.economy&&!c.economy.reaction&&c.concentration)msgs.push('Reazione ancora disponibile.');
+ if(c.conditions&&c.conditions.length)msgs.push('Condizioni attive: '+c.conditions.join(', ')+'.');
+ if(msgs.length)toast(msgs[0]);
+}
+function renderQuick(){
+ var el=document.getElementById('pg-quickbar');if(!el)return;
+ var c=ch();el.innerHTML='<button data-pg="hub" aria-label="Giocatore facile">⚡</button>'
+  +'<button data-pg="hp" data-arg="-1">PF−</button><span>'+c.hpCurrent+'/'+c.hpMax+'</span><button data-pg="hp" data-arg="1">PF+</button>'
+  +'<button data-pg="cards">🃏</button><button data-pg="simple">Semplice</button>';
+ el.hidden=G().simple;
+}
+function renderSimple(){
+ var el=document.getElementById('pg-simple');if(!el)return;var c=ch(),g=G();
+ el.hidden=!g.simple;document.body.classList.toggle('pg-simple-on',!!g.simple);
+ if(!g.simple)return;
+ el.innerHTML='<div class="pg-simple-card"><h2>'+escH(c.name||'Personaggio')+'</h2>'
+ +'<div class="pg-big">PF '+c.hpCurrent+'/'+c.hpMax+' · CA '+(c.armorClass+(c.shield?2:0))+'</div>'
+ +'<div class="pg-quick"><button data-pg="hp" data-arg="-5">−5</button><button data-pg="hp" data-arg="-1">−1</button><button data-pg="hp" data-arg="1">+1</button><button data-pg="hp" data-arg="5">+5</button>'
+ +'<button data-pg="init">Iniziativa</button><button data-pg="cards">Incantesimi</button>'
+ +c.weapons.map(function(w,i){return w.name&&bonusOf(w)!=null&&!/^\s*CD/i.test(w.bonus)?'<button data-pg="attack" data-arg="'+i+'">⚔️ '+escH(w.name)+'</button>':'';}).join('')
+ +topSkills().slice(0,4).map(function(s){return '<button data-pg="skill" data-arg="'+escH(s)+'">'+escH(s)+'</button>';}).join('')
+ +'<button data-pg="hub">Altro</button><button data-pg="simple">Esci</button></div></div>';
+}
+function inject(){
+ var dlg=document.getElementById('dialog');if(!dlg)return;
+ var h2=dlg.querySelector('h2');if(!h2||h2.textContent.trim()!=='Strumenti e aggiunte')return;
+ if(dlg.querySelector('[data-pg-inject]'))return;
+ var sec=document.createElement('div');sec.setAttribute('data-pg-inject','1');
+ sec.innerHTML='<h3>Giocatore facile</h3><div class="row"><button type="button" class="act" data-pg="hub">⚡ Tutto del personaggio a un tocco</button></div>';
+ var rows=dlg.querySelectorAll('.row'),closeRow=null;
+ for(var i=0;i<rows.length;i++)if(rows[i].querySelector('[onclick*="closeDialog"]'))closeRow=rows[i];
+ if(closeRow)dlg.insertBefore(sec,closeRow);else dlg.appendChild(sec);
+}
+function handle(act,arg){
+ var p=P(),c=ch();
+ if(act==='hub')openHub();
+ else if(act==='quick')openQuick();
+ else if(act==='cards')openCards();
+ else if(act==='attacks')openAttacks();
+ else if(act==='containers')openContainers();
+ else if(act==='craft')openCraft();
+ else if(act==='missions')openMissions();
+ else if(act==='known')openKnown();
+ else if(act==='calendar')openCalendar();
+ else if(act==='ambient')openAmbient();
+ else if(act==='voice')openVoice();
+ else if(act==='photo')openPhoto();
+ else if(act==='compare')openCompare();
+ else if(act==='diary')openDiary();
+ else if(act==='simple'){G().simple=!G().simple;persist();refresh();if(G().simple&&typeof closeDialog==='function')closeDialog();}
+ else if(act==='reminders'){G().reminders=!G().reminders;persist();openHub();if(G().reminders)remindersCheck();}
+ else if(act==='hp')hpDelta(+arg);
+ else if(act==='init'){var r=rollD20('Iniziativa',D.initiative(c),0);logRoll(r);diary('Iniziativa: '+r.total);toast('Iniziativa: '+r.total);persist();}
+ else if(act==='skill')rollSkill(arg);
+ else if(act==='attack'){attack(+arg,0);var d=document.getElementById('dialog');if(d&&!document.getElementById('dialog-backdrop').hidden&&d.querySelector('h2')&&/Attacchi/.test(d.querySelector('h2').textContent))openAttacks();}
+ else if(act==='attack-adv'){attack(+arg,1);openAttacks();}
+ else if(act==='cast')castSpell(+arg);
+ else if(act==='ammo'){var x=arg.split(':');var w=c.weapons[+x[0]];p.ammo[w.name]=Math.max(0,ammoFor(w)+(+x[1]));commit('Munizioni '+w.name+': '+p.ammo[w.name]);openAttacks();}
+ else if(act==='cont-add'){var ci=+arg;var n=document.getElementById('pg-cont-name-'+ci).value.trim();if(n){p.containers[ci].items.push({name:n,qty:num(document.getElementById('pg-cont-qty-'+ci).value,1,1,9999),kg:num(document.getElementById('pg-cont-kg-'+ci).value,0,0,999)});commit('Aggiunto '+n+' in '+p.containers[ci].name);}openContainers();}
+ else if(act==='cont-del'){var y=arg.split(':');var it=p.containers[+y[0]].items.splice(+y[1],1)[0];commit('Tolti '+(it?it.name:'oggetto'));openContainers();}
+ else if(act==='cont-new'){var nn=document.getElementById('pg-new-cont').value.trim();if(nn){p.containers.push({id:id('cont'),name:nn,capacity:num(document.getElementById('pg-new-cap').value,0,0,9999),items:[]});commit('Contenitore '+nn);}openContainers();}
+ else if(act==='add'){
+   var f1=(document.getElementById('pg-f1')||{}).value||'',f2=(document.getElementById('pg-f2')||{}).value||'',f3=(document.getElementById('pg-f3')||{}).value||'',f4=(document.getElementById('pg-f4')||{}).value||'';
+   if(!f1.trim()){toast('Scrivi almeno la prima voce.');return;}
+   if(arg==='recipes'){p.recipes.unshift({id:id('ric'),name:f1,materials:f2,time:f3,check:f4,done:0});commit('Ricetta '+f1);openCraft();}
+   else if(arg==='missions'){p.missions.unshift({id:id('mis'),title:f1,reward:f2,due:f3,done:false,notes:f4});commit('Missione '+f1);openMissions();}
+   else if(arg==='calendar'){p.calendar.unshift({id:id('cal'),when:f1,title:f2,notes:f4});commit('Calendario: '+f2);openCalendar();}
+ }
+ else if(act==='del'){var z=arg.split(':');p[z[0]]=p[z[0]].filter(function(r){return r.id!==z[1];});commit();
+   if(z[0]==='recipes')openCraft();else if(z[0]==='missions')openMissions();else if(z[0]==='calendar')openCalendar();else openKnown();}
+ else if(act==='craft-done'){var r=p.recipes.find(function(x){return x.id===arg;});if(r){r.done++;commit('Creato: '+r.name);}openCraft();}
+ else if(act==='mission-done'){var m=p.missions.find(function(x){return x.id===arg;});if(m){m.done=!m.done;commit((m.done?'Missione fatta: ':'Missione riaperta: ')+m.title);}openMissions();}
+ else if(act==='place-add'){var pn=document.getElementById('pg-place').value.trim();if(pn){p.places.unshift({id:id('luo'),name:pn,notes:document.getElementById('pg-place-notes').value});commit('Luogo conosciuto: '+pn);}openKnown();}
+ else if(act==='npc-add'){var nn2=document.getElementById('pg-npc').value.trim();if(nn2){p.known.unshift({id:id('png'),name:nn2,notes:document.getElementById('pg-npc-notes').value});commit('PNG conosciuto: '+nn2);}openKnown();}
+ else if(act==='amb')startAmbient(arg);
+ else if(act==='amb-stop'){stopAmbient();toast('Ambiente fermato.');}
+ else if(act==='voice-start'){
+   var SR=window.SpeechRecognition||window.webkitSpeechRecognition;var rec=new SR();rec.lang='it-IT';rec.interimResults=false;
+   var out=document.getElementById('pg-voice-out');if(out)out.textContent='Ascolto…';
+   rec.onresult=function(e){var t=e.results[0][0].transcript;if(out)out.textContent='“'+t+'”';voiceCommand(t);};
+   rec.onerror=function(){if(out)out.textContent='Non ho sentito bene: riprova o usa i pulsanti.';};
+   try{rec.start();}catch(e){if(out)out.textContent='Microfono non disponibile.';}
+ }
+ else if(act==='photo-apply'){
+   if(typeof pushUndo==='function')pushUndo('import da foto');
+   document.querySelectorAll('[data-photo-key]:checked').forEach(function(cb){
+     var k=cb.getAttribute('data-photo-key'),v=document.querySelector('[data-photo-val="'+k+'"]').value;
+     if(k.indexOf('score')===0)c.scores[+k.slice(5)]=num(v,c.scores[+k.slice(5)],1,30);
+     else if(['level','armorClass','hpCurrent','hpMax'].includes(k))c[k]=num(v,c[k],k==='hpCurrent'?0:1,k==='level'?20:999);
+     else c[k]=String(v).slice(0,500);
+   });
+   commit('Valori importati da foto scheda (controllati a mano)');toast('Foto applicata ai campi spuntati.');openHub();
+ }
+ else if(act==='compare-mark'){p.compare=equipSnapshot();commit('Confronto equipaggiamento segnato');openCompare();}
+ else if(act==='compare-clear'){p.compare=null;commit();openCompare();}
+ else if(act==='diary-add'){var dn=document.getElementById('pg-diary-note').value.trim();if(dn)commit(dn);openDiary();}
+ else if(act==='diary-notes'){c.sessionNotes=(c.sessionNotes?c.sessionNotes+'\n':'')+p.diary.slice(0,50).map(function(e){return new Date(e.at).toLocaleString('it-IT')+' — '+e.text;}).join('\n');commit('Diario copiato nelle note sessione');toast('Diario copiato nelle note.');}
+}
+function snapshotWatch(){
+ var c=ch(),p=P();var snap={hp:c.hpCurrent,temp:c.hpTemp,slots:c.slotsSpent.join(','),coins:c.coins.join(','),rolls:state.rollLog.length,first:state.rollLog[0]?state.rollLog[0].label+state.rollLog[0].total:''};
+ if(p.lastSnap){
+  if(snap.hp!==p.lastSnap.hp)diary('PF '+p.lastSnap.hp+' → '+snap.hp);
+  if(snap.slots!==p.lastSnap.slots)diary('Slot aggiornati: spesi '+snap.slots);
+  if(snap.coins!==p.lastSnap.coins)diary('Monete aggiornate');
+  if(snap.rolls>p.lastSnap.rolls||snap.first!==p.lastSnap.first){var r=state.rollLog[0];if(r)diary('Tiro: '+r.label+' = '+r.total);}
+ }
+ p.lastSnap=snap;
+}
+function init(){
+ hydrate();
+ var bar=document.createElement('div');bar.id='pg-quickbar';bar.className='pg-quickbar';document.body.appendChild(bar);
+ var simple=document.createElement('div');simple.id='pg-simple';simple.className='pg-simple';simple.hidden=true;document.body.appendChild(simple);
+ document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-pg]');if(b)handle(b.getAttribute('data-pg'),b.getAttribute('data-arg'));});
+ var dlg=document.getElementById('dialog');
+ if(dlg&&window.MutationObserver)new MutationObserver(function(){try{inject();}catch(e){}}).observe(dlg,{childList:true});
+ renderQuick();renderSimple();snapshotWatch();
+ setInterval(function(){try{snapshotWatch();renderQuick();if(G().simple)renderSimple();}catch(e){}},2500);
+ setTimeout(remindersCheck,4000);
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){setTimeout(init,0);});else setTimeout(init,0);
+window.__giocatore={open:openHub,cards:openCards,attack:attack,cast:castSpell,voice:voiceCommand,parsePhoto:parsePhotoText,containers:function(){return P().containers;},weight:containerWeight,diary:function(){return P().diary;},_test:{sanG:sanG,sanC:sanC,parsePhoto:parsePhotoText,weight:containerWeight,voice:voiceCommand}};
 })();
