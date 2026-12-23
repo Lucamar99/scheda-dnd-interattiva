@@ -2912,3 +2912,13 @@ body[data-g10a-theme="notte"] #gna-pinbar .gna-pin{
 .pg-simple .pg-quick button{flex:1 1 30%;min-height:60px;font-size:1.02rem}
 @media(max-width:560px){.pg-compare{grid-template-columns:1fr}.pg-quickbar{bottom:calc(70px + env(safe-area-inset-bottom));max-width:96vw;overflow-x:auto}}
 @media(prefers-reduced-motion:reduce){.pg-spell{box-shadow:none}}
+
+/* Giocatore facile 2 */
+.pg2-bar{height:14px;border-radius:999px;background:rgba(90,65,35,.18);overflow:hidden;margin:10px 0}
+.pg2-bar span{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#b7791f,#9b2226);transition:width .3s}
+body.pg2-left .pg-quickbar{left:calc(10px + env(safe-area-inset-left));transform:none}
+body.pg2-right .pg-quickbar{left:auto;right:calc(10px + env(safe-area-inset-right));transform:none}
+body.pg2-left #bar{justify-content:flex-start}
+body.pg2-right #bar{justify-content:flex-end}
+@media(max-width:560px){body.pg2-left .pg-quickbar,body.pg2-right .pg-quickbar{max-width:82vw}}
+@media(prefers-reduced-motion:reduce){.pg2-bar span{transition:none}}

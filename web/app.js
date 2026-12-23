@@ -10196,7 +10196,7 @@ function vtBSanitizeExtras(raw){
   if(!raw||typeof raw!=='object') return x;
   if(raw.giro15&&typeof raw.giro15==='object')x.giro15=raw.giro15;
   if(raw.giro10&&typeof raw.giro10==='object')x.giro10=raw.giro10;
-  for(const k of ['giroNextA','giroNextB','giroNextC','giocatore']) if(raw[k]&&typeof raw[k]==='object')x[k]=raw[k];
+  for(const k of ['giroNextA','giroNextB','giroNextC','giocatore','giocatore2']) if(raw[k]&&typeof raw[k]==='object')x[k]=raw[k];
   x.cursive=!!raw.cursive;
   x.penHighlight=raw.penHighlight!==false;
   x.marginShow=raw.marginShow!==false;
@@ -10244,7 +10244,7 @@ function vtBSanitizeCharExtras(raw){
   if(!raw||typeof raw!=='object') return x;
   if(raw.giro15&&typeof raw.giro15==='object')x.giro15=raw.giro15;
   if(raw.giro10&&typeof raw.giro10==='object')x.giro10=raw.giro10;
-  for(const k of ['giroNextA','giroNextB','giroNextC','giocatore']) if(raw[k]&&typeof raw[k]==='object')x[k]=raw[k];
+  for(const k of ['giroNextA','giroNextB','giroNextC','giocatore','giocatore2']) if(raw[k]&&typeof raw[k]==='object')x[k]=raw[k];
   x.marginNotes=(Array.isArray(raw.marginNotes)?raw.marginNotes:[])
     .slice(0,600).map(vtBStrokeDecode).filter(Boolean)
     .map(vtBStrokeEncode);
@@ -19759,4 +19759,346 @@ function init(){
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){setTimeout(init,0);});else setTimeout(init,0);
 window.__giocatore={open:openHub,cards:openCards,attack:attack,cast:castSpell,voice:voiceCommand,parsePhoto:parsePhotoText,containers:function(){return P().containers;},weight:containerWeight,diary:function(){return P().diary;},_test:{sanG:sanG,sanC:sanC,parsePhoto:parsePhotoText,weight:containerWeight,voice:voiceCommand}};
+})();
+
+/* ============================================================
+   Giocatore facile 2 (1-12) — scheda facilissima, niente master.
+   Persistenza: extrasVaiTuttoB.giocatore2 + character.vaiTuttoB.giocatore2
+   ============================================================ */
+(function(){
+'use strict';
+var MIRROR='scheda-giocatore2-v1';
+function obj(x){return x&&typeof x==='object'&&!Array.isArray(x);}
+function arr(x){return Array.isArray(x)?x:[];}
+function str(x,n){return typeof x==='string'?x.slice(0,n||300):'';}
+function num(x,d,min,max){var v=Number(x);if(!isFinite(v))v=d;return Math.max(min,Math.min(max,v));}
+function id(p){return p+'-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7);}
+function ch(){try{return C();}catch(e){return state.characters[state.active||0];}}
+function escH(x){return typeof esc==='function'?esc(x):String(x==null?'':x).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function toast(m){if(typeof showToast==='function')showToast(m);}
+function sgn(n){return (n>=0?'+':'')+n;}
+var DMG=['Tagliente','Perforante','Contundente','Fuoco','Freddo','Fulmine','Tuono','Acido','Veleno','Necrotico','Radiante','Psichico','Forza'];
+function defG(){return{v:1,oneHand:'off'};}
+function defC(){return{v:1,round:1,moveUsed:0,resist:{},consumables:[],features:[],talentNotes:'',goal:'',inspNote:''};}
+function sanG(r){var x=defG();if(!obj(r))return x;if(['off','left','right'].includes(r.oneHand))x.oneHand=r.oneHand;return x;}
+function sanC(r){var x=defC();if(!obj(r))return x;
+ x.round=num(r.round,1,1,999);x.moveUsed=num(r.moveUsed,0,0,999);
+ if(obj(r.resist))DMG.forEach(function(t){if(['res','vul','imm'].includes(r.resist[t]))x.resist[t]=r.resist[t];});
+ x.consumables=arr(r.consumables).slice(0,100).filter(obj).map(function(i){return{id:str(i.id,60)||id('cons'),name:str(i.name,120),qty:num(i.qty,1,0,9999),effect:str(i.effect,300),heal:num(i.heal,0,0,999)};}).filter(function(i){return i.name;});
+ x.features=arr(r.features).slice(0,100).filter(obj).map(function(i){return{id:str(i.id,60)||id('priv'),name:str(i.name,140),uses:num(i.uses,0,0,99),max:num(i.max,0,0,99),recovery:['breve','lungo','turno','manuale'].includes(i.recovery)?i.recovery:'lungo',notes:str(i.notes,600)};}).filter(function(i){return i.name;});
+ x.talentNotes=str(r.talentNotes,2000);x.goal=str(r.goal,1000);x.inspNote=str(r.inspNote,1000);return x;}
+function hydrate(){
+ if(!obj(state.extrasVaiTuttoB))state.extrasVaiTuttoB={};
+ var m=null;try{m=JSON.parse(localStorage.getItem(MIRROR)||'null');}catch(e){}
+ if(!state.extrasVaiTuttoB.giocatore2&&m&&m.g)state.extrasVaiTuttoB.giocatore2=m.g;
+ state.extrasVaiTuttoB.giocatore2=sanG(state.extrasVaiTuttoB.giocatore2);
+ state.characters.forEach(function(c,i){if(!obj(c.vaiTuttoB))c.vaiTuttoB={};
+  if(!c.vaiTuttoB.giocatore2&&m&&m.chars&&m.chars[i])c.vaiTuttoB.giocatore2=m.chars[i];
+  c.vaiTuttoB.giocatore2=sanC(c.vaiTuttoB.giocatore2);});
+}
+function G(){hydrate();return state.extrasVaiTuttoB.giocatore2;}
+function P(){hydrate();return ch().vaiTuttoB.giocatore2;}
+function persist(){try{localStorage.setItem(MIRROR,JSON.stringify({g:state.extrasVaiTuttoB.giocatore2,chars:state.characters.map(function(c){return c.vaiTuttoB&&c.vaiTuttoB.giocatore2;})}));}catch(e){}
+ if(typeof save==='function')save();applyOneHand();}
+function refresh(){if(typeof renderLabels==='function')renderLabels();if(typeof currentSheet!=='undefined'&&currentSheet&&typeof renderSheet==='function')renderSheet(currentSheet,true);}
+function commit(){persist();refresh();}
+function dialog(html){showDialog(html+'<div class="row"><button type="button" class="act" data-pg2="hub">← Giocatore facile 2</button><button type="button" class="ghost" onclick="closeDialog(false)">Chiudi</button></div>');}
+function speedM(c){var m=String(c.speed||'').match(/[\d.,]+/);return m?parseFloat(m[0].replace(',','.')):9;}
+function eco(c){if(!obj(c.economy))c.economy={action:false,bonus:false,reaction:false,move:false};return c.economy;}
+function slotsFree(c){var a=[];for(var l=1;l<=9;l++)a.push(c.slotsTotal[l-1]-c.slotsSpent[l-1]);return a;}
+function healSpells(c){return c.spellRows.map(function(r,i){return{r:r,i:i};}).filter(function(x){return x.r.name&&/cura|guarig|ristor|parola guaritrice/i.test(x.r.name);});}
+function openHub(){
+ var c=ch();
+ showDialog('<h2>Giocatore facile 2</h2><p class="small">Il tuo turno e il tuo personaggio, senza pensare. Niente roba da master.</p><div class="pg-grid">'
+ +[['turn','🧭 Turno guidato'],['now','❓ Cosa posso fare ora?'],['heal','💚 Guarigione intelligente'],['slots','✨ Slot consigliati'],['resist','🛡️ Resistenze e danni'],['cons','🧪 Consumabili rapidi'],['features','⭐ Privilegi pronti'],['talents','🎖️ Talenti attivi'],['langs','🗣️ Lingue e strumenti'],['story','📜 Aspetto e storia'],['goal','🎯 Obiettivo e livello'],['onehand','👍 Una mano']]
+ .map(function(x){return '<button type="button" class="ghost pg-card" data-pg2="'+x[0]+'">'+x[1]+'</button>';}).join('')
+ +'</div><p class="small">'+escH(c.name||'Personaggio')+' · PF '+c.hpCurrent+'/'+c.hpMax+' · CA '+(c.armorClass+(c.shield?2:0))+' · Round '+P().round+'</p>'
+ +'<div class="row"><button type="button" class="ghost" onclick="closeDialog(false)">Chiudi</button></div>');
+}
+/* 1 Turno guidato */
+function openTurn(){
+ var c=ch(),e=eco(c),p=P(),sp=speedM(c);
+ var step=function(k,label,extra){return '<div class="pg-row"><span class="grow"><strong>'+(e[k]?'✓ ':'○ ')+label+'</strong>'+(extra?' <span class="small">'+extra+'</span>':'')+'</span><button class="ghost" data-pg2="eco" data-arg="'+k+'">'+(e[k]?'Fatto ✓':'Segna fatto')+'</button></div>';};
+ dialog('<h2>Turno guidato · Round '+p.round+'</h2>'
+ +step('action','Azione','attacco, incantesimo, Scatto, Disimpegno…')
+ +step('bonus','Azione bonus','solo se qualcosa te la concede')
+ +step('reaction','Reazione','una per round, anche fuori dal tuo turno')
+ +'<div class="pg-row"><span class="grow"><strong>'+(p.moveUsed>=sp?'✓ ':'○ ')+'Movimento</strong> <span class="small">'+p.moveUsed+' / '+sp+' m</span></span>'
+ +'<button class="ghost" data-pg2="move" data-arg="1.5">+1,5 m</button><button class="ghost" data-pg2="move" data-arg="3">+3 m</button><button class="ghost" data-pg2="move" data-arg="-1.5">−1,5</button></div>'
+ +(c.concentration?'<p class="small">Concentrazione attiva: <strong>'+escH(c.concentration)+'</strong></p>':'')
+ +(c.conditions&&c.conditions.length?'<p class="small">Condizioni: '+escH(c.conditions.join(', '))+'</p>':'')
+ +'<div class="row"><button class="act" data-pg2="next-turn">Fine turno → prossimo round</button><button class="ghost" data-pg2="reset-turn">Azzera turno</button></div>');
+}
+/* 2 Cosa posso fare ora */
+function possibleNow(){
+ var c=ch(),e=eco(c),out=[];
+ if(c.hpCurrent<=0)out.push({t:'Sei a 0 PF: tiro salvezza contro morte (o aspetta cure).',go:'heal'});
+ if(!e.action){
+  c.weapons.forEach(function(w,i){if(w.name&&/[+-]?\d/.test(w.bonus||'')&&!/^\s*CD/i.test(w.bonus))out.push({t:'Attaccare con '+w.name+' ('+w.bonus+', '+w.damage+')',go:'attack:'+i});});
+  c.spellRows.forEach(function(r,i){if(r.name&&(r.level===0||slotsFree(c).slice(r.level-1).some(function(n){return n>0;})))out.push({t:'Lanciare '+r.name+(r.level?' ('+r.level+'°)':' (trucchetto)'),go:'cast:'+i});});
+  out.push({t:'Scatto, Disimpegno, Schivata, Aiuto, Nascondersi, Cercare, Prepararsi, Usare un oggetto'});
+ } else out.push({t:'Azione già usata questo turno.'});
+ if(!e.bonus)out.push({t:'Azione bonus: controlla privilegi/incantesimi che la concedono.',go:'features'});
+ if(!e.reaction)out.push({t:'Reazione disponibile (attacco di opportunità, incantesimi di reazione…).'});
+ if(P().moveUsed<speedM(c))out.push({t:'Muoviti ancora di '+(speedM(c)-P().moveUsed)+' m.'});
+ P().features.filter(function(f){return f.max===0||f.uses<f.max;}).forEach(function(f){out.push({t:'Privilegio pronto: '+f.name+(f.max?' ('+(f.max-f.uses)+' usi)':''),go:'features'});});
+ P().consumables.filter(function(i){return i.qty>0;}).forEach(function(i){out.push({t:'Usare '+i.name+' ×'+i.qty,go:'cons'});});
+ if(c.hpCurrent<c.hpMax)out.push({t:'Curarti: PF '+c.hpCurrent+'/'+c.hpMax,go:'heal'});
+ if(c.inspiration)out.push({t:'Hai Ispirazione eroica: ritira un d20 quando vuoi.',go:'goal'});
+ return out;
+}
+function openNow(){
+ dialog('<h2>Cosa posso fare ora?</h2>'+possibleNow().map(function(x){
+  return '<div class="pg-row"><span class="grow">'+escH(x.t)+'</span>'+(x.go?'<button class="ghost" data-pg2="go" data-arg="'+x.go+'">Vai</button>':'')+'</div>';}).join(''));
+}
+/* 3 Guarigione intelligente */
+function healAdvice(){
+ var c=ch(),missing=c.hpMax-c.hpCurrent,out=[];
+ if(missing<=0)return['PF pieni: nessuna cura serve.'];
+ if(c.hpCurrent<=0)out.push('A 0 PF: serve una cura da un alleato, una pozione somministrata o stabilizzazione; poi tiri contro morte.');
+ var pot=P().consumables.filter(function(i){return i.qty>0&&i.heal>0;});
+ pot.forEach(function(i){out.push('Pozione/consumabile: '+i.name+' ×'+i.qty+' cura circa '+i.heal+' PF'+(i.heal>=missing?' (ti rimette pieno)':'')+'.');});
+ healSpells(c).forEach(function(x){out.push('Incantesimo di cura pronto: '+x.r.name+(x.r.level?' (slot '+x.r.level+'°+)':'')+'.');});
+ var diceLeft=c.hitDiceMax-c.hitDiceSpent;
+ if(diceLeft>0)out.push('Riposo breve: hai '+diceLeft+' Dadi Vita (d'+c.hitDie+') da spendere.');
+ out.push('Riposo lungo: PF pieni, Dadi Vita recuperati (metà), slot e risorse ripristinate.');
+ if(missing<=Math.max(4,c.hpMax*.25))out.push('Mancano pochi PF ('+missing+'): una cura piccola basta, non sprecare slot alti.');
+ else if(c.hpCurrent<=c.hpMax*.35)out.push('PF bassi ('+c.hpCurrent+'/'+c.hpMax+'): cura forte o ritirata consigliata.');
+ return out;
+}
+function openHeal(){
+ var c=ch();
+ dialog('<h2>Guarigione intelligente</h2><p>PF <strong>'+c.hpCurrent+'/'+c.hpMax+'</strong>'+(c.hpTemp?' +'+c.hpTemp+' temporanei':'')+'</p>'
+ +healAdvice().map(function(t){return '<div class="pg-row"><span class="grow">'+escH(t)+'</span></div>';}).join('')
+ +'<div class="pg-quick"><button data-pg2="hp" data-arg="1">+1</button><button data-pg2="hp" data-arg="5">+5</button><button data-pg2="hp" data-arg="10">+10</button><button data-pg2="cons">Consumabili</button><button data-pg2="slots">Slot cura</button></div>');
+}
+/* 4 Slot consigliati */
+function slotAdvice(r,c){
+ if(r.level===0)return'Trucchetto: gratis, sempre.';
+ var free=slotsFree(c),opts=[];
+ for(var l=r.level;l<=9;l++)if(free[l-1]>0)opts.push(l);
+ if(!opts.length)return'Nessuno slot libero per questo livello.';
+ var sp=r.spellId&&typeof SPELLS_BY_ID!=='undefined'?SPELLS_BY_ID[r.spellId]:null;
+ var hl=sp&&sp.higherLevels?String(sp.higherLevels):'';
+ var rec=opts[0];
+ var why=hl?'slot più basso libero ('+rec+'°); potenziando: '+hl.slice(0,160):'slot più basso libero ('+rec+'°): nessun effetto potenziato dichiarato, non sprecare slot alti.';
+ if(/cura|guarig/i.test(r.name)&&c.hpCurrent<=c.hpMax*.35&&opts.length>1)why='PF bassi: valuta uno slot più alto ('+opts[opts.length-1]+'°) per curare di più. '+why;
+ return'Consiglio: '+why+' Liberi: '+opts.map(function(l){return l+'°×'+free[l-1];}).join(', ')+'.';
+}
+function openSlots(){
+ var c=ch(),rows=c.spellRows.map(function(r,i){return{r:r,i:i};}).filter(function(x){return x.r.name;});
+ dialog('<h2>Slot consigliati</h2><p class="small">Slot liberi: '+slotsFree(c).map(function(n,i){return (i+1)+'°:'+n;}).join(' · ')+'</p>'
+ +(rows.length?rows.map(function(x){
+   var btns=x.r.level===0?'<button class="act" data-pg2="cast" data-arg="'+x.i+'">Lancia</button>'
+    :slotsFree(c).map(function(n,l){return n>0&&l+1>=x.r.level?'<button class="ghost" data-pg2="cast-slot" data-arg="'+x.i+':'+(l+1)+'">Slot '+(l+1)+'°</button>':'';}).join('');
+   return '<div class="pg-row"><div class="grow"><strong>'+escH(x.r.name)+'</strong><div class="small">'+escH(slotAdvice(x.r,c))+'</div></div>'+btns+'</div>';}).join('')
+  :'<p>Nessun incantesimo sulla scheda.</p>'));
+ if(typeof loadSpells==='function'&&(!window.SPELLS||!SPELLS.length))loadSpells().then(function(){var d=document.getElementById('dialog');if(d&&/Slot consigliati/.test(d.textContent))openSlots();}).catch(function(){});
+}
+/* 5 Resistenze */
+function dmgAfter(amount,type){
+ var mode=P().resist[type];
+ if(mode==='imm')return 0;if(mode==='res')return Math.floor(amount/2);if(mode==='vul')return amount*2;return amount;
+}
+function openResist(){
+ var p=P();
+ dialog('<h2>Resistenze e danni</h2><p class="small">Segna resistenze, vulnerabilità e immunità del personaggio: i danni vengono calcolati da soli.</p>'
+ +DMG.map(function(t){
+   var m=p.resist[t]||'';
+   return '<div class="pg-row"><span class="grow"><strong>'+t+'</strong> <span class="small">'+({res:'resistenza (metà)',vul:'vulnerabilità (doppio)',imm:'immunità (0)'}[m]||'normale')+'</span></span>'
+   +['res','vul','imm',''].map(function(v){return '<button class="'+(m===v?'act':'ghost')+'" data-pg2="resist" data-arg="'+t+':'+v+'">'+({res:'Res',vul:'Vul',imm:'Imm','':'—'}[v])+'</button>';}).join('')+'</div>';}).join('')
+ +'<h3>Subisci danni</h3><div class="row"><input id="pg2-dmg" type="number" min="0" value="10" style="max-width:100px"><select id="pg2-dmg-type">'+DMG.map(function(t){return '<option>'+t+'</option>';}).join('')+'</select><button class="act" data-pg2="take-dmg">Applica</button></div>'
+ +'<p class="small" id="pg2-dmg-preview"></p>');
+ var upd=function(){var a=+document.getElementById('pg2-dmg').value||0,t=document.getElementById('pg2-dmg-type').value;
+  document.getElementById('pg2-dmg-preview').textContent=a+' danni '+t.toLowerCase()+' → subisci '+dmgAfter(a,t)+' PF.';};
+ document.getElementById('pg2-dmg').oninput=upd;document.getElementById('pg2-dmg-type').onchange=upd;upd();
+}
+/* 6 Consumabili */
+function openCons(){
+ var p=P();
+ dialog('<h2>Consumabili rapidi</h2>'
+ +(p.consumables.length?p.consumables.map(function(i){
+   return '<div class="pg-row"><div class="grow"><strong>'+escH(i.name)+'</strong> ×'+i.qty+'<div class="small">'+escH(i.effect)+(i.heal?' · cura ~'+i.heal+' PF':'')+'</div></div>'
+   +'<button class="ghost" data-pg2="cons-add" data-arg="'+i.id+'">+1</button><button class="act" data-pg2="cons-use" data-arg="'+i.id+'"'+(i.qty<=0?' disabled':'')+'>Usa</button><button class="link" data-pg2="cons-del" data-arg="'+i.id+'">Elimina</button></div>';}).join('')
+  :'<p>Ancora niente: aggiungi pozioni, pergamene, torce…</p>')
+ +'<input id="pg2-cons-name" placeholder="Nome (Pozione di guarigione…)"><input id="pg2-cons-effect" placeholder="Effetto"><div class="row"><input id="pg2-cons-qty" type="number" value="1" min="0" style="max-width:90px" aria-label="Quantità"><input id="pg2-cons-heal" type="number" value="0" min="0" style="max-width:110px" aria-label="PF curati"><button class="act" data-pg2="cons-new">Aggiungi</button></div>'
+ +'<p class="small">Il secondo numero è quanti PF cura (0 se non cura): usandolo, i PF salgono da soli.</p>');
+}
+/* 7 Privilegi */
+function openFeatures(){
+ var c=ch(),p=P();
+ dialog('<h2>Privilegi sempre pronti</h2>'
+ +(p.features.length?p.features.map(function(f){
+   var left=f.max?f.max-f.uses:null;
+   return '<div class="pg-row"><div class="grow"><strong>'+escH(f.name)+'</strong><div class="small">'
+   +(f.max?'Usi rimasti '+left+'/'+f.max:'Sempre attivo')+' · recupero '+f.recovery+(f.notes?' · '+escH(f.notes):'')+'</div></div>'
+   +(f.max?'<button class="act" data-pg2="feat-use" data-arg="'+f.id+'"'+(left<=0?' disabled':'')+'>Usa</button><button class="ghost" data-pg2="feat-back" data-arg="'+f.id+'">+1</button>':'')
+   +'<button class="link" data-pg2="feat-del" data-arg="'+f.id+'">Elimina</button></div>';}).join('')
+  :'<p>Nessuna carta privilegio: aggiungi quelli con usi limitati.</p>')
+ +'<input id="pg2-feat-name" placeholder="Privilegio (Furia, Ispirazione bardica…)"><div class="row"><input id="pg2-feat-max" type="number" value="1" min="0" style="max-width:90px" aria-label="Usi massimi"><select id="pg2-feat-rec"><option value="breve">Riposo breve</option><option value="lungo" selected>Riposo lungo</option><option value="turno">Ogni turno</option><option value="manuale">Manuale</option></select><button class="act" data-pg2="feat-new">Aggiungi</button></div>'
+ +'<div class="row"><button class="ghost" data-pg2="feat-rest" data-arg="breve">Riposo breve: recupera</button><button class="ghost" data-pg2="feat-rest" data-arg="lungo">Riposo lungo: recupera tutto</button></div>'
+ +((c.classFeatures||c.speciesTraits)?'<h3>Dalla scheda</h3><p class="small">'+escH([c.classFeatures,c.speciesTraits].filter(Boolean).join('\n')).slice(0,1200)+'</p>':''));
+}
+/* 8 Talenti */
+function talentTriggers(){
+ var c=ch(),txt=String(c.feats||''),out=[];
+ var rules=[[/allerta/i,'Allerta: +competenza a iniziativa, non puoi essere sorpreso finché cosciente.'],
+  [/fortunat/i,'Fortunato: punti fortuna per ritirare d20.'],
+  [/robusto/i,'Robusto: PF massimi aumentati a ogni livello.'],
+  [/iniziato alla magia/i,'Iniziato alla magia: incantesimo di 1° una volta al giorno senza slot.'],
+  [/attaccante selvaggio|selvaggio/i,'Attaccante selvaggio: una volta per turno ritira i dadi danno di un’arma.'],
+  [/cecchino|tiratore/i,'Tiratore scelto: niente svantaggio a lunga gittata, ignori copertura parziale.'],
+  [/incantatore da guerra|concentrazione/i,'Concentrazione: vantaggio ai TS per mantenerla se hai il talento.'],
+  [/abile|esperto/i,'Abilità extra: ricordati le competenze aggiuntive.'],
+  [/resistente|corazza/i,'Difesa: controlla bonus CA/resistenze del talento.']];
+ rules.forEach(function(r){if(r[0].test(txt))out.push(r[1]);});
+ if(!txt)out.push('Nessun talento scritto sulla scheda (Pagina 1, Talenti).');
+ else if(!out.length)out.push('Talenti sulla scheda: rileggili qui sotto e segna quando scattano.');
+ return out;
+}
+function openTalents(){
+ var c=ch(),p=P();
+ dialog('<h2>Talenti attivi</h2>'
+ +talentTriggers().map(function(t){return '<div class="pg-row"><span class="grow">🎖️ '+escH(t)+'</span></div>';}).join('')
+ +(c.feats?'<h3>Testo dalla scheda</h3><p class="small">'+escH(c.feats)+'</p>':'')
+ +'<label class="field">Promemoria tuoi<textarea id="pg2-talent-notes" placeholder="Quando scatta, cosa dimentichi sempre…">'+escH(p.talentNotes)+'</textarea></label>'
+ +'<div class="row"><button class="act" data-pg2="talent-save">Salva promemoria</button></div>');
+}
+/* 9 Lingue e strumenti */
+function openLangs(){
+ var c=ch();
+ var tools=String(c.training||'').split(/\n|;/).filter(function(l){return /strument/i.test(l);});
+ var langs=String(c.languages||'').split(/[,;\n]/).map(function(s){return s.trim();}).filter(Boolean);
+ var toolBonus=D.skill?null:null;
+ dialog('<h2>Lingue e strumenti</h2><h3>Lingue</h3>'
+ +(langs.length?langs.map(function(l){return '<div class="pg-row"><span class="grow">🗣️ '+escH(l)+'</span></div>';}).join(''):'<p>Nessuna lingua scritta (Pagina 2).</p>')
+ +'<h3>Strumenti</h3>'
+ +(tools.length?tools.map(function(t){return '<div class="pg-row"><span class="grow">🧰 '+escH(t)+'</span></div>';}).join('')
+  :'<p>Nessuno strumento in Addestramento (Pagina 1). Scrivi lì gli strumenti in cui sei competente.</p>')
+ +'<p class="small">Prova con strumento: d20 + caratteristica adatta + competenza ('+sgn(c.profBonus)+') se sei competente; con competenza anche nell’abilità, vantaggio secondo le regole 2024. Tira rapido:</p>'
+ +'<div class="pg-quick">'+['Intelligenza','Saggezza','Destrezza','Carisma'].map(function(a,i){
+    var idx=[3,4,1,5][i];var b=(typeof mod==='function'?mod(c.scores[idx]):0)+c.profBonus;
+    return '<button data-pg2="tool-roll" data-arg="'+idx+'">Strumento · '+a+' '+sgn(b)+'</button>';}).join('')+'</div>'
+ +'<label class="field">Lingue (modifica)<input id="pg2-langs" value="'+escH(c.languages||'')+'"></label>'
+ +'<div class="row"><button class="act" data-pg2="langs-save">Salva lingue</button></div>');
+}
+/* 10 Aspetto e storia */
+function openStory(){
+ var c=ch();
+ dialog('<h2>Aspetto e storia vivi</h2>'
+ +'<p><strong>'+escH(c.name||'Personaggio')+'</strong> · '+escH([c.species,c.clazz,c.subclass].filter(Boolean).join(' · '))+' · Livello '+c.level+'</p>'
+ +'<p class="small">'+escH([c.background,c.alignment].filter(Boolean).join(' · '))+'</p>'
+ +'<label class="field">Aspetto<textarea id="pg2-appearance">'+escH(c.appearance||'')+'</textarea></label>'
+ +'<label class="field">Storia, tratti, legami, difetti<textarea id="pg2-story" rows="6">'+escH(c.story||'')+'</textarea></label>'
+ +'<div class="row"><button class="act" data-pg2="story-save">Salva sulla scheda</button></div>'
+ +'<p class="small">Si salva nei campi veri della Pagina 2: ritratto e scheda restano sincronizzati.</p>');
+}
+/* 11 Obiettivo e livello */
+function xpInfo(c){
+ var th=typeof XP_THRESHOLDS!=='undefined'?XP_THRESHOLDS:[0,300,900,2700,6500,14000,23000,34000,48000,64000,85000,100000,120000,140000,165000,195000,225000,265000,305000,355000];
+ if(c.level>=20)return{next:null,missing:0,pct:100};
+ var cur=th[c.level-1],next=th[c.level];
+ return{next:next,missing:Math.max(0,next-c.xp),pct:Math.max(0,Math.min(100,Math.round((c.xp-cur)/(next-cur)*100)))};
+}
+function openGoal(){
+ var c=ch(),p=P(),x=xpInfo(c);
+ dialog('<h2>Obiettivo e prossimo livello</h2>'
+ +'<p>Livello <strong>'+c.level+'</strong> · PE '+c.xp+(x.next?' / '+x.next+' per il livello '+(c.level+1)+' · mancano <strong>'+x.missing+' PE</strong> ('+x.pct+'%)':' · livello massimo')+'</p>'
+ +'<div class="pg2-bar"><span style="width:'+x.pct+'%"></span></div>'
+ +'<div class="pg-row"><span class="grow"><strong>'+(c.inspiration?'★ Ispirazione eroica disponibile':'☆ Niente ispirazione')+'</strong><div class="small">Ritira un d20 quando conta davvero.</div></span>'
+ +'<button class="ghost" data-pg2="insp">'+(c.inspiration?'Usata':'Guadagnata')+'</button></div>'
+ +'<label class="field">Obiettivo personale<textarea id="pg2-goal" placeholder="Cosa vuole ottenere il tuo personaggio?">'+escH(p.goal)+'</textarea></label>'
+ +'<label class="field">Come guadagni ispirazione<textarea id="pg2-insp-note" placeholder="Tratti, legami, difetti da interpretare…">'+escH(p.inspNote)+'</textarea></label>'
+ +'<div class="row"><button class="act" data-pg2="goal-save">Salva</button></div>');
+}
+/* 12 Una mano */
+function applyOneHand(){
+ var m='off';try{m=G().oneHand;}catch(e){}
+ document.body.classList.toggle('pg2-left',m==='left');
+ document.body.classList.toggle('pg2-right',m==='right');
+}
+function openOneHand(){
+ var m=G().oneHand;
+ dialog('<h2>Una mano</h2><p class="small">Barra rapida e controlli principali spostati dal lato del pollice.</p><div class="pg-grid">'
+ +[['off','✋ Normale (centro)'],['left','👈 Pollice sinistro'],['right','👉 Pollice destro']]
+ .map(function(x){return '<button class="'+(m===x[0]?'act':'ghost')+' pg-card" data-pg2="onehand-set" data-arg="'+x[0]+'">'+x[1]+'</button>';}).join('')
+ +'</div>');
+}
+function hpDelta(d,label){
+ var c=ch();if(typeof pushUndo==='function')pushUndo(label||'PF');
+ if(d<0){var rem=-d,t=Math.min(c.hpTemp,rem);c.hpTemp-=t;rem-=t;c.hpCurrent=Math.max(0,c.hpCurrent-rem);}
+ else c.hpCurrent=Math.min(c.hpMax,c.hpCurrent+d);
+ commit();toast('PF '+c.hpCurrent+'/'+c.hpMax);
+}
+function handle(act,arg){
+ var c=ch(),p=P();
+ if(act==='hub')openHub();
+ else if(act==='turn')openTurn();
+ else if(act==='now')openNow();
+ else if(act==='heal')openHeal();
+ else if(act==='slots')openSlots();
+ else if(act==='resist')openResist();
+ else if(act==='cons')openCons();
+ else if(act==='features')openFeatures();
+ else if(act==='talents')openTalents();
+ else if(act==='langs')openLangs();
+ else if(act==='story')openStory();
+ else if(act==='goal')openGoal();
+ else if(act==='onehand')openOneHand();
+ else if(act==='eco'){eco(c)[arg]=!eco(c)[arg];commit();openTurn();}
+ else if(act==='move'){p.moveUsed=Math.max(0,Math.min(speedM(c),+(p.moveUsed+parseFloat(arg)).toFixed(1)));if(p.moveUsed>=speedM(c))eco(c).move=true;commit();openTurn();}
+ else if(act==='next-turn'){p.round++;p.moveUsed=0;c.economy={action:false,bonus:false,reaction:false,move:false};
+   p.features.forEach(function(f){if(f.recovery==='turno')f.uses=0;});commit();toast('Round '+p.round);openTurn();}
+ else if(act==='reset-turn'){p.moveUsed=0;c.economy={action:false,bonus:false,reaction:false,move:false};commit();openTurn();}
+ else if(act==='go'){
+   if(arg.indexOf('attack:')===0){if(window.__giocatore)__giocatore.attack(+arg.slice(7),0);eco(c).action=true;commit();}
+   else if(arg.indexOf('cast:')===0){if(window.__giocatore)__giocatore.cast(+arg.slice(5));eco(c).action=true;commit();}
+   else handle(arg);
+ }
+ else if(act==='hp'){hpDelta(+arg,'Cura');openHeal();}
+ else if(act==='cast'){if(window.__giocatore)__giocatore.cast(+arg);openSlots();}
+ else if(act==='cast-slot'){var q=arg.split(':');if(window.__giocatore)__giocatore.cast(+q[0],+q[1]);openSlots();}
+ else if(act==='resist'){var q2=arg.split(':');if(q2[1])p.resist[q2[0]]=q2[1];else delete p.resist[q2[0]];commit();openResist();}
+ else if(act==='take-dmg'){var a=+document.getElementById('pg2-dmg').value||0,t=document.getElementById('pg2-dmg-type').value;
+   var real=dmgAfter(a,t);hpDelta(-real,'Danni '+t);toast(a+' '+t.toLowerCase()+' → '+real+' PF');openResist();}
+ else if(act==='cons-new'){var n=document.getElementById('pg2-cons-name').value.trim();if(!n){toast('Scrivi il nome.');return;}
+   p.consumables.push({id:id('cons'),name:n,qty:num(document.getElementById('pg2-cons-qty').value,1,0,9999),effect:document.getElementById('pg2-cons-effect').value.trim(),heal:num(document.getElementById('pg2-cons-heal').value,0,0,999)});commit();openCons();}
+ else if(act==='cons-use'){var it=p.consumables.find(function(i){return i.id===arg;});if(it&&it.qty>0){it.qty--;if(it.heal)hpDelta(it.heal,it.name);else toast('Usato '+it.name);commit();}openCons();}
+ else if(act==='cons-add'){var it2=p.consumables.find(function(i){return i.id===arg;});if(it2)it2.qty++;commit();openCons();}
+ else if(act==='cons-del'){p.consumables=p.consumables.filter(function(i){return i.id!==arg;});commit();openCons();}
+ else if(act==='feat-new'){var fn=document.getElementById('pg2-feat-name').value.trim();if(!fn){toast('Scrivi il privilegio.');return;}
+   p.features.push({id:id('priv'),name:fn,uses:0,max:num(document.getElementById('pg2-feat-max').value,1,0,99),recovery:document.getElementById('pg2-feat-rec').value,notes:''});commit();openFeatures();}
+ else if(act==='feat-use'){var f=p.features.find(function(i){return i.id===arg;});if(f&&f.uses<f.max){f.uses++;toast(f.name+': rimasti '+(f.max-f.uses));}commit();openFeatures();}
+ else if(act==='feat-back'){var f2=p.features.find(function(i){return i.id===arg;});if(f2)f2.uses=Math.max(0,f2.uses-1);commit();openFeatures();}
+ else if(act==='feat-del'){p.features=p.features.filter(function(i){return i.id!==arg;});commit();openFeatures();}
+ else if(act==='feat-rest'){p.features.forEach(function(f){if(arg==='lungo'||f.recovery==='breve'||f.recovery==='turno')f.uses=0;});commit();toast('Privilegi recuperati.');openFeatures();}
+ else if(act==='talent-save'){p.talentNotes=document.getElementById('pg2-talent-notes').value;commit();toast('Promemoria salvati.');openTalents();}
+ else if(act==='tool-roll'){var idx=+arg,b=(typeof mod==='function'?mod(c.scores[idx]):0)+c.profBonus-D.exhPenalty(c);
+   var r=rollD20('Prova con strumento',b,0);logRoll(r);toast('Strumento: '+r.total);persist();}
+ else if(act==='langs-save'){c.languages=document.getElementById('pg2-langs').value.trim();commit();toast('Lingue salvate.');openLangs();}
+ else if(act==='story-save'){c.appearance=document.getElementById('pg2-appearance').value;c.story=document.getElementById('pg2-story').value;commit();toast('Aspetto e storia salvati.');openStory();}
+ else if(act==='insp'){c.inspiration=!c.inspiration;commit();openGoal();}
+ else if(act==='goal-save'){p.goal=document.getElementById('pg2-goal').value;p.inspNote=document.getElementById('pg2-insp-note').value;commit();toast('Obiettivo salvato.');openGoal();}
+ else if(act==='onehand-set'){G().oneHand=arg;persist();applyOneHand();toast('Una mano: '+({off:'normale',left:'sinistra',right:'destra'}[arg]));openOneHand();}
+}
+function inject(){
+ var dlg=document.getElementById('dialog');if(!dlg)return;
+ if(/Giocatore facile/.test(dlg.textContent)&&!dlg.querySelector('[data-pg2="hub"]')){
+  var grid=dlg.querySelector('.pg-grid');
+  if(grid){var b=document.createElement('button');b.type='button';b.className='ghost pg-card';b.setAttribute('data-pg2','hub');b.textContent='🧭 Turno e personaggio facile';grid.appendChild(b);}
+ }
+ var bar=document.getElementById('pg-quickbar');
+ if(bar&&!bar.querySelector('[data-pg2="now"]')){
+  var q=document.createElement('button');q.type='button';q.setAttribute('data-pg2','now');q.textContent='❓';q.title='Cosa posso fare ora?';q.setAttribute('aria-label','Cosa posso fare ora?');bar.appendChild(q);
+ }
+}
+function init(){
+ hydrate();applyOneHand();
+ document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-pg2]');if(b)handle(b.getAttribute('data-pg2'),b.getAttribute('data-arg'));});
+ var dlg=document.getElementById('dialog');
+ if(dlg&&window.MutationObserver)new MutationObserver(function(){try{inject();}catch(e){}}).observe(dlg,{childList:true,subtree:true});
+ setInterval(function(){try{inject();}catch(e){}},3000);inject();
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){setTimeout(init,0);});else setTimeout(init,0);
+window.__giocatore2={open:openHub,turn:openTurn,now:possibleNow,healAdvice:healAdvice,slotAdvice:slotAdvice,dmgAfter:dmgAfter,xpInfo:xpInfo,_test:{sanG:sanG,sanC:sanC,dmgAfter:dmgAfter,xpInfo:xpInfo,possibleNow:possibleNow,healAdvice:healAdvice}};
 })();
