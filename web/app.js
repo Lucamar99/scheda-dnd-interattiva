@@ -55,7 +55,9 @@ function blankCharacter() {
     slotsTotal:Array(9).fill(0), slotsSpent:Array(9).fill(0),
     spellRows:Array.from({length:30},()=>({level:0,name:'',spellId:'',notes:''})),
     appearance:'', story:'', alignment:'', languages:'', equipment:'', attunement:'',
-    coins:[0,0,0,0,0], concentration:'', conditions:[], exhaustion:0
+    coins:[0,0,0,0,0], concentration:'', conditions:[], exhaustion:0,
+    portrait:'', sessionNotes:'', effects:[],
+    economy:{action:false,bonus:false,reaction:false,move:false}
   };
 }
 function demoCharacter() {
@@ -227,6 +229,20 @@ function sanitizeCharacter(raw, repairs){
     return {level:Math.max(0,Math.min(9,Math.round(lv))),
       name:rowStr(r,'name'), spellId:rowStr(r,'spellId'), notes:rowStr(r,'notes')};
   });
+  c.portrait = (typeof src.portrait==='string'
+    && /^data:image\/(jpeg|png|webp);base64,/.test(src.portrait)
+    && src.portrait.length<=260000) ? src.portrait : '';
+  if(src.portrait && !c.portrait) repairNote(repairs,'ritratto non valido rimosso');
+  c.sessionNotes = typeof src.sessionNotes==='string'
+    ? src.sessionNotes.slice(0,TEXT_CAP_LONG) : '';
+  c.effects = Array.isArray(src.effects) ? src.effects.slice(0,30)
+    .filter(e=>e&&typeof e==='object'&&typeof e.name==='string'&&e.name.trim())
+    .map(e=>({name:e.name.slice(0,120),
+      rounds:Math.max(0,Math.min(999,Math.round(+e.rounds)||0)),
+      note:typeof e.note==='string'?e.note.slice(0,300):''})) : [];
+  const eco=(src.economy&&typeof src.economy==='object')?src.economy:{};
+  c.economy={action:!!eco.action,bonus:!!eco.bonus,
+    reaction:!!eco.reaction,move:!!eco.move};
   return c;
 }
 function sanitizeRollLog(raw, repairs){
@@ -245,6 +261,35 @@ function sanitizeRollLog(raw, repairs){
 }
 /* Accetta {characters,active,rollLog}, un array di personaggi o un
    singolo personaggio. Restituisce null se non c'è nulla di valido. */
+function defaultExtras(){return{settings:{vibrate:true,sound:false,wake:false},
+  compFav:[],compRecent:[],homebrew:[],snapshots:[],personalDict:{},
+  lastBackupAt:0,savedAt:0,combatRound:0};}
+function sanitizeExtras(parsed,repairs){
+  const x=defaultExtras(); if(!parsed||typeof parsed!=='object')return x;
+  const st=(parsed.settings&&typeof parsed.settings==='object')?parsed.settings:{};
+  x.settings={vibrate:st.vibrate!==false,sound:!!st.sound,wake:!!st.wake};
+  const strList=(v,max)=>Array.isArray(v)?[...new Set(v.filter(i=>typeof i==='string'))].slice(0,max):[];
+  x.compFav=strList(parsed.compFav,500); x.compRecent=strList(parsed.compRecent,60);
+  x.homebrew=Array.isArray(parsed.homebrew)?parsed.homebrew.slice(0,200)
+    .filter(i=>i&&typeof i==='object'&&typeof i.name==='string'&&i.name.trim())
+    .map(i=>({id:String(i.id||('hb-'+Math.random().toString(36).slice(2,9))).slice(0,60),
+      name:i.name.slice(0,160),cat:'Homebrew',
+      sub:typeof i.sub==='string'?i.sub.slice(0,120):'Homebrew',
+      summary:typeof i.summary==='string'?i.summary.slice(0,400):'',
+      desc:typeof i.desc==='string'?i.desc.slice(0,20000):''})):[];
+  x.snapshots=Array.isArray(parsed.snapshots)?parsed.snapshots.slice(0,20)
+    .filter(sn=>sn&&typeof sn==='object'&&Array.isArray(sn.characters)&&sn.characters.length)
+    .map(sn=>({at:+sn.at||0,label:String(sn.label||'Snapshot').slice(0,120),
+      active:Math.max(0,Math.min(sn.characters.length-1,+sn.active||0)),
+      characters:sn.characters.slice(0,MAX_CHARACTERS)
+        .filter(ch=>ch&&typeof ch==='object').map(ch=>sanitizeCharacter(ch,repairs))})):[];
+  if(parsed.personalDict&&typeof parsed.personalDict==='object')
+    for(const[k,v]of Object.entries(parsed.personalDict).slice(0,1000))
+      if(typeof v==='string'&&v.trim())x.personalDict[k.slice(0,60)]=v.slice(0,60);
+  x.lastBackupAt=+parsed.lastBackupAt||0; x.savedAt=+parsed.savedAt||0;
+  x.combatRound=Math.max(0,Math.min(9999,Math.round(+parsed.combatRound)||0));
+  return x;
+}
 function sanitizeState(parsed, repairs){
   let list = null, active = 0, rollLog = [];
   if(Array.isArray(parsed)) list = parsed;
@@ -266,7 +311,8 @@ function sanitizeState(parsed, repairs){
   if(typeof act !== 'number' || !Number.isFinite(act)) act = 0;
   act = Math.max(0, Math.min(characters.length-1, Math.floor(act)));
   if(act !== active) repairNote(repairs,'personaggio attivo riallineato');
-  return {characters, active:act, rollLog:sanitizeRollLog(rollLog, repairs)};
+  return {characters, active:act, rollLog:sanitizeRollLog(rollLog, repairs),
+    ...sanitizeExtras(parsed,repairs)};
 }
 function repairsSummary(repairs){
   const notes = [...new Set(repairs||[])];
@@ -401,7 +447,7 @@ function rollD20(label, bonus, advantage=0, physical=null){
 
 /* Stato + salvataggio locale */
 const STORE_KEY = 'scheda-interattiva-v1';
-let state = { characters:[demoCharacter()], active:0, rollLog:[] };
+let state = { characters:[demoCharacter()], active:0, rollLog:[], ...defaultExtras() };
 let loadNotice = '';
 let saveTimer=null, savePending=false, saveFailToastAt=0;
 try {
@@ -433,7 +479,7 @@ try {
 } catch(e) {
   loadNotice = 'Salvataggio nel browser non disponibile (spazio negato o navigazione privata): le modifiche restano solo in questa sessione, esporta un backup.';
 }
-let page = 1, highlight = false, currentSheet = null, undoState = null;
+let page = 1, highlight = false, currentSheet = null, undoState = null, redoState = null;
 let SPELLS = [], SPELLS_BY_ID = {}, HOTSPOTS = [];
 const C = () => state.characters[state.active];
 let noSave=false;
@@ -445,9 +491,14 @@ function flushSave(force=false){
   if(noSave) return true;
   if(!savePending && !force) return true;
   clearTimeout(saveTimer); saveTimer=null;
+  state.savedAt=Date.now();
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(state));
-    savePending=false; return true;
+    savePending=false;
+    if(typeof idbMirror==='function')idbMirror();
+    if(typeof snapshotMaybe==='function')snapshotMaybe();
+    if(typeof syncSendState==='function')syncSendState();
+    return true;
   } catch(e) {
     // Spazio pieno/negato: prima si riprova senza registro tiri
     // (i personaggi contano più del registro), poi si resta in
@@ -529,7 +580,7 @@ function update(fn){
 }
 /* Annulla coerente: istantanea del personaggio prima di ogni azione
    rapida al tavolo (PF, riposi, slot, lancio, morte, ispirazione). */
-function pushUndo(label){ undoState = {label, active:state.active, data:JSON.stringify(C())}; }
+function pushUndo(label){ undoState = {label, active:state.active, data:JSON.stringify(C())}; redoState=null; }
 /* Per stepper/toggle ripetuti: l'annulla torna a prima della serie,
    non di un singolo tocco. */
 function pushUndoOnce(label){
@@ -537,8 +588,11 @@ function pushUndoOnce(label){
     pushUndo(label);
 }
 function undoButton(){
-  return undoState && undoState.active===state.active
-    ? `<div class="row"><button class="ghost" data-action="undo">Annulla: ${esc(undoState.label)}</button></div>` : '';
+  const u=undoState && undoState.active===state.active
+    ? `<button class="ghost" data-action="undo">Annulla: ${esc(undoState.label)}</button>` : '';
+  const r=redoState && redoState.active===state.active
+    ? `<button class="ghost" data-action="redo">Ripeti: ${esc(redoState.label)}</button>` : '';
+  return (u||r)?`<div class="row">${u}${r}</div>`:'';
 }
 function conditionsHtml(c){
   const active = c.conditions || [];
@@ -2902,6 +2956,9 @@ function applyCasePattern(source,target){
   return target.toLowerCase();
 }
 function correctOcrText(text){
+  const personal=(typeof state!=='undefined'&&state.personalDict)||{};
+  text=String(text).replace(/[A-Za-zÀ-ÖØ-öø-ÿ]+(?:['’][A-Za-zÀ-ÖØ-öø-ÿ]+)*/g,
+    token=>personal[ocrNormalizeWord(token)]||token);
   const dict=ocrDictionary();
   if(!dict.size) return text;
   const byNorm=new Map();
@@ -4158,6 +4215,8 @@ async function runPenPrediction(force){
         penMsg('Alternativa scelta: controllala e conferma.'); };
       box.appendChild(b);
     });
+    if(typeof renderPenWordChips==='function')
+      renderPenWordChips(result.text);
     if(result.text&&(force||!penState.transcriptDirty)){
       $('pen-transcript').value=result.text;
       penState.transcriptDirty=false;
@@ -4184,6 +4243,8 @@ function confirmPen(mode){
     penMsg('Il campo originale non è più presente: chiudi e riapri la voce, personaggi intatti.');
     return;
   }
+  if(typeof learnPersonalDict==='function')
+    learnPersonalDict($('pen-transcript').value);
   const result=applyPenConfirm(field,$('pen-transcript').value,mode);
   if(!result.ok){ penMsg(result.error); return; }
   closePen(false,{focusField:true});
@@ -4580,6 +4641,13 @@ function weaponSheet(index){
   if(atk && atk.raw===20) html += info('★ Colpo critico (20 naturale): colpisce sempre e i dadi del danno si raddoppiano, il modificatore no.');
   if(atk && atk.raw===1) html += info('Fallimento critico (1 naturale): manca sempre, qualunque sia il totale.');
   if(!w.name) html += info('Riga vuota: scrivi nome, bonus di attacco (es. +5) o CD, danno (es. 1d8+3 perforanti) e note (gittata, maestria). Poi potrai tirare attacco e danni da qui.');
+  if(w.name&&bonus!=null&&!/^\s*CD\s*\d/i.test(w.bonus)&&/\d+\s*d\s*\d+/i.test(w.damage||'')){
+    html += `<h3>Macro attacco</h3><div class="row">
+      <button class="ghost" data-action="macro-attack" data-arg="${index}" data-adv="1">Vantaggio</button>
+      <button class="act" data-action="macro-attack" data-arg="${index}" data-adv="0">Attacca</button>
+      <button class="ghost" data-action="macro-attack" data-arg="${index}" data-adv="-1">Svantaggio</button></div>`
+      + info('Un gesto: tiro per colpire e danni insieme (critico con dadi raddoppiati sul 20 naturale; sull\'1 naturale niente danni). Di\' il totale al master: decide lui se colpisce.');
+  }
   if(w.damage){
     html += /\d+\s*d\s*\d+/i.test(w.damage)
       ? `<div class="row"><button class="act" data-action="weapon-damage" data-arg="${index}" data-crit="${atk&&atk.raw===20?1:0}">Tira danni${atk&&atk.raw===20?' critici':''} (${esc(w.damage)})</button></div>`
@@ -4996,6 +5064,7 @@ document.addEventListener('click', e => {
     case 'open': openSheet(arg); break;
     case 'undo':
       if(undoState && undoState.active===state.active){
+        redoState={label:undoState.label,active:state.active,data:JSON.stringify(C())};
         state.characters[state.active] = sanitizeCharacter(JSON.parse(undoState.data));
         charVersion++;
         undoState = null; sheetState.concCheck = null;
@@ -5003,6 +5072,16 @@ document.addEventListener('click', e => {
         sheetState.lastHealKind=null; sheetState.lastDamageKind=null;
         sheetState.hpMsg = 'Modifica annullata.'; announce(sheetState.hpMsg);
         save(); renderLabels(); renderSheet(currentSheet, true);
+      }
+      break;
+    case 'redo':
+      if(redoState && redoState.active===state.active){
+        undoState={label:redoState.label,active:state.active,data:JSON.stringify(C())};
+        state.characters[state.active]=sanitizeCharacter(JSON.parse(redoState.data));
+        charVersion++; redoState=null; sheetState.concCheck=null;
+        sheetState.hpMsg='Modifica ripetuta.'; announce(sheetState.hpMsg);
+        save(); renderLabels(); renderSheet(currentSheet,true);
+        if(typeof renderHud==='function')renderHud();
       }
       break;
     case 'toggle-condition': {
@@ -5269,6 +5348,7 @@ document.addEventListener('click', e => {
       });
       sheetState.hpMsg = msg;
       if(msg) announce(msg);
+      buzz(arg==='damage'?[40,30,40]:25);
       sheetState.concCheck = (arg==='damage' && concSpell && C().hpCurrent>0 && C().concentration===concSpell)
         ? {dc:Math.max(10, Math.floor(amt/2)), spell:concSpell} : null;
       renderSheet(currentSheet, true);
@@ -5327,6 +5407,26 @@ document.addEventListener('click', e => {
       if(ch.slotsSpent[lv-1] < ch.slotsTotal[lv-1]) ch.slotsSpent[lv-1]++;
     }); break;
     case 'recover-slots': pushUndo('slot recuperati'); update(ch => { ch.slotsSpent = Array(9).fill(0); }); break;
+    case 'macro-attack': {
+      const w=c.weapons[+arg];
+      const bm=String(w.bonus).match(/[+-]?\d+/);
+      if(!bm)break;
+      const atk=rollD20('Attacco '+w.name,parseInt(bm[0]),+btn.dataset.adv);
+      logRoll(atk); sheetState.lastRoll=atk;
+      sheetState.lastRollMeta={label:'Attacco '+w.name,bonus:parseInt(bm[0]),adv:+btn.dataset.adv};
+      sheetState.lastAttack={index:+arg,raw:atk.raw};
+      if(atk.raw===1){sheetState.lastDamage=null;
+        announce('Macro '+w.name+': 1 naturale, manca sempre.');}
+      else{
+        const dmg=rollExpression(w.damage,'Danni '+w.name,atk.raw===20);
+        if(dmg){logRoll(dmg);sheetState.lastDamage=dmg;}
+        announce('Macro '+w.name+': colpire '+atk.total
+          +(atk.raw===20?' critico':'')+', danni '+(dmg?dmg.total:'—')+'.');
+      }
+      buzz(atk.raw===20?[30,40,30]:20);
+      renderSheet(currentSheet,true);
+      break;
+    }
     case 'weapon-damage': {
       const w = c.weapons[+arg];
       const r = rollExpression(w.damage, 'Danni '+w.name, btn.dataset.crit==='1');
@@ -5534,7 +5634,7 @@ let lastDeleted=null; // ripristino eliminazione: solo questa sessione, dichiara
 function resetTransient(){
   // Annulla e stato pannello appartengono al personaggio precedente:
   // mai applicarli a un altro dopo cambio/duplica/elimina/import.
-  undoState=null; sheetState={}; charVersion++;
+  undoState=null; redoState=null; sheetState={}; charVersion++;
 }
 bindClick('btn-menu', () => {
   pendingImport=null;
@@ -5543,7 +5643,7 @@ bindClick('btn-menu', () => {
     nameCount[k]=(nameCount[k]||0)+1;});
   showDialog('<h2>Personaggi</h2>' +
     state.characters.map((ch,i) =>
-      `<div class="char-row"><div class="grow"><strong>${esc(ch.name||'Senza nome')}</strong>${nameCount[String(ch.name||'').trim().toLowerCase()]>1?' <span class="meta">('+(i+1)+' di '+state.characters.length+')</span>':''}
+      `<div class="char-row">${ch.portrait?`<img class="char-thumb" src="${ch.portrait}" alt="">`:''}<div class="grow"><strong>${esc(ch.name||'Senza nome')}</strong>${nameCount[String(ch.name||'').trim().toLowerCase()]>1?' <span class="meta">('+(i+1)+' di '+state.characters.length+')</span>':''}
          <div class="meta">${esc([ch.species,ch.clazz].filter(Boolean).join(' ')||'Classe da definire')} ${ch.level}° · PF ${ch.hpCurrent}/${ch.hpMax}${(ch.conditions||[]).length?' · '+esc(ch.conditions.join(', ')):''}</div></div>
          ${i===state.active?'<span style="color:#9b2226" aria-hidden="true">●</span><span class="visually-hidden">(attivo)</span>':''}
          <button class="link" data-menu="open" data-arg="${i}" ${i===state.active?'aria-current="true"':''} aria-label="Apri ${esc(ch.name||'Senza nome')}">Apri</button></div>`).join('') +
@@ -5558,6 +5658,10 @@ bindClick('btn-menu', () => {
     (state.characters.length > 1
       ? `<button class="link" data-menu="delete">Elimina personaggio attivo (${esc(C().name||'Senza nome')})</button>` : '') +
     `<div class="row">
+       <button class="ghost" data-menu="tools">Strumenti e aggiunte</button>
+       <button class="ghost" data-menu="combat">Combattimento</button>
+     </div>
+     <div class="row">
        <button class="ghost" data-menu="export">Esporta backup</button>
        <button class="ghost" data-menu="export-one">Esporta solo attivo</button>
        <label class="ghost" style="display:inline-block;padding:9px 14px;border:1.5px solid #8a7a63;border-radius:10px;cursor:pointer">
@@ -5719,9 +5823,12 @@ document.addEventListener('click', e => {
     try {
       const single=action==='export-one';
       const blob = new Blob([JSON.stringify(
-        {app:'scheda-interattiva', version:3,
+        {app:'scheda-interattiva', version:4,
          characters:single?[C()]:state.characters,
-         active:single?0:state.active, rollLog:single?[]:state.rollLog}, null, 2)],
+         active:single?0:state.active, rollLog:single?[]:state.rollLog,
+         settings:state.settings,compFav:state.compFav,compRecent:state.compRecent,
+         homebrew:state.homebrew,personalDict:state.personalDict,
+         combatRound:state.combatRound}, null, 2)],
         {type:'application/json'});
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
@@ -5729,6 +5836,7 @@ document.addEventListener('click', e => {
         ? 'scheda-'+(norm(C().name||'personaggio').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'personaggio')+'.json'
         : 'scheda-interattiva-backup.json';
       document.body.appendChild(a); a.click(); a.remove();
+      if(!single){state.lastBackupAt=Date.now();save(true);}
       announce(single?'Personaggio attivo esportato':'Backup esportato');
       // Revoca ritardata: subito dopo il click alcuni browser
       // annullano il download.
@@ -5924,6 +6032,7 @@ async function init(){
   setTimeout(()=>{ const h=$('hint'); if(h) h.style.opacity='0'; }, 5000);
   if(loadNotice){ showToast(loadNotice); if(savePending) flushSave(true); }
   /* Scheda interattiva: via la rete di sicurezza di avvio. */
+  if(typeof tuttoInit==='function')tuttoInit(params);
   window.__schedaReady=true;
   const bootHelp=document.getElementById('boot-help');
   if(bootHelp) bootHelp.remove();
@@ -6002,7 +6111,7 @@ window.__scheda={openSheet,closeSheet,currentSheet:()=>currentSheet,setPage,shap
 
 /* ===== Compendio (caricato solo alla prima apertura) ===== */
 let compItems=null, compById={}, compCat='Tutte', compSub='', compQuery='', compShown=80, compDetail=null, compLoading=null;
-const COMP_CATS=['Tutte','Incantesimi','Specie','Classi','Sottoclassi','Background','Talenti','Equipaggiamento','Condizioni','Regole','Opzioni','Servizi','Creature','Lingue'];
+const COMP_CATS=['Tutte','Preferiti','Recenti','Incantesimi','Specie','Classi','Sottoclassi','Background','Talenti','Equipaggiamento','Condizioni','Regole','Opzioni','Servizi','Creature','Lingue','Homebrew'];
 function compSpellItem(sp){
   const lvl=+sp.level===0?'Trucchetto':'Livello '+sp.level;
   const meta=[['Livello',lvl],['Scuola',sp.school],['Classi',String(sp.classes||'').replace(/[\[\]']/g,'')],
@@ -6021,7 +6130,8 @@ async function loadCompendio(){
     const [data]=await Promise.all([
       fetch('compendio.json',{cache:'force-cache'}).then(r=>{if(r.ok===false)throw new Error('compendio '+r.status);return r.json();}),
       loadSpells()]);
-    compItems=[...data.items,...SPELLS.map(compSpellItem)]
+    compItems=[...data.items,...SPELLS.map(compSpellItem),
+      ...(state.homebrew||[]).map(i=>({...i,meta:[],tags:['homebrew'],related:[],tables:[],page:'',chapter:'Homebrew di Luca'}))]
       .sort((a,b)=>a.name.localeCompare(b.name,'it'));
     compItems.forEach(i=>{i._key=i.cat+'/'+i.id;compById[i._key]=i;if(!compById[i.id])compById[i.id]=i;
       i._hay=norm(i.name+' '+i.cat+' '+i.sub+' '+i.summary+' '+(i.tags||[]).join(' '));});
@@ -6031,18 +6141,25 @@ async function loadCompendio(){
 }
 function compFiltered(){
   const words=norm(compQuery).split(/\s+/).filter(Boolean);
-  return (compItems||[]).filter(i=>
-    (compCat==='Tutte'||i.cat===compCat)&&(!compSub||i.sub===compSub||i.sub.startsWith(compSub+' ·'))&&
+  let base=compItems||[];
+  if(compCat==='Preferiti')base=base.filter(i=>(state.compFav||[]).includes(i._key));
+  else if(compCat==='Recenti'){const order=new Map((state.compRecent||[]).map((k,n)=>[k,n]));
+    base=base.filter(i=>order.has(i._key)).sort((a,b)=>order.get(a._key)-order.get(b._key));}
+  return base.filter(i=>
+    (compCat==='Tutte'||compCat==='Preferiti'||compCat==='Recenti'||i.cat===compCat)
+    &&(!compSub||i.sub===compSub||i.sub.startsWith(compSub+' ·'))&&
     words.every(w=>i._hay.includes(w)||norm(i.desc).includes(w)));
 }
 function compRenderCats(){
   const counts={}; (compItems||[]).forEach(i=>counts[i.cat]=(counts[i.cat]||0)+1);
   counts['Tutte']=(compItems||[]).length;
+  counts['Preferiti']=(state.compFav||[]).filter(k=>compById[k]).length;
+  counts['Recenti']=(state.compRecent||[]).filter(k=>compById[k]).length;
   $('comp-cats').innerHTML=COMP_CATS.filter(c=>counts[c]).map(c=>
     `<button class="comp-chip${c===compCat?' on':''}" data-comp-cat="${esc(c)}" aria-pressed="${c===compCat}">${esc(c)}<small>${counts[c]}</small></button>`).join('');
   let subs=[];
   if(compCat==='Incantesimi') subs=['Trucchetto',...Array.from({length:9},(_,n)=>'Livello '+(n+1))];
-  else if(compCat!=='Tutte') subs=[...new Set(compItems.filter(i=>i.cat===compCat).map(i=>i.sub))].sort((a,b)=>a.localeCompare(b,'it'));
+  else if(!['Tutte','Preferiti','Recenti'].includes(compCat)) subs=[...new Set(compItems.filter(i=>i.cat===compCat).map(i=>i.sub))].sort((a,b)=>a.localeCompare(b,'it'));
   $('comp-filters').innerHTML=subs.length>1?subs.map(x=>
     `<button class="comp-chip${x===compSub?' on':''}" data-comp-sub="${esc(x)}" aria-pressed="${x===compSub}">${esc(x)}</button>`).join(''):'';
 }
@@ -6069,7 +6186,12 @@ function compRenderDetail(i){
     (t.headers&&t.headers.length?`<tr>${t.headers.map(h=>`<th>${esc(h)}</th>`).join('')}</tr>`:'')+
     (t.rows||[]).map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')+'</table></div>').join('');
   const related=(i.related||[]).map(id=>compById[id]).filter(Boolean);
+  const isFav=(state.compFav||[]).includes(i._key);
   $('comp-body').innerHTML=`<article class="comp-detail"><h3>${esc(i.name)}</h3>
+    <div class="row comp-actions">
+      <button class="ghost" data-comp-fav="${esc(i._key)}" aria-pressed="${isFav}">${isFav?'★ Preferita':'☆ Preferiti'}</button>
+      <button class="act" data-comp-add="${esc(i._key)}">Aggiungi alla scheda</button>
+    </div>
     <p class="comp-count">${esc(i.cat)} · ${esc(i.sub)}</p>
     ${i.meta&&i.meta.length?`<dl class="comp-meta">${i.meta.map(m=>`<div><dt>${esc(m[0])}</dt><dd>${esc(m[1])}</dd></div>`).join('')}</dl>`:''}
     <div class="comp-text">${paras}${higher}</div>${tables}
@@ -6096,7 +6218,9 @@ document.addEventListener('click',e=>{
   const sub=e.target.closest&&e.target.closest('[data-comp-sub]');
   if(sub){compSub=compSub===sub.dataset.compSub?'':sub.dataset.compSub;compShown=80;compRenderList();return;}
   const item=e.target.closest&&e.target.closest('[data-comp-id]');
-  if(item&&compById[item.dataset.compId]) compRenderDetail(compById[item.dataset.compId]);
+  if(item&&compById[item.dataset.compId]){const it=compById[item.dataset.compId];
+    state.compRecent=[it._key,...(state.compRecent||[]).filter(k=>k!==it._key)].slice(0,60);
+    save(); compRenderDetail(it);}
 });
 document.addEventListener('keydown',e=>{
   if($('compendio').hidden) return;
@@ -6117,7 +6241,7 @@ const DICE_TYPES=[
   {id:'d8',sides:8,hue:36},{id:'d10',sides:10,hue:272},
   {id:'d%',sides:10,hue:272,percent:true},{id:'d12',sides:12,hue:188},
   {id:'d20',sides:20,hue:356}];
-const diceState={type:'d20',qty:1,mod:0,dice:[],raf:0,last:0,acc:0,rolling:false,geom:{}};
+const diceState={type:'d20',qty:1,mod:0,mode:'normal',material:'classico',dice:[],raf:0,last:0,acc:0,rolling:false,geom:{}};
 const DV={
   add:(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],
   sub:(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],
@@ -6244,9 +6368,11 @@ function diceRandom(sides){
   do{crypto.getRandomValues(a);}while(a[0]>=limit);
   return a[0]%sides;
 }
+function diceQtyEff(){return diceState.mode==='normal'?diceState.qty:2;}
 function diceFormula(){
   const t=diceState.type;
-  return diceState.qty+t+(diceState.mod?(diceState.mod>0?'+':'')+diceState.mod:'');
+  return diceQtyEff()+t+(diceState.mode==='adv'?' vantaggio':diceState.mode==='dis'?' svantaggio':'')
+    +(diceState.mod?(diceState.mod>0?'+':'')+diceState.mod:'');
 }
 function diceRenderControls(){
   $('dice-types').innerHTML=DICE_TYPES.map(t=>
@@ -6343,12 +6469,12 @@ function diceBounds(w,h,R){
   if(y2<y1){const cy=(y1+y2)/2;y1=y2=cy;}
   return{x1,x2,y1,y2};
 }
-function diceRoll(){
+function diceRoll(flick){
   const t=DICE_TYPES.find(x=>x.id===diceState.type);
   const geom=diceGeometry(t.id);
   const{w,h}=diceCanvasSizeCache||diceCanvasSize();
-  const R=diceRadius(w,h,diceState.qty);
-  const targets=diceTargets(diceState.qty,w,h,R);
+  const R=diceRadius(w,h,diceQtyEff());
+  const targets=diceTargets(diceQtyEff(),w,h,R);
   diceState.bounds=diceBounds(w,h,R);
   diceState.excl=diceExclusions(R);
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -6358,9 +6484,16 @@ function diceRoll(){
     // Lancio vero: il dado entra dall'alto/lato con velocità
     // orizzontale, cade per gravità, rimbalza perdendo energia,
     // rotola con attrito e si ferma vicino al punto assegnato.
-    const ang=(Math.random()-0.5)*2.1; // direzione prevalentemente in giù
-    const dir=[Math.sin(ang),Math.cos(ang)];
-    const dist=(5.5+Math.random()*4.5)*R;
+    // Flick del dito/penna: direzione e forza del lancio sono
+    // quelle del gesto; senza flick, lancio casuale dall'alto.
+    let ang=(Math.random()-0.5)*2.1; // direzione prevalentemente in giù
+    let dir=[Math.sin(ang),Math.cos(ang)];
+    let dist=(5.5+Math.random()*4.5)*R;
+    if(flick&&typeof flick.vx==='number'&&Math.hypot(flick.vx,flick.vy)>0.15){
+      const sp=Math.hypot(flick.vx,flick.vy);
+      dir=[flick.vx/sp,flick.vy/sp];
+      dist=Math.max(3*R,Math.min(13*R,sp*7*R));
+    }
     let lo=2*R,hi=17*R;
     for(let k=0;k<11;k++){const mid=(lo+hi)/2;
       if(diceTravel(mid,R)<dist)lo=mid;else hi=mid;}
@@ -6544,8 +6677,15 @@ function diceFinish(){
   document.body.classList.remove('moving');
   const vals=diceState.dice.map(d=>d.type.percent
     ?(d.value===0?100:d.value*10):d.value+1);
-  const sum=vals.reduce((a,b)=>a+b,0),total=sum+diceState.mod;
-  const labels=diceState.dice.map(d=>d.face.label);
+  let kept=vals, droppedIdx=-1;
+  if(diceState.mode!=='normal'&&vals.length===2){
+    const keepIdx=diceState.mode==='adv'
+      ?(vals[0]>=vals[1]?0:1):(vals[0]<=vals[1]?0:1);
+    droppedIdx=1-keepIdx; kept=[vals[keepIdx]];
+  }
+  const sum=kept.reduce((a,b)=>a+b,0),total=sum+diceState.mod;
+  const labels=diceState.dice.map((d,i)=>i===droppedIdx
+    ?'<s>'+d.face.label+'</s>':d.face.label);
   const crit=diceState.type==='d20'&&diceState.dice.some(d=>d.value===19);
   const fumble=diceState.type==='d20'&&diceState.dice.some(d=>d.value===0);
   $('dice-result').innerHTML=`${esc(diceFormula())} = <b>${total}</b>`+
@@ -6555,7 +6695,11 @@ function diceFinish(){
   $('dice-result').hidden=false;
   diceRenderControls();
   logRoll({label:'Dadi '+diceFormula(),total,
-    detail:labels.join(' + ')+(diceState.mod?` ${diceState.mod>0?'+':'−'} ${Math.abs(diceState.mod)}`:'')});
+    detail:diceState.dice.map(d=>d.face.label).join(' + ')
+      +(droppedIdx>=0?' (scartato '+diceState.dice[droppedIdx].face.label+')':'')
+      +(diceState.mod?` ${diceState.mod>0?'+':'−'} ${Math.abs(diceState.mod)}`:'')});
+  buzz(crit?[30,40,60]:25);
+  if(typeof diceClack==='function')diceClack();
 }
 /* Renderer WebGL vero: poliedri con numeri come texture ancorate
    al piano di ogni faccia (mai testo piatto sopra il dado).
@@ -6763,7 +6907,11 @@ function diceDraw(){
       xw,yw,zw,1]);
     gl.uniformMatrix4fv(diceGL.loc.uMvp,false,diceMatMul(proj,model));
     gl.uniformMatrix3fv(diceGL.loc.uRot,false,new Float32Array(rot));
-    gl.uniform3fv(diceGL.loc.uColor,diceHslRgb(d.type.hue,0.82,0.36));
+    gl.uniform3fv(diceGL.loc.uColor,
+      diceState.material==='ossidiana'?diceHslRgb(260,0.25,0.10)
+      :diceState.material==='perla'?diceHslRgb(d.type.hue,0.35,0.78)
+      :diceState.material==='oro'?diceHslRgb(44,0.85,0.42)
+      :diceHslRgb(d.type.hue,0.82,0.36));
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,buf.tex);
     gl.uniform1i(diceGL.loc.uTex,0);
     const bind=(loc,b,size)=>{gl.bindBuffer(gl.ARRAY_BUFFER,b);
@@ -6801,7 +6949,10 @@ function diceDrawFallback(cv,w,h,dpr){
       ctx.beginPath();
       pts.forEach((pt,i)=>i?ctx.lineTo(pt[0],pt[1]):ctx.moveTo(pt[0],pt[1]));
       ctx.closePath();
-      ctx.fillStyle=`hsl(${d.type.hue} 58% ${20+shade*28}%)`;ctx.fill();
+      ctx.fillStyle=diceState.material==='ossidiana'?`hsl(260 25% ${8+shade*14}%)`
+        :diceState.material==='perla'?`hsl(${d.type.hue} 35% ${62+shade*24}%)`
+        :diceState.material==='oro'?`hsl(44 85% ${30+shade*26}%)`
+        :`hsl(${d.type.hue} 58% ${20+shade*28}%)`;ctx.fill();
       ctx.lineJoin='round';ctx.lineWidth=1.3;
       ctx.strokeStyle='rgba(255,255,255,.45)';ctx.stroke();
       if(vis>0.55){
@@ -6860,6 +7011,910 @@ window.addEventListener('resize',()=>{clearTimeout(diceResizeT);
   diceResizeT=setTimeout(()=>{diceCanvasSizeCache=null;
     if(!$('dice3d').hidden)diceResize();},120);});
 window.__dice3d={geometry:diceGeometry,state:()=>diceState,roll:diceRoll,open:openDice};
+
+
+/* ============================================================
+   Aggiunte «Fai tutto» (Luca, 2026-12-23): pacchetti rapido,
+   medio e ambizioso in cicli separati, un solo caricamento.
+   Identità intatta: scheda esatta, finestrelle stessa forma,
+   slider Mano/Penna/Gomma, tavolo scuro liquid glass.
+   Niente account, niente costi, master può sempre correggere.
+   ============================================================ */
+const APP_VERSION='2026-12-23-tutto';
+function buzz(pattern){try{if(state.settings&&state.settings.vibrate
+  &&navigator.vibrate)navigator.vibrate(pattern);}catch(e){}}
+/* --- IndexedDB: specchio robusto, localStorage resta il
+   percorso sincrono di avvio. Migrazione: se IDB è vuoto ci
+   scrive lo stato attuale; se IDB è più recente (altro
+   browser pulito ma IDB rimasto) lo adotta e ridisegna. --- */
+let idbDb=null,idbTimer=null;
+function idbOpen(){return new Promise((res,rej)=>{
+  if(!window.indexedDB)return rej(new Error('no idb'));
+  const rq=indexedDB.open('scheda-interattiva',1);
+  rq.onupgradeneeded=()=>{rq.result.createObjectStore('kv');};
+  rq.onsuccess=()=>res(rq.result); rq.onerror=()=>rej(rq.error);});}
+async function idbInit(){
+  try{ idbDb=await idbOpen();
+    const stored=await new Promise((res,rej)=>{
+      const rq=idbDb.transaction('kv').objectStore('kv').get(STORE_KEY);
+      rq.onsuccess=()=>res(rq.result); rq.onerror=()=>rej(rq.error);});
+    if(stored&&typeof stored==='object'){
+      const clean=sanitizeState(stored,[]);
+      if(clean&&(clean.savedAt||0)>(state.savedAt||0)
+         &&JSON.stringify(clean.characters)!==JSON.stringify(state.characters)){
+        state=clean; resetTransient(); renderLabels();
+        if(currentSheet)renderSheet(currentSheet,true);
+        showToast('Personaggi recuperati dalla copia di sicurezza del browser (IndexedDB).');
+        flushSave(true); return;
+      }
+    }
+    idbMirror(true);
+  }catch(e){/* localStorage resta sufficiente, dichiarato in Strumenti */}
+}
+function idbMirror(now){
+  if(!idbDb)return;
+  clearTimeout(idbTimer);
+  const write=()=>{try{
+    idbDb.transaction('kv','readwrite').objectStore('kv')
+      .put(JSON.parse(JSON.stringify(state)),STORE_KEY);
+  }catch(e){}};
+  if(now)write(); else idbTimer=setTimeout(write,600);
+}
+/* --- Snapshot automatici: al massimo uno ogni 5 minuti di
+   modifiche, 20 conservati, ripristino dal menu Strumenti.
+   Lo snapshot precede le modifiche successive: è una rete,
+   non un secondo annulla. --- */
+let lastSnapshotAt=0;
+function takeSnapshot(label){
+  state.snapshots=[{at:Date.now(),label:label||'Automatico',
+    active:state.active,
+    characters:JSON.parse(JSON.stringify(state.characters))},
+    ...(state.snapshots||[])].slice(0,20);
+  // Tetto dimensione: gli snapshot non devono far esplodere
+  // localStorage (ritratti inclusi): via i più vecchi oltre ~1,5 MB.
+  while(state.snapshots.length>1
+        &&JSON.stringify(state.snapshots).length>1500000)
+    state.snapshots.pop();
+  lastSnapshotAt=Date.now();
+}
+function snapshotMaybe(){
+  if(Date.now()-lastSnapshotAt<5*60*1000)return;
+  takeSnapshot('Automatico');
+  // Riscrive includendo lo snapshot, senza ricorsione infinita:
+  // lastSnapshotAt appena aggiornato blocca il secondo giro.
+  try{localStorage.setItem(STORE_KEY,JSON.stringify(state));}catch(e){}
+  idbMirror();
+}
+function restoreSnapshot(idx){
+  const sn=(state.snapshots||[])[idx]; if(!sn)return;
+  takeSnapshot('Prima del ripristino');
+  state.characters=sn.characters.map(ch=>sanitizeCharacter(
+    JSON.parse(JSON.stringify(ch))));
+  state.active=Math.max(0,Math.min(state.characters.length-1,sn.active||0));
+  resetTransient(); save(true); renderLabels();
+  if(currentSheet)renderSheet(currentSheet,true);
+  renderHud();
+  announce('Snapshot ripristinato: '+(C().name||'Senza nome'));
+  closeDialog();
+}
+/* --- Wake-lock di sessione --- */
+let wakeLock=null;
+async function applyWakeLock(){
+  try{
+    if(state.settings.wake&&navigator.wakeLock&&!wakeLock
+       &&document.visibilityState==='visible'){
+      wakeLock=await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release',()=>{wakeLock=null;});
+    }else if(!state.settings.wake&&wakeLock){
+      await wakeLock.release(); wakeLock=null;
+    }
+  }catch(e){wakeLock=null;}
+}
+document.addEventListener('visibilitychange',()=>applyWakeLock());
+/* --- PWA: registrazione + avviso nuova versione (mai
+   aggiornamento silenzioso: decide Luca). --- */
+function registerPwa(){
+  if(!('serviceWorker' in navigator))return;
+  if(!/^https?:$/.test(location.protocol))return;
+  navigator.serviceWorker.register('sw.js').then(reg=>{
+    const prompt=worker=>{
+      if(!worker)return;
+      showUpdateBanner(()=>{worker.postMessage({type:'SKIP_WAITING'});});
+    };
+    if(reg.waiting&&navigator.serviceWorker.controller)prompt(reg.waiting);
+    reg.addEventListener('updatefound',()=>{
+      const nw=reg.installing; if(!nw)return;
+      nw.addEventListener('statechange',()=>{
+        if(nw.state==='installed'&&navigator.serviceWorker.controller)
+          prompt(nw);});
+    });
+    let reloaded=false;
+    navigator.serviceWorker.addEventListener('controllerchange',()=>{
+      if(reloaded)return; reloaded=true; location.reload();});
+  }).catch(()=>{});
+}
+function showUpdateBanner(onUpdate){
+  let b=$('update-banner');
+  if(!b){b=document.createElement('div');b.id='update-banner';
+    b.setAttribute('role','alert');document.body.appendChild(b);}
+  b.innerHTML='<span>Nuova versione della scheda pronta.</span>'
+    +'<button class="act" id="update-now">Aggiorna ora</button>'
+    +'<button class="ghost" id="update-later">Dopo</button>';
+  b.hidden=false;
+  $('update-now').onclick=()=>{b.hidden=true;onUpdate();};
+  $('update-later').onclick=()=>{b.hidden=true;
+    announce('Aggiornamento rimandato: la versione attuale resta attiva.');};
+  announce('Nuova versione della scheda pronta: puoi aggiornarla dalla striscia in basso.');
+}
+/* --- Ritratto: ridimensionato sul dispositivo, mai caricato
+   fuori; cap dimensione per non gonfiare salvataggi/backup. --- */
+function setPortraitFromFile(file){
+  if(!file)return;
+  const url=URL.createObjectURL(file);
+  const img=new Image();
+  img.onload=()=>{
+    URL.revokeObjectURL(url);
+    const side=256,scale=Math.min(1,side/Math.max(img.width,img.height));
+    const cv=document.createElement('canvas');
+    cv.width=Math.max(1,Math.round(img.width*scale));
+    cv.height=Math.max(1,Math.round(img.height*scale));
+    cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+    let data=cv.toDataURL('image/jpeg',0.82);
+    if(data.length>260000)data=cv.toDataURL('image/jpeg',0.6);
+    pushUndo('ritratto cambiato');
+    update(ch=>{ch.portrait=data;});
+    renderHud(); showTools();
+    announce('Ritratto aggiornato per '+(C().name||'Senza nome'));
+  };
+  img.onerror=()=>{URL.revokeObjectURL(url);
+    showToast('Immagine non leggibile: ritratto intatto.');};
+  img.src=url;
+}
+/* --- Compendio: preferiti e «Aggiungi alla scheda» --- */
+function compAddToSheet(item){
+  const c=C(); if(!item)return;
+  if(item.cat==='Incantesimi'){
+    const sp=SPELLS_BY_ID[item.id];
+    const free=c.spellRows.findIndex(r=>!r.name);
+    if(free<0){showToast('Nessuna riga incantesimo libera: libera una riga a pagina 2.');return;}
+    pushUndo('aggiunta di '+item.name);
+    update(ch=>{ch.spellRows[free]={level:sp?sp.level:0,name:item.name,
+      spellId:item.id,notes:''};});
+    showToast(item.name+' aggiunto alla riga '+(free+1)+' di pagina 2.');
+  }else if(item.cat==='Condizioni'){
+    if(!CONDITION_NAMES.includes(item.name)){showToast('Condizione non riconosciuta.');return;}
+    pushUndoOnce('condizioni modificate');
+    update(ch=>{if(!ch.conditions.includes(item.name))ch.conditions.push(item.name);});
+    showToast('Condizione attiva: '+item.name);
+  }else if(item.cat==='Talenti'||item.cat==='Homebrew'&&/talent/i.test(item.sub)){
+    pushUndo('talento aggiunto');
+    update(ch=>{ch.feats=(ch.feats?ch.feats.replace(/\n*$/,'\n'):'')+item.name;});
+    showToast(item.name+' aggiunto ai Talenti.');
+  }else if(item.cat==='Equipaggiamento'||item.cat==='Servizi'){
+    pushUndo('equipaggiamento aggiunto');
+    update(ch=>{ch.equipment=(ch.equipment?ch.equipment.replace(/\n*$/,'\n'):'')+item.name;});
+    showToast(item.name+' aggiunto all’equipaggiamento.');
+  }else if(item.cat==='Lingue'){
+    pushUndo('lingua aggiunta');
+    update(ch=>{ch.languages=ch.languages?ch.languages+', '+item.name:item.name;});
+    showToast(item.name+' aggiunta alle Lingue.');
+  }else{
+    pushUndo('nota dal compendio');
+    update(ch=>{ch.sessionNotes=(ch.sessionNotes?ch.sessionNotes.replace(/\n*$/,'\n'):'')
+      +'• '+item.name+' ('+item.cat+')';});
+    showToast(item.name+' annotato nelle note di sessione (Strumenti).');
+  }
+  buzz(15);
+}
+document.addEventListener('click',e=>{
+  const fav=e.target.closest&&e.target.closest('[data-comp-fav]');
+  if(fav){const k=fav.dataset.compFav;
+    state.compFav=(state.compFav||[]).includes(k)
+      ?state.compFav.filter(x=>x!==k):[k,...(state.compFav||[])];
+    save(); if(compDetail)compRenderDetail(compDetail);
+    announce(state.compFav.includes(k)?'Aggiunta ai preferiti':'Rimossa dai preferiti');
+    return;}
+  const add=e.target.closest&&e.target.closest('[data-comp-add]');
+  if(add&&compById[add.dataset.compAdd])compAddToSheet(compById[add.dataset.compAdd]);
+});
+
+
+/* --- Modalità combattimento: lente rapida sopra la scheda,
+   la scheda resta la casa. Economia azioni e round/effetti
+   sono promemoria: il master può sempre correggere a mano. --- */
+let hudOpen=false;
+function toggleHud(force){
+  hudOpen=force!=null?force:!hudOpen;
+  const hud=$('combat-hud'); if(hud)hud.hidden=!hudOpen;
+  const b=$('btn-combat');
+  if(b)b.setAttribute('aria-pressed',String(hudOpen));
+  if(hudOpen)renderHud();
+}
+function renderHud(){
+  const hud=$('combat-hud'); if(!hud||!hudOpen)return;
+  const c=C();
+  const slots=c.slotsTotal.map((t,i)=>t?`<span class="hud-slot" title="Slot ${i+1}°">${i+1}° ${'●'.repeat(t-c.slotsSpent[i])}${'○'.repeat(c.slotsSpent[i])}</span>`:'').join('');
+  const eco=c.economy||{};
+  const ecoBtn=(k,label)=>`<button class="hud-eco${eco[k]?' used':''}" data-hud="eco" data-arg="${k}" aria-pressed="${!!eco[k]}">${label}${eco[k]?' ✓':''}</button>`;
+  const effects=(c.effects||[]).map((e,i)=>
+    `<span class="hud-effect">${esc(e.name)}${e.rounds?' · '+e.rounds+' round':''}
+     <button data-hud="effect-del" data-arg="${i}" aria-label="Rimuovi effetto ${esc(e.name)}">✕</button></span>`).join('');
+  hud.innerHTML=`
+   <div class="hud-main">
+    ${c.portrait?`<img class="hud-thumb" src="${c.portrait}" alt="">`:''}
+    <div class="hud-id"><strong>${esc(c.name||'Senza nome')}</strong>
+      <small>CA ${c.armorClass} · Iniz. ${signed(D.initiative(c))} · Perc. passiva ${D.passive(c)}</small></div>
+    <div class="hud-hp"><button data-hud="hp" data-arg="-1" aria-label="Un danno">−</button>
+      <strong>${c.hpCurrent}/${c.hpMax}${c.hpTemp?' +'+c.hpTemp:''}</strong>
+      <button data-hud="hp" data-arg="1" aria-label="Una cura">+</button></div>
+    <button class="hud-close" data-hud="close" aria-label="Chiudi combattimento">✕</button>
+   </div>
+   <div class="hud-row">
+     <button data-hud="initiative">Tira iniziativa</button>
+     <button data-hud="open" data-arg="pf">PF e condizioni${c.conditions.length?' ('+c.conditions.length+')':''}</button>
+     ${c.concentration?`<span class="hud-conc">Concentrazione: ${esc(c.concentration)}</span>`:''}
+     ${slots}
+   </div>
+   <div class="hud-row">${ecoBtn('action','Azione')}${ecoBtn('bonus','Bonus')}
+     ${ecoBtn('reaction','Reazione')}${ecoBtn('move','Movimento')}
+     <span class="hud-round">Round ${state.combatRound||0}</span>
+     <button data-hud="next-turn" class="hud-next">Prossimo turno ▸</button>
+   </div>
+   ${effects?`<div class="hud-row">${effects}</div>`:''}
+   <form class="hud-row" id="hud-effect-form">
+     <input id="hud-effect-name" placeholder="Effetto (es. Benedizione)" aria-label="Nome effetto" autocomplete="off">
+     <input id="hud-effect-rounds" type="number" min="0" max="999" value="10" aria-label="Round rimasti">
+     <button type="submit">Aggiungi effetto</button>
+   </form>`;
+  const form=$('hud-effect-form');
+  if(form)form.onsubmit=e=>{e.preventDefault();
+    const name=$('hud-effect-name').value.trim(); if(!name)return;
+    const rounds=Math.max(0,Math.min(999,parseInt($('hud-effect-rounds').value)||0));
+    pushUndoOnce('effetti modificati');
+    update(ch=>{ch.effects=[...(ch.effects||[]),{name:name.slice(0,120),rounds,note:''}].slice(0,30);});
+    renderHud(); announce('Effetto aggiunto: '+name+(rounds?' per '+rounds+' round':''));};
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest&&e.target.closest('[data-hud]'); if(!b)return;
+  const c=C(),act=b.dataset.hud,arg=b.dataset.arg;
+  if(act==='close')toggleHud(false);
+  else if(act==='hp'){const d=+arg;pushUndoOnce(d<0?'danni da HUD':'cura da HUD');
+    update(ch=>{if(d<0){const ab=Math.min(ch.hpTemp,1);ch.hpTemp-=ab;
+        ch.hpCurrent=Math.max(0,ch.hpCurrent-(1-ab));
+        if(ch.hpCurrent===0)ch.concentration='';}
+      else ch.hpCurrent=Math.min(ch.hpMax,ch.hpCurrent+1);});
+    buzz(d<0?[40,30,40]:25);renderHud();}
+  else if(act==='initiative'){const r=rollD20('Iniziativa',D.initiative(c));
+    logRoll(r);showToast('Iniziativa: '+r.total+' ('+r.detail+')');buzz(20);}
+  else if(act==='open')openSheet(arg);
+  else if(act==='eco'){pushUndoOnce('economia azioni');
+    update(ch=>{ch.economy={...ch.economy,[arg]:!ch.economy[arg]};});renderHud();}
+  else if(act==='effect-del'){pushUndoOnce('effetti modificati');
+    update(ch=>{ch.effects.splice(+arg,1);});renderHud();}
+  else if(act==='next-turn'){
+    pushUndo('nuovo turno');
+    const expired=[];
+    update(ch=>{
+      ch.economy={action:false,bonus:false,reaction:false,move:false};
+      ch.effects=(ch.effects||[]).flatMap(ef=>{
+        if(ef.rounds>0){const left=ef.rounds-1;
+          if(left===0){expired.push(ef.name);return[];}
+          return[{...ef,rounds:left}];}
+        return[ef];});
+    });
+    state.combatRound=(state.combatRound||0)+1; save(); renderHud(); buzz(30);
+    announce('Round '+state.combatRound+'. Economia azioni ripristinata.'
+      +(expired.length?' Effetti scaduti: '+expired.join(', ')+'.':'')
+      +(C().concentration?' Concentrazione attiva: '+C().concentration+'.':'')
+      +(C().conditions.length?' Condizioni: '+C().conditions.join(', ')+'.':''));
+  }
+});
+/* --- Dadi: opzioni, flick, suono opzionale --- */
+let diceAudio=null;
+function diceClack(){
+  if(!state.settings.sound)return;
+  try{
+    diceAudio=diceAudio||new (window.AudioContext||window.webkitAudioContext)();
+    const t=diceAudio.currentTime;
+    [0,0.07,0.15].forEach((off,i)=>{
+      const o=diceAudio.createOscillator(),g=diceAudio.createGain();
+      o.type='triangle';o.frequency.value=900-i*220+Math.random()*160;
+      g.gain.setValueAtTime(0.12/(i+1),t+off);
+      g.gain.exponentialRampToValueAtTime(0.001,t+off+0.06);
+      o.connect(g).connect(diceAudio.destination);
+      o.start(t+off);o.stop(t+off+0.07);});
+  }catch(e){}
+}
+function renderDiceExtra(){
+  document.querySelectorAll('[data-dice-mode]').forEach(b=>
+    b.setAttribute('aria-pressed',String(b.dataset.diceMode===diceState.mode)));
+  document.querySelectorAll('[data-dice-material]').forEach(b=>
+    b.setAttribute('aria-pressed',String(b.dataset.diceMaterial===diceState.material)));
+  const s=$('dice-sound');
+  if(s)s.setAttribute('aria-pressed',String(!!state.settings.sound));
+}
+document.addEventListener('click',e=>{
+  const m=e.target.closest&&e.target.closest('[data-dice-mode]');
+  if(m){diceState.mode=m.dataset.diceMode;
+    if(diceState.mode!=='normal'&&diceState.type!=='d20')diceState.type='d20';
+    diceRenderControls();renderDiceExtra();
+    announce(diceState.mode==='adv'?'Vantaggio: due d20, resta il più alto'
+      :diceState.mode==='dis'?'Svantaggio: due d20, resta il più basso':'Tiro normale');
+    return;}
+  const mat=e.target.closest&&e.target.closest('[data-dice-material]');
+  if(mat){diceState.material=mat.dataset.diceMaterial;renderDiceExtra();
+    if(diceState.dice.length)diceDraw();return;}
+  if(e.target.closest&&e.target.closest('#dice-sound')){
+    state.settings.sound=!state.settings.sound;save();renderDiceExtra();
+    announce('Suono dadi '+(state.settings.sound?'attivo':'spento'));
+    if(state.settings.sound)diceClack();}
+});
+/* Flick: trascina sulla scheda a dadi aperti e rilascia.
+   Solo dito/penna fuori dalla capsula; niente conflitti con
+   zoom scheda perché la sezione dadi è sopra e modale. */
+let flickTrack=null;
+document.addEventListener('pointerdown',e=>{
+  if($('dice3d').hidden)return;
+  if(e.target.closest('.dice-panel')||e.target.closest('#dice-result'))return;
+  flickTrack={id:e.pointerId,x:e.clientX,y:e.clientY,t:performance.now(),
+    pts:[{x:e.clientX,y:e.clientY,t:performance.now()}]};
+});
+document.addEventListener('pointermove',e=>{
+  if(!flickTrack||e.pointerId!==flickTrack.id)return;
+  flickTrack.pts.push({x:e.clientX,y:e.clientY,t:performance.now()});
+  if(flickTrack.pts.length>12)flickTrack.pts.shift();
+});
+document.addEventListener('pointerup',e=>{
+  if(!flickTrack||e.pointerId!==flickTrack.id)return;
+  const pts=flickTrack.pts; flickTrack=null;
+  const a=pts[0],b=pts[pts.length-1];
+  const dt=Math.max(16,b.t-a.t);
+  const vx=(b.x-a.x)/dt,vy=(b.y-a.y)/dt; // px/ms
+  if(Math.hypot(b.x-a.x,b.y-a.y)>36&&Math.hypot(vx,vy)>0.15)
+    diceRoll({vx,vy});
+});
+document.addEventListener('pointercancel',()=>{flickTrack=null;});
+/* --- Penna: alternative toccando la parola + dizionario
+   personale imparato dalle correzioni confermate. --- */
+function wordAlternatives(word){
+  const dict=ocrDictionary(); const out=new Set();
+  const n=ocrNormalizeWord(word);
+  const personal=state.personalDict||{};
+  if(personal[n])out.add(personal[n]);
+  dict.forEach(w=>{const wn=ocrNormalizeWord(w);
+    if(wn[0]!==n[0])return;
+    const cap=word.length>=8?2:1;
+    if(editDistance(n,wn,cap)<=cap)out.add(applyCasePattern(word,w));});
+  return [...out].filter(w=>w.toLowerCase()!==word.toLowerCase()).slice(0,6);
+}
+function renderPenWordChips(text){
+  const box=$('pen-alternatives'); if(!box||!text)return;
+  const words=String(text).split(/\s+/).filter(Boolean);
+  if(words.length<1)return;
+  const row=document.createElement('div');
+  row.className='pen-words'; row.setAttribute('aria-label','Parole riconosciute: tocca per alternative');
+  words.forEach((w,i)=>{
+    const b=document.createElement('button');
+    b.type='button';b.className='ghost pen-word';b.textContent=w;
+    b.setAttribute('aria-label','Alternative per '+w);
+    b.onclick=()=>{
+      const alts=wordAlternatives(w);
+      if(!alts.length){penMsg('Nessuna alternativa per «'+w+'»: correggila nel riquadro, la imparerò.');return;}
+      box.querySelectorAll('.pen-word-alts').forEach(x=>x.remove());
+      const altRow=document.createElement('div');
+      altRow.className='row pen-word-alts';
+      alts.forEach(a=>{
+        const ab=document.createElement('button');
+        ab.type='button';ab.className='ghost pen-alt';ab.textContent=a;
+        ab.onclick=()=>{
+          const cur=$('pen-transcript').value.split(/\s+/);
+          if(cur[i]!=null)cur[i]=a;
+          $('pen-transcript').value=cur.join(' ');
+          penState.transcriptDirty=true;
+          learnPersonalDict(a);
+          renderPenWordChips($('pen-transcript').value);
+          penMsg('Parola sostituita con «'+a+'».');};
+        altRow.appendChild(ab);});
+      box.appendChild(altRow);
+    };
+    row.appendChild(b);
+  });
+  box.appendChild(row);
+}
+function learnPersonalDict(text){
+  if(!text)return;
+  state.personalDict=state.personalDict||{};
+  let changed=false;
+  String(text).split(/[^A-Za-zÀ-ÖØ-öø-ÿ']+/).filter(w=>w.length>=3)
+    .forEach(w=>{
+      const key=ocrNormalizeWord(w);
+      // Impara solo parole non già nel dizionario di gioco:
+      // sono i nomi propri e le parole rare di Luca.
+      if(!ocrDictionary().has(w.toLowerCase())
+         &&state.personalDict[key]!==w){
+        state.personalDict[key]=w;changed=true;}});
+  const keys=Object.keys(state.personalDict);
+  if(keys.length>1000)keys.slice(0,keys.length-1000)
+    .forEach(k=>delete state.personalDict[k]);
+  if(changed){ocrDictCache=null;save();}
+}
+/* --- Export PDF compilato: PDF vero generato sul dispositivo,
+   niente librerie. Testo WinAnsi, due pagine riepilogo. --- */
+function pdfEscape(s){
+  return String(s||'').replace(/[^\x20-\x7E\xA0-\xFF]/g,'?')
+    .replace(/\\/g,'\\\\').replace(/\(/g,'\\(').replace(/\)/g,'\\)');
+}
+function buildCharacterPdf(c){
+  const lines=[];
+  const add=(t,size,bold,gap)=>lines.push({t:String(t||''),size:size||11,bold:!!bold,gap:gap||4});
+  add(c.name||'Senza nome',22,true,8);
+  add([c.species,c.clazz,c.subclass].filter(Boolean).join(' · ')
+    +' — livello '+c.level+' · '+c.background,12,false,10);
+  add('CA '+c.armorClass+(c.shield?' (scudo)':'')+' · PF '+c.hpCurrent+'/'+c.hpMax
+    +(c.hpTemp?' +'+c.hpTemp+' temp.':'')+' · Iniziativa '+signed(D.initiative(c))
+    +' · Velocità '+c.speed+' · Taglia '+c.size,11,true);
+  add('Competenza '+signed(c.profBonus)+' · Percezione passiva '+D.passive(c)
+    +' · CD incantesimi '+D.spellDc(c)+' · Attacco incantesimi '+signed(D.spellAttack(c)),11);
+  add('',11,false,6);
+  ABILITIES.forEach((a,i)=>{
+    const skills=SKILLS.filter(s=>s[1]===i)
+      .map(s=>s[0]+' '+signed(D.skill(c,s[0]))).join(' · ');
+    add(a+' '+c.scores[i]+' ('+signed(D.mod(c,i))+') · TS '+signed(D.save(c,i))
+      +(c.saveProf.includes(i)?' ●':''),11,true,2);
+    if(skills)add('   '+skills,10,false,6);
+  });
+  if(c.conditions.length)add('Condizioni: '+c.conditions.join(', '),11,true);
+  if(c.concentration)add('Concentrazione: '+c.concentration,11,true);
+  add('',11,false,6); add('Armi e trucchetti da combattimento',13,true,6);
+  c.weapons.filter(w=>w.name).forEach(w=>
+    add(w.name+' · '+w.bonus+' · '+w.damage+(w.notes?' · '+w.notes:''),11));
+  add('',11,false,6); add('Incantesimi preparati',13,true,6);
+  add('Slot totali: '+c.slotsTotal.map((t,i)=>t?(i+1)+'°:'+(t-c.slotsSpent[i])+'/'+t:'')
+    .filter(Boolean).join(' · '),11);
+  c.spellRows.filter(r=>r.name).forEach(r=>
+    add((r.level===0?'Trucchetto':'Livello '+r.level)+' · '+r.name
+      +(r.notes?' — '+r.notes:''),11));
+  const block=(title,text)=>{if(!text)return;add('',11,false,6);
+    add(title,13,true,6);
+    String(text).split('\n').forEach(l=>add(l,11));};
+  block('Privilegi di classe',c.classFeatures);
+  block('Tratti della specie',c.speciesTraits);
+  block('Talenti',c.feats);
+  block('Addestramento',c.training);
+  block('Equipaggiamento',c.equipment);
+  block('Sintonia',c.attunement);
+  block('Lingue',c.languages);
+  block('Aspetto',c.appearance);
+  block('Storia e tratti',c.story);
+  if(c.alignment)add('Allineamento: '+c.alignment,11);
+  add('Monete: '+c.coins.map((n,i)=>n+' '+['MR','MA','ME','MO','MP'][i]).join(' · '),11);
+  block('Note di sessione',c.sessionNotes);
+  // Impagina: A4, margini 48pt, wrap semplice a ~92 caratteri.
+  const pages=[[]]; let y=794;
+  const wrap=(t,size)=>{
+    const max=Math.floor(500/(size*0.52)); const out=[];
+    String(t).split('\n').forEach(part=>{
+      let rest=part;
+      while(rest.length>max){let cut=rest.lastIndexOf(' ',max);
+        if(cut<20)cut=max; out.push(rest.slice(0,cut)); rest=rest.slice(cut).trim();}
+      out.push(rest);});
+    return out;};
+  for(const l of lines){
+    for(const part of wrap(l.t,l.size)){
+      const h=l.size+ (part===l.t?l.gap:2);
+      if(y-h<48){pages.push([]);y=794;}
+      y-=h;
+      pages[pages.length-1].push(
+        'BT /F'+(l.bold?'2':'1')+' '+l.size+' Tf 48 '+y.toFixed(1)
+        +' Td ('+pdfEscape(part)+') Tj ET');
+    }
+  }
+  const objects=[];
+  const addObj=body=>{objects.push(body);return objects.length;};
+  const font1=addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+  const font2=addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+  const pageIds=[];
+  const contentIds=pages.map(p=>{
+    const stream=p.join('\n');
+    return addObj('<< /Length '+stream.length+' >>\nstream\n'+stream+'\nendstream');});
+  const pagesId=objects.length+pages.length+1;
+  pages.forEach((p,i)=>{
+    pageIds.push(addObj('<< /Type /Page /Parent '+pagesId+' 0 R '
+      +'/MediaBox [0 0 595 842] /Contents '+contentIds[i]+' 0 R '
+      +'/Resources << /Font << /F1 '+font1+' 0 R /F2 '+font2+' 0 R >> >> >>'));});
+  addObj('<< /Type /Pages /Kids ['+pageIds.map(id=>id+' 0 R').join(' ')
+    +'] /Count '+pageIds.length+' >>');
+  const catalogId=addObj('<< /Type /Catalog /Pages '+pagesId+' 0 R >>');
+  let pdf='%PDF-1.4\n'; const offsets=[0];
+  objects.forEach((body,i)=>{
+    offsets.push(pdf.length);
+    pdf+=(i+1)+' 0 obj\n'+body+'\nendobj\n';});
+  const xref=pdf.length;
+  pdf+='xref\n0 '+(objects.length+1)+'\n0000000000 65535 f \n';
+  for(let i=1;i<=objects.length;i++)
+    pdf+=String(offsets[i]).padStart(10,'0')+' 00000 n \n';
+  pdf+='trailer\n<< /Size '+(objects.length+1)+' /Root '+catalogId
+    +' 0 R >>\nstartxref\n'+xref+'\n%%EOF';
+  return new Blob([pdf],{type:'application/pdf'});
+}
+function downloadBlob(blob,name){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);a.download=name;
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+}
+function exportPdf(){
+  try{
+    downloadBlob(buildCharacterPdf(C()),
+      'scheda-'+(norm(C().name||'personaggio').replace(/[^a-z0-9]+/g,'-')||'personaggio')+'.pdf');
+    announce('PDF della scheda esportato');
+  }catch(e){showToast('Export PDF non riuscito in questo browser.');}
+}
+/* --- Condivisione personaggio via link: JSON compresso nel
+   frammento URL (mai inviato a un server: il frammento resta
+   nel browser di chi apre). Import con conferma. --- */
+async function shareLink(){
+  try{
+    const payload=JSON.stringify({app:'scheda-interattiva',version:4,
+      characters:[C()],active:0,rollLog:[]});
+    let encoded;
+    if(window.CompressionStream){
+      const stream=new Blob([payload]).stream()
+        .pipeThrough(new CompressionStream('gzip'));
+      const buf=new Uint8Array(await new Response(stream).arrayBuffer());
+      let bin='';buf.forEach(b=>bin+=String.fromCharCode(b));
+      encoded='g'+btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+    }else{
+      encoded='r'+btoa(unescape(encodeURIComponent(payload)))
+        .replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+    }
+    const link=location.origin+location.pathname+'#personaggio='+encoded;
+    if(navigator.share){
+      await navigator.share({title:'Scheda di '+(C().name||'personaggio'),url:link});
+    }else if(navigator.clipboard){
+      await navigator.clipboard.writeText(link);
+      showToast('Link del personaggio copiato: chi lo apre può importarlo con conferma.');
+    }else{
+      prompt('Copia il link del personaggio:',link);
+    }
+    return link;
+  }catch(e){
+    if(e&&e.name!=='AbortError')
+      showToast('Condivisione non riuscita: usa Esporta solo attivo dal menu.');
+    return null;
+  }
+}
+async function checkSharedCharacter(){
+  const m=location.hash.match(/#personaggio=([gr][A-Za-z0-9_-]+)/);
+  if(!m)return;
+  try{
+    const kind=m[1][0],b64=m[1].slice(1).replace(/-/g,'+').replace(/_/g,'/');
+    const bin=atob(b64);let text;
+    if(kind==='g'){
+      const bytes=new Uint8Array(bin.length);
+      for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+      text=gzipTextFallback(btoa(bin));
+    }else text=decodeURIComponent(escape(bin));
+    const clean=sanitizeState(JSON.parse(text),[]);
+    if(!clean||!clean.characters.length)throw new Error('vuoto');
+    const ch=clean.characters[0];
+    history.replaceState(null,'',location.pathname+location.search);
+    showDialog('<h2>Personaggio condiviso</h2>'
+      +'<p>Vuoi aggiungere <strong>'+esc(ch.name||'Senza nome')+'</strong> ('
+      +esc([ch.species,ch.clazz].filter(Boolean).join(' '))+' '+ch.level
+      +'°) ai tuoi personaggi? Non sostituisce nessuno.</p>'
+      +'<div class="row"><button class="act" id="shared-add">Aggiungi</button>'
+      +'<button class="ghost" onclick="closeDialog(false)">No, grazie</button></div>');
+    $('shared-add').onclick=()=>{
+      if(state.characters.length>=MAX_CHARACTERS){
+        showToast('Massimo '+MAX_CHARACTERS+' personaggi.');return;}
+      state.characters.push(ch);state.active=state.characters.length-1;
+      resetTransient();save(true);renderLabels();closeDialog();
+      announce('Personaggio aggiunto: '+(ch.name||'Senza nome'));};
+  }catch(e){
+    showToast('Link personaggio non leggibile: personaggi intatti.');
+  }
+}
+
+
+/* --- Homebrew nel compendio: voci proprie cercabili come le
+   altre, salvate nello stato (backup incluso). --- */
+function saveHomebrew(name,sub,desc){
+  name=String(name||'').trim().slice(0,160);
+  if(!name)return false;
+  const item={id:'hb-'+Date.now().toString(36),name,cat:'Homebrew',
+    sub:String(sub||'Homebrew').trim().slice(0,120)||'Homebrew',
+    summary:String(desc||'').trim().slice(0,400),
+    desc:String(desc||'').trim().slice(0,20000)};
+  state.homebrew=[item,...(state.homebrew||[])].slice(0,200);
+  compItems=null;compById={}; // ricarica pigra alla prossima apertura
+  save(true);
+  return true;
+}
+function deleteHomebrew(id){
+  state.homebrew=(state.homebrew||[]).filter(i=>i.id!==id);
+  compItems=null;compById={};save(true);
+}
+/* --- Vista master in sola lettura: tutti i personaggi di
+   questo dispositivo + eventuale gruppo ricevuto via sync.
+   Nessuna modifica possibile da qui. --- */
+let peerGroup=null;
+function masterRows(chars,source){
+  return '<h3>'+esc(source)+'</h3>'+chars.map(ch=>
+    `<div class="char-row">${ch.portrait?`<img class="char-thumb" src="${ch.portrait}" alt="">`:''}
+     <div class="grow"><strong>${esc(ch.name||'Senza nome')}</strong>
+     <div class="meta">${esc([ch.species,ch.clazz].filter(Boolean).join(' '))} ${ch.level}°
+     · CA ${ch.armorClass} · PF ${ch.hpCurrent}/${ch.hpMax}${ch.hpTemp?' +'+ch.hpTemp:''}
+     · Iniz. ${signed(D.initiative(ch))} · Perc. passiva ${D.passive(ch)}</div>
+     <div class="meta">${ch.conditions&&ch.conditions.length?'Condizioni: '+esc(ch.conditions.join(', '))+' · ':''}
+     ${ch.concentration?'Concentrazione: '+esc(ch.concentration)+' · ':''}
+     Slot liberi: ${ch.slotsTotal.map((t,i)=>t?(i+1)+'°:'+(t-ch.slotsSpent[i])+'/'+t:'').filter(Boolean).join(' ')||'—'}</div>
+     </div></div>`).join('');
+}
+function showMaster(){
+  showDialog('<h2>Vista master (sola lettura)</h2>'
+    +'<p class="small">Round attuale: '+(state.combatRound||0)
+    +'. Da qui non si modifica nulla: le correzioni restano sulle schede dei giocatori.</p>'
+    +masterRows(state.characters,'Personaggi su questo dispositivo')
+    +(peerGroup?masterRows(peerGroup.characters,
+        'Gruppo collegato via sync · aggiornato '
+        +new Date(peerGroup.at).toLocaleTimeString('it-IT'))
+      :'<p class="small">Nessun gruppo collegato: usa Sync qui sotto per collegare telefono e tablet o il gruppo.</p>')
+    +'<div class="row"><button class="ghost" data-tools="sync">Sync e collegamento</button>'
+    +'<button class="act" onclick="closeDialog(false)">Chiudi</button></div>');
+}
+/* --- Sync senza account: collegamento diretto tra dispositivi
+   (WebRTC), nessun server nostro, nessun costo, dati cifrati
+   dal canale WebRTC (DTLS). Serve lo scambio di due codici
+   (offerta/risposta) via copia-incolla o link di messaggistica.
+   Limiti onesti: entrambi i dispositivi devono essere online
+   insieme; reti molto chiuse (NAT simmetrico) possono impedire
+   il collegamento diretto senza un server TURN a pagamento,
+   che non usiamo. Niente cloud: chiuso il collegamento, i
+   dati restano solo sui dispositivi. --- */
+let peer=null,peerChannel=null,peerRole=null,syncSendTimer=null;
+function syncCodeEncode(obj){
+  return btoa(unescape(encodeURIComponent(JSON.stringify(obj))))
+    .replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+function syncCodeDecode(code){
+  const b64=String(code||'').trim().replace(/-/g,'+').replace(/_/g,'/');
+  return JSON.parse(decodeURIComponent(escape(atob(b64))));
+}
+function syncPayload(){
+  return {type:'scheda-sync',at:Date.now(),active:state.active,
+    combatRound:state.combatRound,
+    characters:JSON.parse(JSON.stringify(state.characters))};
+}
+function syncSendState(){
+  if(!peerChannel||peerChannel.readyState!=='open')return;
+  clearTimeout(syncSendTimer);
+  syncSendTimer=setTimeout(()=>{
+    try{peerChannel.send(JSON.stringify(syncPayload()));}catch(e){}
+  },400);
+}
+function syncWireChannel(ch){
+  peerChannel=ch;
+  ch.onopen=()=>{announce('Sync collegata: invio lo stato dei personaggi.');
+    showToast('Dispositivi collegati: sync attiva finché restano aperti.');
+    syncSendState(); if(!$('dialog-backdrop').hidden)showSync();};
+  ch.onclose=()=>{peerChannel=null;
+    showToast('Sync chiusa: i personaggi restano salvati su questo dispositivo.');};
+  ch.onmessage=ev=>{
+    try{
+      const msg=JSON.parse(ev.data);
+      if(msg.type!=='scheda-sync')return;
+      const clean=sanitizeState({characters:msg.characters,
+        active:msg.active,rollLog:[]},[]);
+      if(!clean)return;
+      peerGroup={characters:clean.characters,at:msg.at||Date.now()};
+      announce('Gruppo aggiornato via sync: '
+        +clean.characters.map(c=>c.name||'Senza nome').join(', '));
+      if(!$('dialog-backdrop').hidden
+         &&$('dialog').textContent.includes('Vista master'))showMaster();
+    }catch(e){}
+  };
+}
+function syncNewPeer(){
+  if(peer){try{peer.close();}catch(e){}}
+  peer=new RTCPeerConnection({iceServers:[
+    {urls:'stun:stun.l.google.com:19302'}]});
+  peer.ondatachannel=e=>syncWireChannel(e.channel);
+  peer.onconnectionstatechange=()=>{
+    if(['failed','disconnected','closed'].includes(peer.connectionState)
+       &&peerChannel&&peerChannel.readyState!=='open')
+      showToast('Collegamento sync non riuscito su questa rete: riprova o usa backup/link personaggio.');
+  };
+  return peer;
+}
+function syncWaitIce(pc){
+  return new Promise(res=>{
+    if(pc.iceGatheringState==='complete')return res();
+    const t=setTimeout(res,4000);
+    pc.addEventListener('icegatheringstatechange',()=>{
+      if(pc.iceGatheringState==='complete'){clearTimeout(t);res();}});
+  });
+}
+async function syncCreateOffer(){
+  peerRole='host';
+  const pc=syncNewPeer();
+  syncWireChannel(pc.createDataChannel('scheda'));
+  await pc.setLocalDescription(await pc.createOffer());
+  await syncWaitIce(pc);
+  return syncCodeEncode({kind:'offerta',sdp:pc.localDescription});
+}
+async function syncAcceptOffer(code){
+  peerRole='guest';
+  const data=syncCodeDecode(code);
+  if(data.kind!=='offerta')throw new Error('codice non è un’offerta');
+  const pc=syncNewPeer();
+  await pc.setRemoteDescription(data.sdp);
+  await pc.setLocalDescription(await pc.createAnswer());
+  await syncWaitIce(pc);
+  return syncCodeEncode({kind:'risposta',sdp:pc.localDescription});
+}
+async function syncAcceptAnswer(code){
+  const data=syncCodeDecode(code);
+  if(data.kind!=='risposta')throw new Error('codice non è una risposta');
+  await peer.setRemoteDescription(data.sdp);
+}
+function showSync(){
+  const connected=peerChannel&&peerChannel.readyState==='open';
+  showDialog('<h2>Sync telefono ↔ tablet</h2>'
+    +'<p class="small">Collegamento diretto tra i tuoi dispositivi, senza account '
+    +'e senza server: i dati viaggiano cifrati tra i due browser. '
+    +'Entrambi devono restare aperti e online; su reti molto chiuse '
+    +'il collegamento diretto può fallire (in quel caso usa backup o link personaggio).</p>'
+    +(connected?'<p><strong>Collegato.</strong> Le modifiche vengono inviate all’altro dispositivo.</p>'
+      +'<div class="row"><button class="ghost" data-tools="sync-send">Invia ora lo stato</button>'
+      +'<button class="ghost" data-tools="sync-close">Chiudi collegamento</button></div>'
+      :`<h3>1 · Su questo dispositivo</h3>
+       <div class="row"><button class="act" data-tools="sync-offer">Crea codice di collegamento</button></div>
+       <textarea id="sync-code-out" rows="3" readonly placeholder="Qui comparirà il codice da mandare all’altro dispositivo" aria-label="Codice di collegamento"></textarea>
+       <h3>2 · Sull’altro dispositivo</h3>
+       <p class="small">Apri Strumenti → Sync, incolla il codice qui sotto e tocca «Rispondi»: '
+       +'ti darà un codice di risposta da incollare sul primo dispositivo.</p>
+       <textarea id="sync-code-in" rows="3" placeholder="Incolla qui il codice ricevuto" aria-label="Codice ricevuto"></textarea>
+       <div class="row">
+         <button class="ghost" data-tools="sync-answer">Rispondi a un codice</button>
+         <button class="ghost" data-tools="sync-complete">Completa con la risposta</button>
+       </div>
+       <div id="sync-msg" role="alert"></div>`)
+    +'<div class="row"><button class="ghost" data-tools="master">Vista master</button>'
+    +'<button class="act" data-tools="back">Torna agli Strumenti</button></div>');
+}
+const syncMsg=t=>{const el=$('sync-msg');if(el)el.innerHTML='<p>'+esc(t)+'</p>';announce(t);};
+/* --- Menu Strumenti: tutto in un posto, dialoghi esistenti --- */
+function fmtWhen(at){
+  if(!at)return 'mai';
+  const d=new Date(at);
+  return d.toLocaleDateString('it-IT')+' '+d.toLocaleTimeString('it-IT',
+    {hour:'2-digit',minute:'2-digit'});
+}
+function showTools(){
+  const c=C(),st=state.settings;
+  const tog=(key,label)=>`<div class="row"><span class="grow">${label}</span>
+    <button class="ghost" data-tools="setting" data-arg="${key}" aria-pressed="${!!st[key]}">${st[key]?'Attivo ◆':'Spento ◇'}</button></div>`;
+  const backupOld=!state.lastBackupAt
+    ||Date.now()-state.lastBackupAt>14*24*3600*1000;
+  showDialog('<h2>Strumenti e aggiunte</h2>'
+    +'<h3>'+esc(c.name||'Senza nome')+'</h3>'
+    +'<div class="row">'
+    +(c.portrait?`<img class="char-thumb big" src="${c.portrait}" alt="Ritratto di ${esc(c.name||'personaggio')}">`:'')
+    +'<label class="ghost file-label">Ritratto<input type="file" id="portrait-file" accept="image/*" hidden></label>'
+    +(c.portrait?'<button class="ghost" data-tools="portrait-del">Rimuovi ritratto</button>':'')
+    +'<button class="ghost" data-tools="pdf">Esporta PDF</button>'
+    +'<button class="ghost" data-tools="share">Condividi link</button></div>'
+    +'<h3>Al tavolo</h3>'
+    +tog('wake','Schermo sempre acceso in sessione')
+    +tog('vibrate','Vibrazione su dadi e PF')
+    +tog('sound','Suono dei dadi')
+    +'<div class="row"><button class="ghost" data-tools="combat">Modalità combattimento</button>'
+    +'<button class="ghost" data-tools="master">Vista master</button>'
+    +'<button class="ghost" data-tools="sync">Sync telefono ↔ tablet</button></div>'
+    +'<h3>Note di sessione</h3>'
+    +'<textarea id="session-notes" rows="4" aria-label="Note di sessione" '
+    +'placeholder="Appunti della sessione, collegati a questo personaggio…">'
+    +esc(c.sessionNotes||'')+'</textarea>'
+    +'<div class="row"><button class="ghost" data-tools="notes-save">Salva note</button>'
+    +'<button class="ghost" data-tools="notes-stamp">Aggiungi data e ora</button></div>'
+    +'<h3>Homebrew nel compendio</h3>'
+    +'<input id="hb-name" placeholder="Nome (es. Spada del crepuscolo)" aria-label="Nome homebrew">'
+    +'<input id="hb-sub" placeholder="Tipo (es. Oggetto magico, Talento, Incantesimo)" aria-label="Tipo homebrew">'
+    +'<textarea id="hb-desc" rows="3" placeholder="Descrizione completa…" aria-label="Descrizione homebrew"></textarea>'
+    +'<div class="row"><button class="ghost" data-tools="hb-add">Aggiungi al compendio</button></div>'
+    +((state.homebrew||[]).map(i=>`<div class="row"><span class="grow">${esc(i.name)} <small>${esc(i.sub)}</small></span>
+       <button class="link" data-tools="hb-del" data-arg="${esc(i.id)}">Elimina</button></div>`).join(''))
+    +'<h3>Sicurezza dei personaggi</h3>'
+    +'<p class="small">Ultimo backup esportato: '+fmtWhen(state.lastBackupAt)+'.'
+    +(backupOld?' <strong>È passato un po’: esporta un backup dal menu Personaggi.</strong>':'')
+    +' Snapshot automatici conservati: '+((state.snapshots||[]).length)
+    +' (uno ogni 5 minuti di modifiche, massimo 20).</p>'
+    +'<div class="row"><button class="ghost" data-tools="snapshot-now">Snapshot ora</button></div>'
+    +((state.snapshots||[]).map((sn,i)=>`<div class="row"><span class="grow">${esc(sn.label)} · ${fmtWhen(sn.at)} · ${esc((sn.characters[sn.active]||{}).name||'')}</span>
+       <button class="link" data-tools="snapshot-restore" data-arg="${i}">Ripristina</button></div>`).join(''))
+    +'<p class="small">Installazione: dal menu del browser scegli «Installa app» o '
+    +'«Aggiungi a schermata Home». Dopo la prima apertura completa (compendio e penna inclusi) '
+    +'funziona offline; le nuove versioni vengono annunciate, mai applicate in silenzio.</p>'
+    +'<div class="row"><button class="act" onclick="closeDialog(false)">Chiudi</button></div>');
+  const pf=$('portrait-file');
+  if(pf)pf.onchange=()=>setPortraitFromFile(pf.files[0]);
+}
+document.addEventListener('click',async e=>{
+  const menu=e.target.closest&&e.target.closest('[data-menu]');
+  if(menu&&menu.dataset.menu==='tools'){showTools();return;}
+  if(menu&&menu.dataset.menu==='combat'){closeDialog();toggleHud(true);return;}
+  const b=e.target.closest&&e.target.closest('[data-tools]');
+  if(!b)return;
+  const act=b.dataset.tools,arg=b.dataset.arg;
+  if(act==='back')showTools();
+  else if(act==='combat'){closeDialog();toggleHud(true);}
+  else if(act==='master')showMaster();
+  else if(act==='sync')showSync();
+  else if(act==='pdf')exportPdf();
+  else if(act==='share')shareLink();
+  else if(act==='setting'){
+    state.settings[arg]=!state.settings[arg];save(true);
+    if(arg==='wake')applyWakeLock();
+    renderDiceExtra();showTools();
+    announce('Impostazione '+(state.settings[arg]?'attiva':'spenta'));}
+  else if(act==='portrait-del'){pushUndo('ritratto rimosso');
+    update(ch=>{ch.portrait='';});renderHud();showTools();}
+  else if(act==='notes-save'){
+    pushUndoOnce('note di sessione');
+    const v=$('session-notes').value.slice(0,TEXT_CAP_LONG);
+    update(ch=>{ch.sessionNotes=v;});announce('Note di sessione salvate');}
+  else if(act==='notes-stamp'){
+    const ta=$('session-notes');
+    ta.value=(ta.value?ta.value.replace(/\n*$/,'\n'):'')
+      +'— '+new Date().toLocaleString('it-IT')+' —\n';ta.focus();}
+  else if(act==='hb-add'){
+    if(saveHomebrew($('hb-name').value,$('hb-sub').value,$('hb-desc').value)){
+      announce('Voce homebrew aggiunta al compendio');showTools();}
+    else announce('Dai un nome alla voce homebrew.');}
+  else if(act==='hb-del'){deleteHomebrew(arg);showTools();
+    announce('Voce homebrew eliminata');}
+  else if(act==='snapshot-now'){takeSnapshot('Manuale');save(true);showTools();
+    announce('Snapshot salvato');}
+  else if(act==='snapshot-restore')restoreSnapshot(+arg);
+  else if(act==='sync-send'){syncSendState();announce('Stato inviato');}
+  else if(act==='sync-close'){
+    if(peerChannel)try{peerChannel.close();}catch(err){}
+    if(peer)try{peer.close();}catch(err){}
+    peer=null;peerChannel=null;showSync();}
+  else if(act==='sync-offer'){
+    try{syncMsg('Creo il codice…');
+      const code=await syncCreateOffer();
+      $('sync-code-out').value=code;
+      if(navigator.clipboard)await navigator.clipboard.writeText(code).catch(()=>{});
+      syncMsg('Codice creato e copiato: mandalo all’altro dispositivo, poi incolla qui la sua risposta e tocca «Completa».');
+    }catch(err){syncMsg('Creazione codice non riuscita su questo browser.');}}
+  else if(act==='sync-answer'){
+    try{syncMsg('Preparo la risposta…');
+      const code=await syncAcceptOffer($('sync-code-in').value);
+      $('sync-code-out').value=code;
+      if(navigator.clipboard)await navigator.clipboard.writeText(code).catch(()=>{});
+      syncMsg('Risposta creata e copiata: incollala sul primo dispositivo e tocca «Completa». Poi il collegamento parte da solo.');
+    }catch(err){syncMsg('Codice non valido o collegamento non riuscito: controlla di averlo incollato intero.');}}
+  else if(act==='sync-complete'){
+    try{await syncAcceptAnswer($('sync-code-in').value);
+      syncMsg('Risposta accettata: collegamento in corso…');
+    }catch(err){syncMsg('Risposta non valida: controlla il codice incollato.');}}
+});
+/* --- Avvio aggiunte --- */
+function tuttoInit(params){
+  registerPwa();
+  idbInit();
+  applyWakeLock();
+  renderDiceExtra();
+  checkSharedCharacter();
+  const bc=$('btn-combat');
+  if(bc)bc.onclick=()=>toggleHud();
+  if(params&&params.get('combattimento')==='1')toggleHud(true);
+  // Promemoria backup: una volta, senza insistere.
+  if(state.lastBackupAt&&Date.now()-state.lastBackupAt>14*24*3600*1000)
+    setTimeout(()=>showToast('Ultimo backup oltre due settimane fa: esportane uno dal menu Personaggi.'),6000);
+}
 
 init().catch(err=>{
   /* Mai schermo morto: il riquadro di avvio resta con istruzioni
