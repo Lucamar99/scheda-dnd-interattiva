@@ -1164,7 +1164,7 @@ function renderLabels(){
   for(const el of els){
     const m=measure(el);
     if(m.w<=m.bw+1 && m.h<=m.bh+2) continue;
-    const size=parseFloat(el.dataset.size)*fs, min=(el.classList.contains('weapon-cell')?5.6:7.5)*fs;
+    const size=parseFloat(el.dataset.size)*fs, min=(el.classList.contains('weapon-cell')?6.8:7.5)*fs;
     const k=Math.min(m.bw/Math.max(m.w,1), m.bh/Math.max(m.h,1));
     const next=Math.max(min, size*k*0.985);
     if(next<size){ el.style.fontSize=next+'px'; shrunk.push([el,next,min]); }
@@ -6212,8 +6212,8 @@ function diceTargets(n,w,h,R){
   const sheet=document.getElementById('sheet');
   if(sheet){const sr=sheet.getBoundingClientRect();
     if(sr.width>R*2.4&&sr.height>R*2.4){
-      left=Math.max(left,sr.left+R*0.8);right=Math.min(right,sr.right-R*0.8);
-      top=Math.max(top,sr.top+R*0.8);bottom=Math.min(bottom,sr.bottom-R*0.8);}}
+      left=Math.max(left,sr.left+R*1.08);right=Math.min(right,sr.right-R*1.08);
+      top=Math.max(top,sr.top+R*1.08);bottom=Math.min(bottom,sr.bottom-R*1.08);}}
   const free=(x,y)=>rects.every(r=>x<r.x1||x>r.x2||y<r.y1||y>r.y2);
   const out=[];let guard=0;
   while(out.length<n&&guard++<1200){
@@ -6258,8 +6258,10 @@ function diceBounds(w,h,R){
   const sheet=document.getElementById('sheet');
   if(sheet){const sr=sheet.getBoundingClientRect();
     if(sr.width>R*2.4&&sr.height>R*2.4){
-      x1=Math.max(x1,sr.left+R*0.75);x2=Math.min(x2,sr.right-R*0.75);
-      y1=Math.max(y1,sr.top+R*0.75);y2=Math.min(y2,sr.bottom-R*0.75);}}
+      x1=Math.max(x1,sr.left+R*1.08);x2=Math.min(x2,sr.right-R*1.08);
+      y1=Math.max(y1,sr.top+R*1.08);y2=Math.min(y2,sr.bottom-R*1.08);}}
+  if(x2<x1){const cx=(x1+x2)/2;x1=x2=cx;}
+  if(y2<y1){const cy=(y1+y2)/2;y1=y2=cy;}
   return{x1,x2,y1,y2};
 }
 function diceRoll(){
