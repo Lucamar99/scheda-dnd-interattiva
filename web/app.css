@@ -1101,53 +1101,47 @@ body.direct-eraser #direct-status{color:var(--glass-red)}
 @media (prefers-reduced-transparency:reduce){.comp-panel{background:#fdfaf1;-webkit-backdrop-filter:none;backdrop-filter:none}}
 @media (forced-colors:active){.comp-panel{background:Canvas;color:CanvasText}.comp-chip.on{background:Highlight;color:HighlightText}}
 
-/* Dadi 3D: overlay trasparente, nessun blur durante il tiro (fluidità). */
-#dice3d{position:fixed;inset:0;z-index:65;display:flex;flex-direction:column;
-  background:radial-gradient(120% 90% at 50% 38%,rgba(20,26,22,.10),rgba(12,16,14,.42) 78%);
-  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+/* Dadi 3D: cadono direttamente sulla scheda; solo una capsula fluttuante. */
+#dice3d{position:fixed;inset:0;z-index:65;pointer-events:none}
 #dice3d[hidden]{display:none!important}
-#dice-canvas{flex:1 1 auto;width:100%;min-height:0;display:block;touch-action:none}
-#dice-result{position:absolute;top:calc(14px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);
-  max-width:min(94vw,640px);text-align:center;padding:10px 18px;border-radius:999px;
-  background:rgba(253,253,250,.94);border:1px solid rgba(255,255,255,.8);
-  box-shadow:0 12px 32px rgba(20,28,24,.30);color:#172033;
-  font:600 15px/1.35 system-ui,Roboto,Arial,sans-serif}
-#dice-result b{font-size:24px;margin:0 4px}
+#dice-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#dice-result{position:absolute;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+  max-width:94vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;
+  padding:7px 16px;border-radius:999px;pointer-events:none;
+  background:rgba(253,253,250,.82);border:1px solid rgba(255,255,255,.75);
+  box-shadow:0 10px 28px rgba(20,28,24,.22),inset 0 1px 0 rgba(255,255,255,.9);color:#172033;
+  -webkit-backdrop-filter:blur(10px) saturate(1.4);backdrop-filter:blur(10px) saturate(1.4);
+  font:600 14px/1.3 system-ui,Roboto,Arial,sans-serif}
+#dice-result b{font-size:21px;margin:0 3px}
 #dice-result .crit{color:#9b2226;font-weight:800}
 #dice-result .fumble{color:#5b6472;font-weight:800}
-.dice-panel{flex:0 0 auto;margin:0 auto calc(12px + env(safe-area-inset-bottom));
-  width:min(680px,calc(100vw - 20px));padding:12px 14px;border-radius:28px;color:#172033;
-  background:linear-gradient(150deg,rgba(255,255,255,.88),rgba(255,255,255,.66));
-  border:1px solid rgba(255,255,255,.78);
-  box-shadow:0 18px 44px rgba(20,28,24,.30),inset 0 1px 0 rgba(255,255,255,.95)}
-.dice-head{display:flex;align-items:center;gap:10px;margin:0 2px 10px}
-.dice-head strong{font:800 19px system-ui,Roboto,Arial,sans-serif}
-#dice-formula{color:#46536b;font:700 15px system-ui,Roboto,Arial,sans-serif}
-.dice-icon-btn{margin-left:auto;width:44px;height:44px;border:0;border-radius:999px;
-  background:rgba(23,32,51,.08);color:#172033;font-size:17px;cursor:pointer}
-#dice-types{display:flex;gap:6px;flex-wrap:wrap}
-#dice-types button{flex:1 1 62px;min-height:48px;border-radius:999px;cursor:pointer;
-  border:1px solid rgba(23,32,51,.16);background:rgba(255,255,255,.62);color:#172033;
-  font:750 16px system-ui,Roboto,Arial,sans-serif}
-#dice-types button.on{background:linear-gradient(160deg,#2b3550,#172033);color:#fff;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 6px 16px rgba(23,32,51,.28)}
-.dice-controls{display:flex;gap:8px;align-items:stretch;margin-top:10px;flex-wrap:wrap}
-.dice-stepper{display:flex;align-items:center;gap:2px;padding:4px 6px;border-radius:999px;
-  background:rgba(255,255,255,.58);border:1px solid rgba(23,32,51,.12);
-  font:650 14px system-ui,Roboto,Arial,sans-serif}
-.dice-stepper span{padding:0 6px;color:#46536b}
-.dice-stepper button{width:44px;height:44px;border:0;border-radius:999px;cursor:pointer;
-  background:rgba(23,32,51,.08);color:#172033;font-size:20px}
-.dice-stepper output{min-width:34px;text-align:center;font-weight:800;font-size:17px}
-#dice-roll{flex:1 1 130px;min-height:52px;border:0;border-radius:999px;cursor:pointer;
+.dice-panel{position:absolute;left:50%;transform:translateX(-50%);
+  bottom:calc(12px + env(safe-area-inset-bottom));pointer-events:auto;
+  width:min(520px,calc(100vw - 20px));padding:8px;border-radius:26px;color:#172033;
+  background:linear-gradient(150deg,rgba(255,255,255,.72),rgba(255,255,255,.48));
+  border:1px solid rgba(255,255,255,.72);
+  box-shadow:0 16px 40px rgba(20,28,24,.26),inset 0 1px 0 rgba(255,255,255,.95);
+  -webkit-backdrop-filter:blur(14px) saturate(1.5);backdrop-filter:blur(14px) saturate(1.5)}
+#dice-types{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+#dice-types::-webkit-scrollbar{display:none}
+#dice-types button{flex:1 0 52px;min-height:42px;border-radius:999px;cursor:pointer;
+  border:1px solid rgba(23,32,51,.10);background:rgba(255,255,255,.45);color:#172033;
+  font:750 15px system-ui,Roboto,Arial,sans-serif}
+#dice-types button.on{background:linear-gradient(160deg,#2b3550,#172033);color:#fff}
+.dice-controls{display:flex;gap:6px;align-items:center;margin-top:6px}
+.dice-stepper{display:flex;align-items:center;padding:2px;border-radius:999px;
+  background:rgba(255,255,255,.45);border:1px solid rgba(23,32,51,.08);
+  font:650 13px system-ui,Roboto,Arial,sans-serif}
+.dice-stepper button{width:38px;height:38px;border:0;border-radius:999px;cursor:pointer;
+  background:transparent;color:#172033;font-size:18px}
+.dice-stepper output{min-width:30px;text-align:center;font-weight:800;font-size:15px}
+#dice-roll{flex:1;min-height:44px;border:0;border-radius:999px;cursor:pointer;
   background:linear-gradient(160deg,#b03a3f,#8f1f24);color:#fff;
-  font:800 18px system-ui,Roboto,Arial,sans-serif;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 10px 22px rgba(143,31,36,.36)}
+  font:800 16px system-ui,Roboto,Arial,sans-serif;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 8px 18px rgba(143,31,36,.32)}
 #dice-roll:active{transform:scale(.97)}
-@media (orientation:landscape) and (max-height:560px){
-  #dice3d{flex-direction:row}
-  .dice-panel{width:300px;margin:auto calc(12px + env(safe-area-inset-right)) auto 0}
-  #dice-result{left:calc(50% - 150px)}
-}
+.dice-icon-btn{width:44px;height:44px;flex:0 0 44px;border:0;border-radius:999px;
+  background:rgba(23,32,51,.08);color:#172033;font-size:15px;cursor:pointer}
 @media (prefers-reduced-motion:reduce){#dice-roll:active{transform:none}}
+@media (prefers-reduced-transparency:reduce){.dice-panel,#dice-result{background:#fdfaf1;-webkit-backdrop-filter:none;backdrop-filter:none}}
 @media (forced-colors:active){.dice-panel,#dice-result{background:Canvas;color:CanvasText;border:1.5px solid ButtonText}}

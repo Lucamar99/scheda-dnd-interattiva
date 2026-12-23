@@ -6021,7 +6021,7 @@ document.addEventListener('keydown',e=>{
 });
 
 /* ============================================================
-   Dadi 3D sul tavolo (richiesta Luca 2026-12-23).
+   Dadi 3D sulla scheda (richiesta Luca 2026-12-23).
    Canvas 2D con poliedri veri proiettati: nessuna libreria,
    geometrie costruite pigre al primo uso e riusate, DPR
    limitato, ombre finte ellittiche, fisica semplice a
@@ -6153,82 +6153,97 @@ function diceRenderControls(){
     `<button data-dice-type="${t.id}" class="${t.id===diceState.type?'on':''}" aria-pressed="${t.id===diceState.type}">${t.id}</button>`).join('');
   $('dice-qty').textContent=diceState.qty;
   $('dice-mod').textContent=(diceState.mod>0?'+':'')+diceState.mod;
-  $('dice-formula').textContent=diceFormula();
   $('dice-roll').textContent=diceState.dice.length?'Tira di nuovo':'Tira';
 }
 function diceCanvasSize(){
-  const cv=$('dice-canvas'),r=cv.getBoundingClientRect();
-  const dpr=Math.min(window.devicePixelRatio||1,r.width<620?1.5:2);
-  cv.width=Math.max(1,Math.round(r.width*dpr));
-  cv.height=Math.max(1,Math.round(r.height*dpr));
-  return{cv,w:r.width,h:r.height,dpr};
+  const cv=$('dice-canvas');
+  const w=window.innerWidth,h=window.innerHeight;
+  const dpr=Math.min(window.devicePixelRatio||1,w<620?1.5:2);
+  cv.width=Math.max(1,Math.round(w*dpr));
+  cv.height=Math.max(1,Math.round(h*dpr));
+  return{cv,w,h,dpr};
 }
-function diceSlots(n){
-  const cols=Math.ceil(Math.sqrt(n*1.5)),rows=Math.ceil(n/cols),out=[];
-  for(let i=0;i<n;i++){const col=i%cols,row=Math.floor(i/cols);
-    const inRow=Math.min(cols,n-row*cols);
-    out.push({x:(col-(inRow-1)/2)*1.55,y:(row-(rows-1)/2)*1.35});}
+function diceRadius(w,h,qty){
+  const base=Math.min(w,h)*(qty>6?0.075:qty>3?0.09:0.11);
+  return Math.max(30,Math.min(58,base));
+}
+function diceTargets(n,w,h,R){
+  // Posizioni finali casuali sulla scheda, lontane da capsula e risultato.
+  const panelH=118,top=R+54,bottom=h-panelH-R,left=R+8,right=w-R-8;
+  const out=[];let guard=0;
+  while(out.length<n&&guard++<600){
+    const x=left+Math.random()*Math.max(1,right-left);
+    const y=top+Math.random()*Math.max(1,bottom-top);
+    if(out.every(o=>Math.hypot(o.x-x,o.y-y)>R*2.2))out.push({x,y});
+  }
+  while(out.length<n){ // ripiego a griglia con jitter se lo schermo è stretto
+    const i=out.length,cols=Math.ceil(Math.sqrt(n));
+    out.push({x:left+(right-left)*((i%cols)+0.5)/cols,
+      y:top+Math.max(1,bottom-top)*(Math.floor(i/cols)+0.5)/Math.ceil(n/cols)});
+  }
   return out;
 }
 function diceRoll(){
   const t=DICE_TYPES.find(x=>x.id===diceState.type);
-  const geom=diceGeometry(t.id),slots=diceSlots(diceState.qty);
+  const geom=diceGeometry(t.id);
+  const{w,h}=diceCanvasSizeCache||diceCanvasSize();
+  const R=diceRadius(w,h,diceState.qty);
+  const targets=diceTargets(diceState.qty,w,h,R);
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  diceState.dice=slots.map((slot,i)=>{
-    const value=diceRandom(t.sides);
-    const face=geom.faces[value];
-    const tu=[1,0,0];
-    const tn=t.id==='d4'?DV.norm([0,0.55,0.835]):[0,0,1];
-    const tv=DV.cross(tn,tu);
-    const target=diceQuatFromBasis(face.u,face.v,face.n,tu,tv,tn);
-    return{type:t,geom,face,value,slot,
-      x:slot.x+(Math.random()-0.5)*1.6,y:-2.4-Math.random()*0.7,
-      z:3.1+i*0.38,vx:(Math.random()-0.5)*1.6,vy:3.4+Math.random()*1.2,vz:0,
+  diceState.dice=targets.map((target,i)=>{
+    const value=diceRandom(t.sides),face=geom.faces[value];
+    const tu=[1,0,0],tn=t.id==='d4'?DV.norm([0,0.55,0.835]):[0,0,1],tv=DV.cross(tn,tu);
+    return{type:t,geom,face,value,target,R,
+      x:R+Math.random()*Math.max(1,w-2*R),y:-R-Math.random()*h*0.25,
+      z:2.4+Math.random(),vx:(Math.random()-0.5)*420,
+      vy:520+Math.random()*420,vz:0,
       q:diceQuatAxis(DV.norm([Math.random()-0.5,Math.random()-0.5,Math.random()-0.5]),
         Math.random()*Math.PI*2),
       axis:DV.norm([Math.random()-0.5,Math.random()-0.5,Math.random()-0.5]),
-      spin:9+Math.random()*7,target,t:0,settled:false,
-      restZ:t.id==='d4'?0.62:0.78};
+      spin:9+Math.random()*7,targetQ:diceQuatFromBasis(face.u,face.v,face.n,tu,tv,tn),
+      t:0,delay:i*0.07,settled:false};
   });
   $('dice-result').hidden=true;
   diceState.rolling=true;diceState.acc=0;diceState.last=performance.now();
   if(reduced){for(const d of diceState.dice){
-      d.x=d.slot.x;d.y=d.slot.y;d.z=d.restZ;d.q=d.target;d.settled=true;d.t=99;}
+      d.x=d.target.x;d.y=d.target.y;d.z=0;d.q=d.targetQ;d.settled=true;d.t=99;}
     diceFinish();diceDraw();return;}
   cancelAnimationFrame(diceState.raf);
   diceState.raf=requestAnimationFrame(diceFrame);
 }
 function diceStep(dt){
+  const{w,h}=diceCanvasSizeCache||diceCanvasSize();
   for(const d of diceState.dice){
     if(d.settled)continue;
+    if(d.delay>0){d.delay-=dt;continue;}
     d.t+=dt;
-    d.vz-=17*dt;d.x+=d.vx*dt;d.y+=d.vy*dt;d.z+=d.vz*dt;
-    if(d.z<d.restZ){d.z=d.restZ;
-      if(Math.abs(d.vz)>1.1)d.vz=-d.vz*0.42;else d.vz=0;
-      d.vx*=0.72;d.vy*=0.72;d.spin*=0.62;}
-    // Mura del tavolo: rimbalzo morbido, mai fuori.
-    if(d.x<-3.6){d.x=-3.6;d.vx=Math.abs(d.vx)*0.55;}
-    if(d.x>3.6){d.x=3.6;d.vx=-Math.abs(d.vx)*0.55;}
-    if(d.y<-2.5){d.y=-2.5;d.vy=Math.abs(d.vy)*0.55;}
-    if(d.y>2.5){d.y=2.5;d.vy=-Math.abs(d.vy)*0.55;}
-    if(d.t>0.85){ // richiamo verso il suo posto: niente sovrapposizioni finali
-      d.vx+=(d.slot.x-d.x)*7*dt;d.vy+=(d.slot.y-d.y)*7*dt;
-      d.vx*=Math.pow(0.12,dt);d.vy*=Math.pow(0.12,dt);
-      const k=Math.min(1,(d.t-0.85)*2.4);
-      d.q=diceQuatSlerp(d.q,d.target,Math.min(1,dt*(2+k*7)));
-      d.spin*=Math.pow(0.05,dt);
+    d.vz-=14*dt;d.z+=d.vz*dt;
+    if(d.z<0){d.z=0;
+      if(Math.abs(d.vz)>1.6){d.vz=-d.vz*0.42;d.vx*=0.82;d.vy*=0.82;d.spin*=0.7;}
+      else d.vz=0;}
+    d.x+=d.vx*dt;d.y+=d.vy*dt;
+    const R=d.R,floorY=h-118-R;
+    if(d.x<R){d.x=R;d.vx=Math.abs(d.vx)*0.6;}
+    if(d.x>w-R){d.x=w-R;d.vx=-Math.abs(d.vx)*0.6;}
+    if(d.y>floorY){d.y=floorY;d.vy=-Math.abs(d.vy)*0.55;}
+    if(d.t>0.75){ // assestamento verso il punto casuale assegnato
+      d.vx+=(d.target.x-d.x)*9*dt;d.vy+=(d.target.y-d.y)*9*dt;
+      const damp=Math.pow(0.08,dt);d.vx*=damp;d.vy*=damp;
+      const k=Math.min(1,(d.t-0.75)*2.2);
+      d.q=diceQuatSlerp(d.q,d.targetQ,Math.min(1,dt*(2+k*7)));
+      d.spin*=Math.pow(0.04,dt);
     }
     if(d.spin>0.05)d.q=diceQuatMul(diceQuatAxis(d.axis,d.spin*dt),d.q);
-    if(d.t>2.05){d.x=d.slot.x;d.y=d.slot.y;d.z=d.restZ;d.q=d.target;d.settled=true;}
+    if(d.t>1.95){d.x=d.target.x;d.y=d.target.y;d.z=0;d.q=d.targetQ;d.settled=true;}
   }
-  // Urti semplici tra dadi (n<=10: costo trascurabile).
   const ds=diceState.dice;
   for(let i=0;i<ds.length;i++)for(let j=i+1;j<ds.length;j++){
-    const a=ds[i],b=ds[j],dx=b.x-a.x,dy=b.y-a.y,dist=Math.hypot(dx,dy);
-    if(dist>0.001&&dist<1.25&&Math.abs(a.z-b.z)<0.8){
-      const push=(1.25-dist)/2,ux=dx/dist,uy=dy/dist;
-      if(!a.settled){a.x-=ux*push;a.y-=uy*push;a.vx-=ux*0.7;a.vy-=uy*0.7;}
-      if(!b.settled){b.x+=ux*push;b.y+=uy*push;b.vx+=ux*0.7;b.vy+=uy*0.7;}
+    const a=ds[i],b=ds[j];if(a.delay>0||b.delay>0)continue;
+    const dx=b.x-a.x,dy=b.y-a.y,dist=Math.hypot(dx,dy),min=(a.R+b.R)*1.02;
+    if(dist>0.001&&dist<min&&Math.abs(a.z-b.z)<0.7){
+      const push=(min-dist)/2,ux=dx/dist,uy=dy/dist;
+      if(!a.settled){a.x-=ux*push;a.y-=uy*push;}
+      if(!b.settled){b.x+=ux*push;b.y+=uy*push;}
     }
   }
 }
@@ -6264,71 +6279,50 @@ function diceFinish(){
 function diceDraw(){
   const{cv,w,h,dpr}=diceCanvasSizeCache||diceCanvasSize();
   const ctx=cv.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);
-  ctx.clearRect(0,0,w,h);
-  const cx=w/2,cy=h*0.52;
-  const S=Math.min(w/9.4,h/6.4)*(diceState.qty>6?0.82:diceState.qty>3?0.92:1);
-  const proj=(x,y,z)=>[cx+x*S,cy+(y*0.58-z)*S];
-  // Tavolo: feltro ellittico con bordo legno, la scheda resta intorno.
-  const tw=S*8.6,th=S*4.9;
-  ctx.save();
-  ctx.beginPath();ctx.ellipse(cx,cy+th*0.04,tw/2,th/2,0,0,Math.PI*2);
-  const felt=ctx.createRadialGradient(cx,cy-th*0.18,S, cx,cy,tw/2);
-  felt.addColorStop(0,'#2e6b52');felt.addColorStop(0.72,'#20513d');felt.addColorStop(1,'#173d2e');
-  ctx.fillStyle=felt;ctx.fill();
-  ctx.lineWidth=Math.max(6,S*0.16);ctx.strokeStyle='#5a3d26';ctx.stroke();
-  ctx.beginPath();ctx.ellipse(cx,cy+th*0.04,tw/2-S*0.22,th/2-S*0.14,0,0,Math.PI*2);
-  ctx.lineWidth=1.5;ctx.strokeStyle='rgba(255,235,190,.35)';ctx.stroke();
-  ctx.restore();
+  ctx.clearRect(0,0,w,h); // niente tavolo: sotto c'è la scheda vera
   const camDir=DV.norm([0,-0.5,0.86]),light=DV.norm([-0.45,-0.55,0.7]);
-  const order=[...diceState.dice].sort((a,b)=>a.y-b.y);
+  const order=[...diceState.dice].filter(d=>d.delay<=0).sort((a,b)=>a.y-b.y);
   for(const d of order){
-    const R=S*0.72;
-    const[shx,shy]=proj(d.x+0.12,d.y+0.16,0);
-    const hgt=Math.max(0,d.z-d.restZ);
+    const R=d.R,lift=d.z*R*0.85,cy=d.y-lift;
     ctx.save();
     ctx.beginPath();
-    ctx.ellipse(shx,shy,R*(0.82+hgt*0.10),R*0.34*(0.82+hgt*0.10),0,0,Math.PI*2);
-    ctx.fillStyle=`rgba(8,18,12,${Math.max(0.14,0.42-hgt*0.09)})`;ctx.fill();
+    ctx.ellipse(d.x+R*0.14,d.y+R*0.62,R*(0.8+d.z*0.10),R*0.30*(0.8+d.z*0.10),0,0,Math.PI*2);
+    ctx.fillStyle=`rgba(30,25,18,${Math.max(0.10,0.34-d.z*0.07)})`;ctx.fill();
     ctx.restore();
     const verts=d.geom.verts.map(v=>{
       const r=diceQuatRot(d.q,v);
-      return{world:[d.x+r[0]*0.72,d.y+r[1]*0.72,d.z+r[2]*0.72],local:r};});
+      return[d.x+r[0]*R*0.92,cy+(r[1]*0.58-r[2])*R*0.92];});
     const faces=d.geom.faces.map(f=>{
       const n=diceQuatRot(d.q,f.n),c=diceQuatRot(d.q,f.c);
       return{f,n,c,depth:DV.dot(c,camDir),vis:DV.dot(n,camDir)};})
       .filter(x=>x.vis>0.015).sort((a,b)=>a.depth-b.depth);
-    for(const{ f,n }of faces){
-      const pts=f.idx.map(i=>proj(...verts[i].world));
+    for(const{f,n,c,vis}of faces){
+      const pts=f.idx.map(i=>verts[i]);
       const shade=0.5+0.5*Math.max(0,DV.dot(n,light));
       ctx.beginPath();
-      pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));
+      pts.forEach((pt,i)=>i?ctx.lineTo(pt[0],pt[1]):ctx.moveTo(pt[0],pt[1]));
       ctx.closePath();
       ctx.fillStyle=`hsl(${d.type.hue} 58% ${18+shade*30}%)`;ctx.fill();
       ctx.lineJoin='round';ctx.lineWidth=1.4;
-      ctx.strokeStyle='rgba(255,255,255,.38)';ctx.stroke();
-      if(n[2]>0.18||DV.dot(n,camDir)>0.55){
-        const cWorld=[d.x+diceQuatRot(d.q,f.c)[0]*0.72,
-                      d.y+diceQuatRot(d.q,f.c)[1]*0.72,
-                      d.z+diceQuatRot(d.q,f.c)[2]*0.72];
-        const u=diceQuatRot(d.q,f.u),v=diceQuatRot(d.q,f.v);
-        const[px,py]=proj(...cWorld);
-        const u2=[u[0],u[1]*0.58-u[2]],v2=[v[0],v[1]*0.58-v[2]];
-        const fs=R*(f.label.length>1?0.52:0.62);
-        ctx.save();
-        ctx.transform(u2[0]*fs,u2[1]*fs,-v2[0]*fs,-v2[1]*fs,px,py);
-        ctx.font='800 1px system-ui,Roboto,Arial,sans-serif';
+      ctx.strokeStyle='rgba(255,255,255,.40)';ctx.stroke();
+      if(vis>0.42){ // numero sempre dritto e leggibile, mai specchiato
+        const px=d.x+c[0]*R*0.92,py=cy+(c[1]*0.58-c[2])*R*0.92;
+        const fs=R*(f.label.length>1?0.42:0.52)*Math.min(1,vis+0.25);
+        ctx.font=`800 ${fs}px system-ui,Roboto,Arial,sans-serif`;
         ctx.textAlign='center';ctx.textBaseline='middle';
-        ctx.fillStyle='rgba(0,0,0,.35)';ctx.fillText(f.label,0.035,0.045);
-        ctx.fillStyle='#fff8ea';ctx.fillText(f.label,0,0);
+        ctx.fillStyle='rgba(0,0,0,.35)';ctx.fillText(f.label,px+1,py+1.5);
+        ctx.fillStyle='#fff8ea';ctx.fillText(f.label,px,py);
         if((f.label==='6'||f.label==='9')&&d.type.id!=='d%'){
-          ctx.beginPath();ctx.arc(0,0.42,0.055,0,Math.PI*2);ctx.fill();}
-        ctx.restore();
+          ctx.beginPath();ctx.arc(px,py+fs*0.62,Math.max(1.6,fs*0.07),0,Math.PI*2);ctx.fill();}
       }
     }
   }
 }
 let diceCanvasSizeCache=null;
-function diceResize(){diceCanvasSizeCache=diceCanvasSize();if(!$('dice3d').hidden)diceDraw();}
+function diceResize(){diceCanvasSizeCache=diceCanvasSize();const{w,h}=diceCanvasSizeCache;
+  for(const d of diceState.dice){d.x=Math.max(d.R,Math.min(w-d.R,d.x));
+    d.y=Math.max(d.R,Math.min(h-118-d.R,d.y));}
+  if(!$('dice3d').hidden)diceDraw();}
 function openDice(){
   $('dice3d').hidden=false;diceRenderControls();diceResize();
   if(!diceState.dice.length)diceDraw();
