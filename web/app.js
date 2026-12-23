@@ -1060,7 +1060,8 @@ if(!stage || !sheet || !img)
 let scale = 1, tx = 0, ty = 0, sheetW = 0, sheetH = 0;
 
 function layout(){
-  const r = stage.getBoundingClientRect();
+  stageRectCache=null;
+  const r = stageRect();
   // Inquadratura iniziale: scheda intera sul tavolo, margini
   // visibili su tutti i lati (niente bordi tagliati a filo).
   const mx = r.width<600 ? 14 : 30, my = r.height<600 ? 16 : 30;
@@ -1083,7 +1084,10 @@ function layout(){
 }
 /* Zoom/pan: transform-only e coalesced in un rAF (mai una scrittura
    per pointermove); will-change solo mentre si interagisce. */
-let transformRaf=null, hintShown=null, sheetWillTimer=null;
+let transformRaf=null, hintShown=null, sheetWillTimer=null, sheetMoveUntil=0;
+let stageRectCache=null;
+function stageRect(){ if(!stageRectCache) stageRectCache=stage.getBoundingClientRect();
+  return stageRectCache; }
 function writeTransform(){
   transformRaf=null;
   sheet.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${scale})`;
@@ -1102,8 +1106,14 @@ function applyTransform(immediate=false){
 function flushTransform(){ if(transformRaf) applyTransform(true); }
 function markSheetAnimating(){
   if(sheet.style.willChange!=='transform') sheet.style.willChange='transform';
-  clearTimeout(sheetWillTimer);
-  sheetWillTimer=setTimeout(()=>{ sheet.style.willChange=''; }, 350);
+  const now=performance.now();
+  if(now>sheetMoveUntil-120){ // timer riarmato di rado, non a ogni move
+    sheetMoveUntil=now+300;
+    document.body.classList.add('moving');
+    clearTimeout(sheetWillTimer);
+    sheetWillTimer=setTimeout(()=>{ sheet.style.willChange='';
+      document.body.classList.remove('moving'); }, 300);
+  }
 }
 function resetZoom(){ scale = 1; tx = 0; ty = 0; applyTransform(true); }
 let rovingHotspotId=null, hotspotsKey='';
@@ -1135,6 +1145,65 @@ function focusHotspot(id){
    cambio pagina ripetuto); la cache shrink evita di rimisurare
    con Range ogni etichetta a ogni stepper/cambio pagina: si
    misura solo ciò che è cambiato (testo/casella/larghezza). */
+
+/* Fit deterministico celle Armi: misura canvas (non Range, che su
+   testo tagliato da overflow può mentire), wrap max 2 righe dentro
+   colonna E altezza riga stampata. Abbreviazione solo note se serve,
+   line-clamp CSS come ultima risorsa: mai overlap. */
+const weaponMeasureCtx = (()=>{ try{ return document.createElement('canvas').getContext('2d'); }catch(e){ return null; } })();
+function weaponWrapLines(text, px, maxW){
+  const ctx=weaponMeasureCtx; if(!ctx) return [text];
+  ctx.font=`500 ${px}px 'Roboto Condensed','Arial Narrow',Roboto,system-ui,sans-serif`;
+  const width=t=>ctx.measureText(t).width*1.03;
+  const lines=[]; let line='';
+  const pushWord=w=>{
+    while(width(w)>maxW && w.length>1){ // parola lunghissima: spezza
+      let n=w.length-1; while(n>1 && width(w.slice(0,n))>maxW) n--;
+      if(line){ lines.push(line); line=''; }
+      lines.push(w.slice(0,n)); w=w.slice(n);
+    }
+    if(!line) line=w;
+    else if(width(line+' '+w)<=maxW) line+=' '+w;
+    else { lines.push(line); line=w; }
+  };
+  String(text).split(/\s+/).filter(Boolean).forEach(pushWord);
+  if(line) lines.push(line);
+  return lines.length?lines:[''];
+}
+function abbreviateWeaponNotes(t){
+  return String(t)
+    .replace(/concentrazione/gi,'conc.').replace(/gittata/gi,'gitt.')
+    .replace(/perforanti/gi,'perf.').replace(/taglienti/gi,'tagl.')
+    .replace(/contundenti/gi,'cont.').replace(/leggera/gi,'legg.')
+    .replace(/pesante/gi,'pes.').replace(/accurata/gi,'acc.')
+    .replace(/versatile/gi,'vers.').replace(/a ogni colpo/gi,'/colpo')
+    .replace(/\s+/g,' ').trim();
+}
+function fitWeaponCell(l, fs){
+  const bw=l.w*fs-4, bh=l.h*fs*(2365/1843)-2;
+  const maxPx=l.size*fs, minPx=6.4*fs;
+  const isNotes=/^weapon:\d+:notes$/.test(l.meta||'');
+  const candidates=[String(l.text)];
+  const abbr=abbreviateWeaponNotes(l.text);
+  if(isNotes && abbr!==candidates[0]) candidates.push(abbr);
+  for(const text of candidates){
+    // binary search: più grande px con <=2 righe e altezza nella riga
+    let lo=minPx, hi=maxPx, best=null;
+    for(let i=0;i<14;i++){
+      const px=(lo+hi)/2;
+      const lines=weaponWrapLines(text,px,bw);
+      const fits=lines.length<=2 && lines.length*px*0.92<=bh;
+      if(fits){ best=px; lo=px; } else hi=px;
+    }
+    if(best) return {text, px:best};
+    // anche al minimo leggibile? prova esattamente minPx
+    const lines=weaponWrapLines(text,minPx,bw);
+    if(lines.length<=2 && lines.length*minPx*0.92<=bh) return {text, px:minPx};
+  }
+  // Ultima risorsa: abbreviato al minimo, CSS line-clamp 2 con ellipsis.
+  return {text:candidates[candidates.length-1], px:minPx};
+}
+
 let labelsKey = '', charVersion = 0, currentLabels = [];
 const shrinkCache = new Map();
 function renderLabels(){
@@ -1148,6 +1217,11 @@ function renderLabels(){
   currentLabels = labels;
   const shrinkKey = l => l.text+'|'+l.size+'|'+l.w+'x'+l.h+'|'+Math.round(sheetW);
   $('labels').innerHTML = labels.map(l => {
+    if((l.cls||'').includes('weapon-cell')){
+      const fit=fitWeaponCell(l, fs);
+      return `<div class="label ${l.cls}" data-size="${l.size}" data-shrink="1"${l.meta?` data-direct-target="${esc(l.meta)}"`:''} style="left:${(l.cx-l.w/2)/10}%;top:${(l.cy-l.h/2)/10}%;` +
+      `width:${l.w/10}%;height:${l.h/10}%;font-size:${fit.px}px"><span class="label-text">${esc(fit.text)}</span></div>`;
+    }
     const cached = shrinkCache.get(shrinkKey(l));
     return `<div class="label ${l.cls}" data-size="${l.size}" data-shrink="${cached==null?'':'1'}"${l.meta?` data-direct-target="${esc(l.meta)}"`:''} style="left:${(l.cx-l.w/2)/10}%;top:${(l.cy-l.h/2)/10}%;` +
     `width:${l.w/10}%;height:${l.h/10}%;font-size:${cached==null?l.size*fs:cached}px"><span class="label-text">${esc(l.text)}</span></div>`;
@@ -1164,7 +1238,7 @@ function renderLabels(){
   for(const el of els){
     const m=measure(el);
     if(m.w<=m.bw+1 && m.h<=m.bh+2) continue;
-    const size=parseFloat(el.dataset.size)*fs, min=(el.classList.contains('weapon-cell')?6.8:7.5)*fs;
+    const size=parseFloat(el.dataset.size)*fs, min=7.5*fs;
     const k=Math.min(m.bw/Math.max(m.w,1), m.bh/Math.max(m.h,1));
     const next=Math.max(min, size*k*0.985);
     if(next<size){ el.style.fontSize=next+'px'; shrunk.push([el,next,min]); }
@@ -1389,7 +1463,7 @@ stage.addEventListener('wheel', e => {
   zoomAt(e.clientX, e.clientY, factor);
 }, {passive:false});
 function zoomAt(clientX, clientY, factor){
-  const r = stage.getBoundingClientRect();
+  const r = stageRect();
   const cx = r.left + r.width/2, cy = r.top + r.height/2;
   const newScale = Math.max(1, Math.min(4.5, scale * factor));
   const k = newScale / scale;
@@ -2108,6 +2182,7 @@ function openSheet(id, sourceRect){
     if(morphGhostEl){ morphGhostEl._crop.remove(); morphGhostEl.remove(); morphGhostEl=null; }
     morphAnims=[];
   };
+  markSheetAnimating();
   morphGhost(ghost, from, panelRect, true, MORPH_OPEN_MS, gen, null);
   // Crossfade ghost->pannello dentro la coreografia (totale ~460ms),
   // contenuti con opacity/translateY.
@@ -6177,10 +6252,11 @@ function diceRenderControls(){
   $('dice-mod').textContent=(diceState.mod>0?'+':'')+diceState.mod;
   $('dice-roll').textContent=diceState.dice.length?'Tira di nuovo':'Tira';
 }
+let diceDprScale=1, diceSlowFrames=0;
 function diceCanvasSize(){
   const cv=$('dice-canvas');
   const w=window.innerWidth,h=window.innerHeight;
-  const dpr=Math.min(window.devicePixelRatio||1,w<620?1.5:2);
+  const dpr=Math.max(1,Math.min(window.devicePixelRatio||1,1.5)*diceDprScale);
   cv.width=Math.max(1,Math.round(w*dpr));
   cv.height=Math.max(1,Math.round(h*dpr));
   return{cv,w,h,dpr};
@@ -6271,6 +6347,7 @@ function diceRoll(){
   const R=diceRadius(w,h,diceState.qty);
   const targets=diceTargets(diceState.qty,w,h,R);
   diceState.bounds=diceBounds(w,h,R);
+  diceState.excl=diceExclusions(R);
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   diceState.dice=targets.map((target,i)=>{
     const value=diceRandom(t.sides),face=geom.faces.find(f=>f.value===value);
@@ -6301,6 +6378,7 @@ function diceRoll(){
   });
   $('dice-result').hidden=true;
   diceState.rolling=true;diceState.acc=0;diceState.last=performance.now();
+  document.body.classList.add('moving');
   if(reduced){for(const d of diceState.dice){
       d.x=d.target.x;d.y=d.target.y;d.z=0;d.q=d.targetQ;d.settled=true;d.t=99;}
     diceFinish();diceDraw();return;}
@@ -6400,7 +6478,7 @@ function diceStep(dt){
       d.settling=true;d.settleT=0;
       let fx=Math.max(B.x1,Math.min(B.x2,d.x));
       let fy=Math.max(B.y1,Math.min(B.y2,d.y));
-      const rects=diceExclusions(R);
+      const rects=diceState.excl||diceExclusions(R);
       const free=(x,y)=>x>=B.x1&&x<=B.x2&&y>=B.y1&&y<=B.y2&&
         rects.every(r=>x<r.x1||x>r.x2||y<r.y1||y>r.y2)&&
         diceState.dice.every(o=>o===d||!(o.settled||o.settling)||
@@ -6443,6 +6521,12 @@ function diceStep(dt){
 function diceFrame(now){
   if($('dice3d').hidden)return;
   let frame=Math.min(0.1,(now-diceState.last)/1000);diceState.last=now;
+  // DPR adattivo: se i frame restano lenti, riduci la risoluzione
+  // interna dei canvas dadi (il CSS resta a tutto schermo).
+  if(frame>0.022 && diceDprScale>0.65){
+    if(++diceSlowFrames>=24){ diceSlowFrames=0; diceDprScale*=0.8;
+      diceCanvasSizeCache=diceCanvasSize(); }
+  } else if(diceSlowFrames>0) diceSlowFrames--;
   diceState.acc+=frame;
   const step=1/60;let guard=0;
   while(diceState.acc>=step&&guard<4){diceStep(step);diceState.acc-=step;guard++;}
@@ -6454,6 +6538,7 @@ function diceFrame(now){
 function diceFinish(){
   if(!diceState.rolling)return;
   diceState.rolling=false;
+  document.body.classList.remove('moving');
   const vals=diceState.dice.map(d=>d.type.percent
     ?(d.value===0?100:d.value*10):d.value+1);
   const sum=vals.reduce((a,b)=>a+b,0),total=sum+diceState.mod;
@@ -6603,40 +6688,41 @@ function diceGLBuffer(type,geom){
 function diceMatMul(a,b){const o=new Float32Array(16);
   for(let c=0;c<4;c++)for(let r=0;r<4;r++){
     let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s;}return o;}
+let diceShadowSprite=null;
 function diceDrawShadows(w,h,dpr){
+  dpr=Math.min(dpr,1); // ombra morbida: DPR 1 basta, metà pixel
   const cv=$('dice-shadow');if(!cv)return;
   if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){
     cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);}
   const ctx=cv.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);
   ctx.clearRect(0,0,w,h);
+  if(!diceShadowSprite){
+    diceShadowSprite=document.createElement('canvas');
+    diceShadowSprite.width=diceShadowSprite.height=256;
+    const sc=diceShadowSprite.getContext('2d');
+    const gr=sc.createRadialGradient(128,128,8,128,128,128);
+    gr.addColorStop(0,'rgba(15,9,4,0.85)');
+    gr.addColorStop(0.55,'rgba(15,9,4,0.45)');
+    gr.addColorStop(1,'rgba(15,9,4,0)');
+    sc.fillStyle=gr;sc.fillRect(0,0,256,256);
+  }
   for(const d of diceState.dice){
     if(d.delay>0)continue;
-    // Altezza in unità di raggio: a riposo ombra piccola, scura e
-    // incollata al punto di contatto; in aria si allarga, si
-    // schiarisce e si sposta in basso a destra (luce dall'alto
-    // a sinistra), come un'ombra vera.
     const lift=Math.min(2.2,d.z/d.R);
     const sx=d.x+d.R*(0.07+lift*0.16);
     const sy=d.y+d.R*(0.70+lift*0.10);
     const sr=d.R*(0.88+lift*0.30);
-    const core=Math.exp(-lift*2.6); // contatto: solo vicino a terra
-    ctx.save();ctx.translate(sx,sy);ctx.scale(1,0.26+lift*0.03);
-    let gr=ctx.createRadialGradient(0,0,sr*0.05,0,0,sr);
-    gr.addColorStop(0,`rgba(18,10,5,${0.34+core*0.30-lift*0.09})`);
-    gr.addColorStop(0.55,`rgba(18,10,5,${0.20+core*0.16-lift*0.06})`);
-    gr.addColorStop(1,'rgba(18,10,5,0)');
-    ctx.beginPath();ctx.arc(0,0,sr,0,Math.PI*2);
-    ctx.fillStyle=gr;ctx.fill();
-    if(core>0.05){ // nucleo scuro del contatto
+    const core=Math.exp(-lift*2.6);
+    ctx.globalAlpha=Math.max(0.12,0.55+core*0.35-lift*0.14);
+    const hh=sr*(0.26+lift*0.03);
+    ctx.drawImage(diceShadowSprite,sx-sr,sy-hh,sr*2,hh*2);
+    if(core>0.05){
+      ctx.globalAlpha=0.45*core;
       const cr=d.R*0.62;
-      gr=ctx.createRadialGradient(0,0,cr*0.1,0,0,cr);
-      gr.addColorStop(0,`rgba(12,7,3,${0.42*core})`);
-      gr.addColorStop(1,'rgba(12,7,3,0)');
-      ctx.beginPath();ctx.arc(0,0,cr,0,Math.PI*2);
-      ctx.fillStyle=gr;ctx.fill();
+      ctx.drawImage(diceShadowSprite,sx-cr,sy-cr*0.26,cr*2,cr*0.52);
     }
-    ctx.restore();
   }
+  ctx.globalAlpha=1;
 }
 function diceDraw(){
   const{cv,w,h,dpr}=diceCanvasSizeCache||diceCanvasSize();
