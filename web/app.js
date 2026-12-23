@@ -6230,25 +6230,72 @@ function diceTargets(n,w,h,R){
   while(out.length<n){const i=out.length;out.push({x:Math.min(right,Math.max(left,w/2+(i%3-1)*R*2.2)),y:Math.min(bottom,Math.max(top,h*0.30+Math.floor(i/3)*R*2.2))});}
   return out;
 }
+function diceTravel(v0,R){
+  // Distanza percorsa con gli stessi parametri della simulazione:
+  // serve a scegliere la velocità di lancio perché il dado si
+  // fermi vicino al punto casuale assegnato, senza molle che lo
+  // trascinano (era l'effetto "fluttuante").
+  const g=30*R,a=7*R,dt=1/240;
+  let z=1.8*R,vz=0,v=v0,x=0,t=0;
+  while(t<4){
+    t+=dt;
+    if(z>0||vz>0){
+      vz-=g*dt;z+=vz*dt;x+=v*dt;
+      if(z<=0){z=0;const imp=Math.abs(vz);
+        if(imp>2*R){vz=imp*0.45;v*=0.78;}else vz=0;}
+    }else{
+      if(v<=0)break;
+      v=Math.max(0,v-a*dt);x+=v*dt;
+      if(v<2.4*R&&t>1.05)break;
+    }
+  }
+  return x;
+}
+function diceBounds(w,h,R){
+  let x1=R+10,x2=w-R-10,y1=R+10;
+  const panel=document.querySelector('.dice-panel');
+  let y2=(panel?panel.getBoundingClientRect().top:h)-R-12;
+  const sheet=document.getElementById('sheet');
+  if(sheet){const sr=sheet.getBoundingClientRect();
+    if(sr.width>R*2.4&&sr.height>R*2.4){
+      x1=Math.max(x1,sr.left+R*0.75);x2=Math.min(x2,sr.right-R*0.75);
+      y1=Math.max(y1,sr.top+R*0.75);y2=Math.min(y2,sr.bottom-R*0.75);}}
+  return{x1,x2,y1,y2};
+}
 function diceRoll(){
   const t=DICE_TYPES.find(x=>x.id===diceState.type);
   const geom=diceGeometry(t.id);
   const{w,h}=diceCanvasSizeCache||diceCanvasSize();
   const R=diceRadius(w,h,diceState.qty);
   const targets=diceTargets(diceState.qty,w,h,R);
+  diceState.bounds=diceBounds(w,h,R);
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   diceState.dice=targets.map((target,i)=>{
     const value=diceRandom(t.sides),face=geom.faces.find(f=>f.value===value);
     const tn=DV.norm([0,0.16,0.987]);let tu=[1,0,0];const tv=DV.norm(DV.cross(tn,tu));tu=DV.cross(tv,tn);
+    // Lancio vero: il dado entra dall'alto/lato con velocità
+    // orizzontale, cade per gravità, rimbalza perdendo energia,
+    // rotola con attrito e si ferma vicino al punto assegnato.
+    const ang=(Math.random()-0.5)*2.1; // direzione prevalentemente in giù
+    const dir=[Math.sin(ang),Math.cos(ang)];
+    const dist=(5.5+Math.random()*4.5)*R;
+    let lo=2*R,hi=17*R;
+    for(let k=0;k<11;k++){const mid=(lo+hi)/2;
+      if(diceTravel(mid,R)<dist)lo=mid;else hi=mid;}
+    const v0=(lo+hi)/2,vx=dir[0]*v0,vy=dir[1]*v0;
     return{type:t,geom,face,value,target,R,
-      x:R+Math.random()*Math.max(1,w-2*R),y:-R-Math.random()*h*0.25,
-      z:2.4+Math.random(),vx:(Math.random()-0.5)*420,
-      vy:520+Math.random()*420,vz:0,
+      x:target.x-dir[0]*dist,y:target.y-dir[1]*dist,
+      z:1.8*R,vx,vy,vz:0,
       q:diceQuatAxis(DV.norm([Math.random()-0.5,Math.random()-0.5,Math.random()-0.5]),
         Math.random()*Math.PI*2),
-      axis:DV.norm([Math.random()-0.5,Math.random()-0.5,Math.random()-0.5]),
-      spin:9+Math.random()*7,targetQ:diceQuatFromBasis(face.u,face.v,face.n,tu,tv,tn),
-      t:0,delay:i*0.07,settled:false};
+      // Velocità angolare coerente col rotolamento (niente spin a caso):
+      // asse perpendicolare alla direzione di marcia.
+      w:[vy/R*1.12+(Math.random()-0.5)*2.4,
+         vx/R*1.12+(Math.random()-0.5)*2.4,
+         (Math.random()-0.5)*2.0],
+      targetQ:diceQuatFromBasis(face.u,face.v,face.n,tu,tv,tn),
+      t:0,delay:i*0.045,settled:false,entered:false,
+      settling:false,settleT:0,settleDur:0.32,fromX:0,fromY:0,fromQ:null};
   });
   $('dice-result').hidden=true;
   diceState.rolling=true;diceState.acc=0;diceState.last=performance.now();
@@ -6260,37 +6307,134 @@ function diceRoll(){
 }
 function diceStep(dt){
   const{w,h}=diceCanvasSizeCache||diceCanvasSize();
+  const B=diceState.bounds||diceBounds(w,h,diceState.dice[0]?diceState.dice[0].R:50);
   for(const d of diceState.dice){
     if(d.settled)continue;
     if(d.delay>0){d.delay-=dt;continue;}
     d.t+=dt;
-    d.vz-=14*dt;d.z+=d.vz*dt;
-    if(d.z<0){d.z=0;
-      if(Math.abs(d.vz)>1.6){d.vz=-d.vz*0.42;d.vx*=0.82;d.vy*=0.82;d.spin*=0.7;}
-      else d.vz=0;}
-    d.x+=d.vx*dt;d.y+=d.vy*dt;
-    const R=d.R,panel=document.querySelector('.dice-panel'),floorY=(panel?panel.getBoundingClientRect().top:h)-R-12;
-    if(d.x<R+10){d.x=R+10;d.vx=Math.abs(d.vx)*0.6;}
-    if(d.x>w-R-10){d.x=w-R-10;d.vx=-Math.abs(d.vx)*0.6;}
-    if(d.y>floorY){d.y=floorY;d.vy=-Math.abs(d.vy)*0.55;}
-    if(d.t>0.75){ // assestamento verso il punto casuale assegnato
-      d.vx+=(d.target.x-d.x)*9*dt;d.vy+=(d.target.y-d.y)*9*dt;
-      const damp=Math.pow(0.08,dt);d.vx*=damp;d.vy*=damp;
-      const k=Math.min(1,(d.t-0.75)*2.2);
-      d.q=diceQuatSlerp(d.q,d.targetQ,Math.min(1,dt*(2+k*7)));
-      d.spin*=Math.pow(0.04,dt);
+    const R=d.R;
+    if(d.settling){
+      // Assestamento finale: il dado si appoggia sulla faccia del
+      // risultato con un piccolo ribaltamento, senza scivolare.
+      d.settleT+=dt;
+      const k=Math.min(1,d.settleT/d.settleDur);
+      const e=1-Math.pow(1-k,3);
+      d.x=d.fromX+(d.target.x-d.fromX)*e;
+      d.y=d.fromY+(d.target.y-d.fromY)*e;
+      d.z=0;
+      d.q=diceQuatSlerp(d.fromQ,d.targetQ,e);
+      if(k>=1){d.x=d.target.x;d.y=d.target.y;d.q=d.targetQ;d.settled=true;}
+      continue;
     }
-    if(d.spin>0.05)d.q=diceQuatMul(diceQuatAxis(d.axis,d.spin*dt),d.q);
-    if(d.t>1.95){d.x=d.target.x;d.y=d.target.y;d.z=0;d.q=d.targetQ;d.settled=true;}
+    const airborne=d.z>0||d.vz>0;
+    if(airborne){
+      // Caduta libera: gravità vera, nessuna forza orizzontale.
+      d.vz-=30*R*dt;d.z+=d.vz*dt;
+      d.x+=d.vx*dt;d.y+=d.vy*dt;
+      if(d.z<=0){
+        d.z=0;
+        const imp=Math.abs(d.vz);
+        if(imp>2*R){
+          // Impatto: rimbalzo più basso, attrito che frena la
+          // marcia e riorienta la rotazione verso il rotolamento.
+          d.vz=imp*0.45;d.vx*=0.78;d.vy*=0.78;
+          const wr=[d.vy/R,d.vx/R,0];
+          d.w=[d.w[0]*0.45+wr[0]*0.55+(Math.random()-0.5)*1.6,
+               d.w[1]*0.45+wr[1]*0.55+(Math.random()-0.5)*1.6,
+               d.w[2]*0.4+(Math.random()-0.5)*1.2];
+        }else d.vz=0;
+      }
+    }else{
+      // Rotolamento a contatto: attrito costante (decelerazione
+      // lineare, non esponenziale) e rotazione senza slittamento,
+      // ω = v/R attorno all'asse perpendicolare alla marcia.
+      let sp=Math.hypot(d.vx,d.vy);
+      if(sp>0||d.t>0.8){
+        // A contatto l'attrito col foglio "guida" il dado: la
+        // velocità desiderata punta al punto assegnato con la
+        // giusta frenata d'arrivo. Correzione con tetto, solo
+        // a contatto: in aria la traiettoria resta libera.
+        if(d.t>0.8){
+          const dx=d.target.x-d.x,dy=d.target.y-d.y,dl=Math.hypot(dx,dy)||1;
+          const vDes=Math.sqrt(Math.pow(1.3*R,2)+2*7*R*dl);
+          let ax=(dx/dl*vDes-d.vx)*1.7,ay=(dy/dl*vDes-d.vy)*1.7;
+          const am=Math.hypot(ax,ay),cap=7.5*R;
+          if(am>cap){ax*=cap/am;ay*=cap/am;}
+          d.vx+=ax*dt;d.vy+=ay*dt;
+          sp=Math.hypot(d.vx,d.vy);
+        }
+        if(sp>0){
+          const ns=Math.max(0,sp-7*R*dt);
+          d.vx*=ns/sp;d.vy*=ns/sp;
+          d.x+=d.vx*dt;d.y+=d.vy*dt;
+        }
+      }
+      d.w=[d.vy/R,d.vx/R,d.w[2]*Math.pow(0.02,dt)];
+      // Avvicinandosi alla fermata il dado comincia a ribaltarsi
+      // sulla faccia finale: l'assestamento non è uno scatto.
+      if(sp<5.2*R&&d.t>0.85){
+        const k=Math.min(1,dt*(1.1+(1-sp/(5.2*R))*2.4));
+        d.q=diceQuatSlerp(d.q,d.targetQ,k*0.55);
+      }
+    }
+    // Integrazione rotazione dalla velocità angolare.
+    const dq=diceQuatMul([0,d.w[0],d.w[1],d.w[2]],d.q);
+    d.q=d.q.map((v,i)=>v+0.5*dq[i]*dt);
+    const ql=Math.hypot(...d.q)||1;d.q=d.q.map(v=>v/ql);
+    // Pareti della scheda: attive solo dopo l'ingresso, così il
+    // lancio può arrivare da fuori e poi resta sul foglio.
+    if(!d.entered&&d.x>B.x1&&d.x<B.x2&&d.y>B.y1&&d.y<B.y2)d.entered=true;
+    if(d.entered){
+      if(d.x<B.x1){d.x=B.x1;d.vx=Math.abs(d.vx)*0.55;}
+      if(d.x>B.x2){d.x=B.x2;d.vx=-Math.abs(d.vx)*0.55;}
+      if(d.y<B.y1){d.y=B.y1;d.vy=Math.abs(d.vy)*0.55;}
+      if(d.y>B.y2){d.y=B.y2;d.vy=-Math.abs(d.vy)*0.55;}
+    }
+    const sp=Math.hypot(d.vx,d.vy);
+    if(d.z===0&&((d.t>0.95&&sp<3.0*R)||d.t>1.7)){
+      // Il dado si ferma dove la fisica lo porta. Solo se finisce
+      // sotto un controllo o addosso a un altro dado, l'ultimo
+      // assestamento lo sposta di poco in un punto libero.
+      d.settling=true;d.settleT=0;
+      let fx=Math.max(B.x1,Math.min(B.x2,d.x));
+      let fy=Math.max(B.y1,Math.min(B.y2,d.y));
+      const rects=diceExclusions(R);
+      const free=(x,y)=>x>=B.x1&&x<=B.x2&&y>=B.y1&&y<=B.y2&&
+        rects.every(r=>x<r.x1||x>r.x2||y<r.y1||y>r.y2)&&
+        diceState.dice.every(o=>o===d||!(o.settled||o.settling)||
+          Math.hypot(o.target.x-x,o.target.y-y)>R*2.05);
+      if(!free(fx,fy)){
+        let found=false;
+        for(let ring=0.6;ring<=4.2&&!found;ring+=0.6)
+          for(let a=0;a<12&&!found;a++){
+            const x=d.x+Math.cos(a/12*Math.PI*2)*ring*R;
+            const y=d.y+Math.sin(a/12*Math.PI*2)*ring*R;
+            if(free(x,y)){fx=x;fy=y;found=true;}
+          }
+        if(!found){fx=d.target.x;fy=d.target.y;}
+      }
+      d.target={x:fx,y:fy};
+      const dd=Math.hypot(fx-d.x,fy-d.y);
+      d.settleDur=0.30+Math.min(0.22,dd/(6*R)*0.22);
+      d.fromX=d.x;d.fromY=d.y;d.fromQ=d.q;
+      d.vx=0;d.vy=0;d.vz=0;d.z=0;
+    }
   }
   const ds=diceState.dice;
   for(let i=0;i<ds.length;i++)for(let j=i+1;j<ds.length;j++){
-    const a=ds[i],b=ds[j];if(a.delay>0||b.delay>0)continue;
+    const a=ds[i],b=ds[j];
+    if(a.delay>0||b.delay>0||a.settled||b.settled||a.settling||b.settling)continue;
     const dx=b.x-a.x,dy=b.y-a.y,dist=Math.hypot(dx,dy),min=(a.R+b.R)*1.02;
-    if(dist>0.001&&dist<min&&Math.abs(a.z-b.z)<0.7){
-      const push=(min-dist)/2,ux=dx/dist,uy=dy/dist;
-      if(!a.settled){a.x-=ux*push;a.y-=uy*push;}
-      if(!b.settled){b.x+=ux*push;b.y+=uy*push;}
+    if(dist>0.001&&dist<min&&Math.abs(a.z-b.z)<0.6*a.R){
+      const ux=dx/dist,uy=dy/dist,push=(min-dist)/2;
+      a.x-=ux*push;a.y-=uy*push;b.x+=ux*push;b.y+=uy*push;
+      // Urto elastico smorzato: scambio della componente normale.
+      const rvx=b.vx-a.vx,rvy=b.vy-a.vy,rel=rvx*ux+rvy*uy;
+      if(rel<0){
+        const imp=-rel*0.82;
+        a.vx-=imp*ux;a.vy-=imp*uy;b.vx+=imp*ux;b.vy+=imp*uy;
+        a.w[2]+=(Math.random()-0.5)*1.4;b.w[2]+=(Math.random()-0.5)*1.4;
+      }
     }
   }
 }
@@ -6465,17 +6609,31 @@ function diceDrawShadows(w,h,dpr){
   ctx.clearRect(0,0,w,h);
   for(const d of diceState.dice){
     if(d.delay>0)continue;
-    const lift=Math.min(1,d.z/2.2);
-    // Ombra morbida a gradiente: contatto netto a riposo, si
-    // allarga e schiarisce quando il dado è in aria.
-    const sx=d.x+d.R*0.10,sy=d.y+d.R*0.64,sr=d.R*(0.95-lift*0.18);
-    ctx.save();ctx.translate(sx,sy);ctx.scale(1,0.30-lift*0.05);
-    const gr=ctx.createRadialGradient(0,0,sr*0.08,0,0,sr);
-    gr.addColorStop(0,`rgba(20,12,6,${0.52-lift*0.30})`);
-    gr.addColorStop(0.62,`rgba(20,12,6,${0.30-lift*0.18})`);
-    gr.addColorStop(1,'rgba(20,12,6,0)');
+    // Altezza in unità di raggio: a riposo ombra piccola, scura e
+    // incollata al punto di contatto; in aria si allarga, si
+    // schiarisce e si sposta in basso a destra (luce dall'alto
+    // a sinistra), come un'ombra vera.
+    const lift=Math.min(2.2,d.z/d.R);
+    const sx=d.x+d.R*(0.07+lift*0.16);
+    const sy=d.y+d.R*(0.70+lift*0.10);
+    const sr=d.R*(0.88+lift*0.30);
+    const core=Math.exp(-lift*2.6); // contatto: solo vicino a terra
+    ctx.save();ctx.translate(sx,sy);ctx.scale(1,0.26+lift*0.03);
+    let gr=ctx.createRadialGradient(0,0,sr*0.05,0,0,sr);
+    gr.addColorStop(0,`rgba(18,10,5,${0.34+core*0.30-lift*0.09})`);
+    gr.addColorStop(0.55,`rgba(18,10,5,${0.20+core*0.16-lift*0.06})`);
+    gr.addColorStop(1,'rgba(18,10,5,0)');
     ctx.beginPath();ctx.arc(0,0,sr,0,Math.PI*2);
-    ctx.fillStyle=gr;ctx.fill();ctx.restore();
+    ctx.fillStyle=gr;ctx.fill();
+    if(core>0.05){ // nucleo scuro del contatto
+      const cr=d.R*0.62;
+      gr=ctx.createRadialGradient(0,0,cr*0.1,0,0,cr);
+      gr.addColorStop(0,`rgba(12,7,3,${0.42*core})`);
+      gr.addColorStop(1,'rgba(12,7,3,0)');
+      ctx.beginPath();ctx.arc(0,0,cr,0,Math.PI*2);
+      ctx.fillStyle=gr;ctx.fill();
+    }
+    ctx.restore();
   }
 }
 function diceDraw(){
@@ -6498,8 +6656,8 @@ function diceDraw(){
     const buf=diceGLBuffer(d.type.id,d.geom);
     const rad=d.R/h*worldH;
     const xw=(d.x/w-0.5)*worldH*aspect;
-    const yw=(0.5-d.y/h)*worldH+d.z*rad*0.85;
-    const zw=-dist+d.z*rad*0.45;
+    const yw=(0.5-d.y/h)*worldH+(d.z/h)*worldH*0.92;
+    const zw=-dist+(d.z/h)*worldH*0.30;
     const q=d.q,[qw,qx,qy,qz]=q;
     const rot=[1-2*(qy*qy+qz*qz),2*(qx*qy+qz*qw),2*(qx*qz-qy*qw),
       2*(qx*qy-qz*qw),1-2*(qx*qx+qz*qz),2*(qy*qz+qx*qw),
@@ -6538,7 +6696,7 @@ function diceDrawFallback(cv,w,h,dpr){
   const light=DV.norm([-0.42,0.72,0.62]);
   for(const d of diceState.dice){
     if(d.delay>0)continue;
-    const cy=d.y-d.z*d.R*0.85;
+    const cy=d.y-d.z*0.92;
     const verts=d.geom.verts.map(v=>{const r=diceQuatRot(d.q,v);
       const sc=1/(1-r[2]*0.10);
       return[d.x+r[0]*d.R*sc,cy-r[1]*d.R*sc];});
