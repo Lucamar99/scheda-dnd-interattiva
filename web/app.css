@@ -2335,3 +2335,310 @@ body.g15-bigtext #dialog p,body.g15-bigtext #dialog li,body.g15-bigtext #bottom-
   #g15-print td{padding:6px 0;border-bottom:1px solid #ccc;white-space:pre-wrap}
 }
 @media (max-width:430px){.g15-grid{grid-template-columns:1fr 1fr}}
+
+/* Giro10 modulo a */
+
+/* ============================================================
+   Giro 10 · Modulo A — proposte 1, 2, 10 + hub.
+   Snippet da incollare in FONDO a app.css.
+   1) Card ricerca senza wrap brutto + Ritratto agganciato
+   2) Addestramento leggibile a scheda intera
+   10) Tema tavolo pergamena / notte (scheda carta intatta:
+       niente regole su #sheet-img, .label di base o finestrelle)
+   ============================================================ */
+
+/* ---------- 1. Ricerca: campo corto, card ordinate ---------- */
+.g10a-search-input{
+  width:100%;min-height:48px;font-size:16px;text-align:left;
+}
+#g15-results .voice-result,
+#voice-results .voice-result{
+  display:flex;flex-direction:column;align-items:flex-start;
+  justify-content:center;gap:2px;width:100%;min-height:52px;
+  margin:6px 0;padding:9px 14px;text-align:left!important;
+  white-space:normal;
+}
+#g15-results .voice-result > span,
+#voice-results .voice-result > span{
+  display:block;max-width:100%;font-size:15.5px;font-weight:650;
+  line-height:1.25;text-align:left;overflow-wrap:anywhere;
+}
+#g15-results .voice-result > small,
+#voice-results .voice-result > small{
+  display:block;max-width:100%;font-size:12.5px;line-height:1.3;
+  text-align:left;white-space:normal;overflow-wrap:anywhere;opacity:.78;
+}
+#g15-results .search-count,
+#voice-results .search-count{
+  text-align:left;margin:10px 2px 2px;font-size:13px;opacity:.8;
+}
+
+/* ---------- 1. Ritratto: gruppo unico, niente orfana ---------- */
+.g10a-portrait-group{
+  display:inline-flex;align-items:center;justify-content:center;
+  flex-wrap:wrap;gap:8px;padding:6px;border-radius:18px;
+  border:1.5px dashed rgba(138,122,99,.55);
+}
+.g10a-portrait-group .char-thumb.big{margin:0}
+.g10a-portrait-label{
+  min-height:44px;white-space:nowrap;
+}
+.g10a-portrait-solo{flex:1 1 160px;justify-content:center}
+
+/* ---------- 2. Addestramento a scheda intera ----------
+   Contrasto e peso in piu' sulle sole label armi/strumenti;
+   posizione, box e centraggio restano quelli della base.
+   L'ingrandimento (scale) lo applica a.js se ci sta. */
+#labels .label.g10a-training{
+  color:#16296e;font-weight:700;letter-spacing:.005em;
+  text-shadow:0 0 2px rgba(253,250,241,.9),0 0 5px rgba(253,250,241,.65);
+}
+#labels .label.g10a-training .label-text{line-height:1.22}
+#labels .label.diamond.g10a-train-dia::after{
+  width:.74em;height:.74em;
+  box-shadow:0 0 0 .13em rgba(253,250,241,.85),0 0 0 .22em rgba(155,34,38,.55);
+}
+/* Finestrella Addestramento (zoom): valori piu' grandi. */
+.replica.addestramento .rep-armor span{font-size:15px;font-weight:650}
+.replica.addestramento .rep-armor .rep-dia{font-size:19px}
+.replica.addestramento .rep-hand{font-size:18.5px;line-height:1.4;font-weight:600}
+
+/* ---------- Hub modulo A ---------- */
+.g10a-hub-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.g10a-hub-btn{
+  flex-direction:column;align-items:flex-start;justify-content:center;
+  gap:2px;min-height:56px;text-align:left!important;white-space:normal;
+}
+.g10a-hub-btn > span{font-weight:700;line-height:1.25;overflow-wrap:anywhere}
+.g10a-hub-btn > small{font-size:12.5px;line-height:1.3;opacity:.78;overflow-wrap:anywhere}
+.g10a-hub-btn:disabled{opacity:.5}
+.g10a-preview{white-space:pre-wrap;overflow-wrap:anywhere}
+.g10a-theme-row .ghost{min-width:132px;min-height:48px}
+.g10a-on{outline:2.5px solid #9b2226;outline-offset:-2.5px;font-weight:750}
+@media (max-width:430px){
+  .g10a-hub-grid{grid-template-columns:1fr}
+  .g10a-theme-row .ghost{min-width:0;flex:1 1 40%}
+}
+
+/* ---------- 10. Tema pergamena ----------
+   Tavolo chiaro e caldo; controlli vetro caldo, dialoghi carta.
+   Vince sul tema vtA per ordine di caricamento (in fondo). */
+body.g10a-theme-pergamena{
+  --g10a-ink:#33261a;
+  --g10a-muted:#6d5a43;
+  --glass-bg:rgba(255,250,238,.60);
+  --glass-bg-strong:rgba(255,250,238,.78);
+  --glass-border:rgba(255,255,255,.72);
+  --glass-ink:#33261a;
+  --glass-muted:#6d5a43;
+  --glass-blue:#1e3a8a;
+  --glass-red:#9b2226;
+  --vta-ink:#33261a;
+  --vta-muted:#6d5a43;
+  --vta-card:rgba(255,250,238,.74);
+  --vta-card-strong:rgba(255,250,238,.95);
+  --vta-border:rgba(110,84,50,.40);
+  background:
+    radial-gradient(900px 520px at 50% -12%,rgba(255,214,150,.55),transparent 62%),
+    radial-gradient(640px 420px at 88% 108%,rgba(155,34,38,.14),transparent 64%),
+    radial-gradient(115% 92% at 50% 46%,transparent 55%,rgba(110,84,50,.28) 100%),
+    linear-gradient(160deg,#f0e3c4,#e2d0a8 58%,#d3ba8a);
+  color:var(--g10a-ink);
+}
+body.g10a-theme-pergamena .glass-group{
+  background:linear-gradient(150deg,rgba(255,252,244,.66),rgba(255,246,226,.42) 55%,rgba(244,230,200,.50));
+}
+body.g10a-theme-pergamena #dialog{
+  background:linear-gradient(165deg,rgba(255,253,247,.92),rgba(248,238,216,.88));
+  color:var(--g10a-ink);
+}
+body.g10a-theme-pergamena #hint,
+body.g10a-theme-pergamena #direct-status{
+  background:linear-gradient(150deg,rgba(255,252,244,.78),rgba(255,246,226,.55));
+  color:var(--g10a-ink);text-shadow:none;
+}
+body.g10a-theme-pergamena #sheet{
+  box-shadow:0 18px 46px rgba(84,60,30,.42),0 4px 14px rgba(84,60,30,.24);
+}
+
+/* ---------- 10. Tema notte ----------
+   Tavolo quasi nero con alone caldo; controlli e dialoghi
+   scuri leggibili. Finestrelle e scheda restano carta. */
+body.g10a-theme-notte{
+  --g10a-ink:#f3ead8;
+  --g10a-muted:#c9bda6;
+  --glass-bg:rgba(38,32,26,.62);
+  --glass-bg-strong:rgba(48,40,32,.80);
+  --glass-border:rgba(240,220,185,.36);
+  --glass-ink:#f3ead8;
+  --glass-muted:#c9bda6;
+  --glass-blue:#9db8ff;
+  --glass-red:#ff9d94;
+  --vta-ink:#f3ead8;
+  --vta-muted:#c9bda6;
+  --vta-card:rgba(48,40,32,.80);
+  --vta-card-strong:rgba(40,33,26,.96);
+  --vta-border:rgba(240,220,185,.34);
+  --vta-accent:#e0655f;
+  --vta-accent-ink:#2b1410;
+  --vta-blue:#9db8ff;
+  background:
+    radial-gradient(900px 520px at 50% -12%,rgba(255,180,90,.13),transparent 62%),
+    radial-gradient(640px 420px at 88% 108%,rgba(80,100,190,.16),transparent 64%),
+    radial-gradient(115% 92% at 50% 46%,transparent 50%,rgba(0,0,0,.62) 100%),
+    linear-gradient(160deg,#211b16,#14100d 58%,#0c0a08);
+  color:var(--g10a-ink);
+}
+body.g10a-theme-notte .glass-group{
+  background:linear-gradient(150deg,rgba(66,54,42,.66),rgba(40,33,26,.55) 55%,rgba(26,21,17,.62));
+}
+body.g10a-theme-notte .glass-group::before{
+  background:linear-gradient(180deg,rgba(255,240,214,.18),rgba(255,240,214,.04) 45%,transparent 70%);
+}
+body.g10a-theme-notte #bar button.ctl-btn,
+body.g10a-theme-notte .glass-dock button.ctl-btn{
+  color:var(--g10a-ink);text-shadow:none;
+}
+body.g10a-theme-notte #bar button.ctl-btn:hover{background:rgba(255,240,214,.13)}
+body.g10a-theme-notte #bar .page-btn.active{
+  background:linear-gradient(160deg,#f3ead8,#d9c9a8);color:#2b2118;
+}
+body.g10a-theme-notte #hint,
+body.g10a-theme-notte #direct-status{
+  background:linear-gradient(145deg,rgba(48,40,32,.92),rgba(34,28,22,.88));
+  color:var(--g10a-ink);border-color:rgba(240,220,185,.30);text-shadow:none;
+}
+body.g10a-theme-notte #dialog{
+  background:linear-gradient(165deg,rgba(48,40,32,.96),rgba(34,28,22,.94));
+  color:var(--g10a-ink);border-color:rgba(240,220,185,.30);
+}
+body.g10a-theme-notte #dialog .small{color:var(--g10a-muted)}
+body.g10a-theme-notte #dialog button.ghost{
+  background:rgba(255,240,214,.08);color:var(--g10a-ink);
+  border-color:rgba(240,220,185,.45);
+}
+body.g10a-theme-notte #dialog input[type="search"],
+body.g10a-theme-notte #dialog input[type="text"],
+body.g10a-theme-notte #dialog input[type="number"],
+body.g10a-theme-notte #dialog textarea{
+  background:rgba(20,16,12,.72);color:var(--g10a-ink);
+  border-color:rgba(240,220,185,.40);
+}
+body.g10a-theme-notte #dialog .g10a-on{outline-color:#e0655f}
+body.g10a-theme-notte .g10a-portrait-group{border-color:rgba(240,220,185,.45)}
+body.g10a-theme-notte #sheet-close-bottom{
+  background:linear-gradient(145deg,rgba(48,40,32,.92),rgba(34,28,22,.88));
+  color:var(--g10a-ink);border-color:rgba(240,220,185,.30);
+}
+body.g10a-theme-notte #sheet{
+  box-shadow:0 22px 52px rgba(0,0,0,.66),0 6px 18px rgba(0,0,0,.45),
+    0 0 0 1px rgba(255,240,214,.10);
+}
+
+/* Transizione tema morbida, mai sul movimento della scheda. */
+body.g10a-theme-pergamena,body.g10a-theme-notte{
+  transition:background-color .35s ease,color .35s ease;
+}
+@media (prefers-reduced-motion:reduce){
+  body.g10a-theme-pergamena,body.g10a-theme-notte{transition:none}
+}
+@media (forced-colors:active){
+  body.g10a-theme-pergamena,body.g10a-theme-notte{
+    background:Canvas;color:CanvasText;
+  }
+  #labels .label.g10a-training{color:CanvasText;text-shadow:none}
+}
+
+/* Giro10 modulo b */
+
+/* ===== Giro 10 · Modulo B: gesti / fine sessione / diario ===== */
+.g10b-wrap .g10b-tabs{gap:6px}
+.g10b-wrap .g10b-tab{flex:1 1 30%;min-height:48px}
+.g10b-wrap .g10b-on{outline:2px solid #9b2226;outline-offset:-2px;font-weight:700}
+.g10b-field{display:block;margin:14px 0 4px;font-weight:700}
+.g10b-select,.g10b-input,.g10b-textarea{width:100%;box-sizing:border-box;
+  min-height:48px;padding:10px 12px;font:inherit;border-radius:10px;
+  border:1.5px solid rgba(127,127,127,.55);
+  background:rgba(255,255,255,.65);color:#222}
+.g10b-textarea{line-height:1.45;resize:vertical}
+.g10b-diary{font-size:14px}
+.g10b-hint{margin:4px 0 2px}
+.g10b-check{border:1.5px solid rgba(127,127,127,.4);border-radius:12px;
+  padding:10px 12px;margin:10px 0;background:rgba(127,127,127,.06)}
+.g10b-check.g10b-done{border-color:#2e7d32;background:rgba(46,125,50,.08)}
+.g10b-check-head{display:flex;gap:10px;align-items:center;cursor:pointer;
+  min-height:44px}
+.g10b-check-head input[type="checkbox"]{width:26px;height:26px;flex:0 0 auto;
+  accent-color:#9b2226}
+.g10b-check p{margin:2px 0 4px}
+.g10b-stats{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.g10b-stats span{border:1.5px solid rgba(127,127,127,.4);border-radius:999px;
+  padding:6px 12px;background:rgba(127,127,127,.07)}
+.g10b-banner{position:fixed;left:calc(12px + env(safe-area-inset-left));
+  bottom:calc(96px + env(safe-area-inset-bottom));z-index:65;
+  width:min(360px,calc(100vw - 24px));box-sizing:border-box;
+  display:flex;flex-direction:column;gap:6px;padding:12px 14px;
+  border-radius:16px;border:1px solid rgba(255,255,255,.35);
+  background:rgba(28,20,14,.92);color:#f7ead2;
+  font:15px/1.4 system-ui,sans-serif;box-shadow:0 10px 28px rgba(0,0,0,.4)}
+.g10b-banner-row{display:flex;gap:8px;flex-wrap:wrap}
+.g10b-banner button{min-height:44px;padding:8px 14px;border-radius:999px;
+  border:1px solid rgba(255,255,255,.4);background:transparent;
+  color:#f7ead2;font:inherit;font-weight:700;cursor:pointer}
+.g10b-banner .g10b-banner-main{background:#9b2226;border-color:#9b2226;color:#fff8ea}
+.g10b-wrap button:focus-visible,.g10b-wrap select:focus-visible,
+.g10b-wrap input:focus-visible,.g10b-wrap textarea:focus-visible,
+.g10b-banner button:focus-visible{outline:3px solid #1e3a8a;outline-offset:2px}
+@media (max-width:430px){
+  .g10b-banner{bottom:calc(88px + env(safe-area-inset-bottom))}
+}
+@media (prefers-reduced-motion:reduce){
+  .g10b-wrap *,.g10b-banner *{transition:none!important;animation:none!important}
+}
+
+/* Giro10 modulo c */
+/* Giro 10 · Modulo C (proposte 6-9): incollare in fondo a web/app.css.
+   Solo classi g10c-*, riusa .row/.act/.ghost/.small della base.
+   Colori neutri semitrasparenti: leggibili su tema chiaro e scuro. */
+.g10c-tabs{justify-content:flex-start}
+.g10c-tabs .ghost{min-height:44px}
+.g10c-on{outline:2px solid #9b2226;outline-offset:-2px;font-weight:700}
+.g10c-card{border:1px solid rgba(127,127,127,.35);border-radius:12px;
+  padding:10px 12px;margin:8px 0;background:rgba(127,127,127,.07)}
+.g10c-card .row{justify-content:flex-start}
+.g10c-card .row .grow{flex:1}
+.g10c-active{border-color:#9b2226;outline:1px solid #9b2226}
+.g10c-badge{font-size:12.5px;font-weight:700;color:#9b2226;
+  border:1px solid currentColor;border-radius:999px;padding:2px 9px;
+  white-space:nowrap}
+.g10c-dim{opacity:.65;font-weight:400}
+.g10c-bad{color:#9b2226;font-weight:700}
+.g10c-warn{border:1px solid #9b2226;border-radius:10px;padding:9px 12px;
+  margin:8px 0;background:rgba(155,34,38,.08);line-height:1.45}
+.g10c-pips{letter-spacing:2px;color:#9b2226}
+.g10c-bar{height:9px;border-radius:999px;overflow:hidden;
+  background:rgba(127,127,127,.25);margin:6px 0}
+.g10c-bar span{display:block;height:100%;background:#9b2226;
+  border-radius:999px;transition:width .25s ease}
+.g10c-amt{justify-content:flex-start}
+.g10c-amt input{width:96px;min-height:44px}
+.g10c-form{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;
+  margin:8px 0}
+.g10c-form label{display:flex;flex-direction:column;gap:4px;
+  font-size:13px;text-align:left}
+.g10c-form input,.g10c-form select{min-height:44px;width:100%;
+  box-sizing:border-box;font-size:16px}
+.g10c-form .g10c-check{flex-direction:row;align-items:center;gap:9px;
+  font-size:15px}
+.g10c-form .g10c-check input{width:22px;height:22px;min-height:0;
+  accent-color:#9b2226}
+.g10c-slots{display:grid;grid-template-columns:repeat(9,1fr);gap:6px;
+  margin:8px 0}
+.g10c-slots label{display:flex;flex-direction:column;gap:3px;
+  font-size:12.5px;text-align:center}
+.g10c-slots input{min-height:44px;width:100%;box-sizing:border-box;
+  font-size:16px;padding:4px 2px}
+@media (max-width:560px){
+  .g10c-form{grid-template-columns:1fr}
+  .g10c-slots{grid-template-columns:repeat(5,1fr)}
+}

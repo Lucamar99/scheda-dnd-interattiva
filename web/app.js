@@ -10194,6 +10194,8 @@ function vtBExtrasDefaults(){
 function vtBSanitizeExtras(raw){
   var x=vtBExtrasDefaults();
   if(!raw||typeof raw!=='object') return x;
+  if(raw.giro15&&typeof raw.giro15==='object')x.giro15=raw.giro15;
+  if(raw.giro10&&typeof raw.giro10==='object')x.giro10=raw.giro10;
   x.cursive=!!raw.cursive;
   x.penHighlight=raw.penHighlight!==false;
   x.marginShow=raw.marginShow!==false;
@@ -10239,6 +10241,8 @@ function vtBCharDefaults(){
 function vtBSanitizeCharExtras(raw){
   var x=vtBCharDefaults();
   if(!raw||typeof raw!=='object') return x;
+  if(raw.giro15&&typeof raw.giro15==='object')x.giro15=raw.giro15;
+  if(raw.giro10&&typeof raw.giro10==='object')x.giro10=raw.giro10;
   x.marginNotes=(Array.isArray(raw.marginNotes)?raw.marginNotes:[])
     .slice(0,600).map(vtBStrokeDecode).filter(Boolean)
     .map(vtBStrokeEncode);
@@ -14647,3 +14651,2075 @@ init().catch(err=>{
         +(window.__schedaBootPhase?' (fase: '+window.__schedaBootPhase+')':''); }
   }catch(e){}
 });
+
+/* Giro10 modulo a */
+
+/* ============================================================
+   Giro 10 · Modulo A — proposte 1, 2, 10 + hub.
+   Snippet da incollare in FONDO a app.js (dopo il modulo g15).
+   1) Fix ricerca globale + etichetta Ritratto orfana (Strumenti)
+   2) Addestramento leggibile a scheda intera (solo display)
+   10) Tema tavolo pergamena / notte (scheda carta intatta)
+   Persistenza: state.extrasVaiTuttoB.giro10 (globale) +
+   C().vaiTuttoB.giro10 (per personaggio).
+   ATTENZIONE integrazione: vtBSanitizeExtras/vtBSanitizeCharExtras
+   scartano le chiavi sconosciute a ogni vtBHydrate() (anche per
+   giro15): finche' il sanitize non ammette giro10, teniamo uno
+   specchio minimo in localStorage e riagganciamo l'oggetto in
+   state a ogni accesso, cosi' tema e toggle sopravvivono.
+   Globali usati (verificati nella base giro15): state, C(), $,
+   esc, save(), showDialog, closeDialog, showToast. renderAll
+   NON esiste: ci sono renderLabels/renderHotspots/renderHud,
+   qui non servono (display post-render + classi body).
+   Espone window.__g10a = { openHub, ... }.
+   ============================================================ */
+(function(){
+'use strict';
+
+var G10A_MIRROR_KEY = 'scheda-giro10a-v1';
+var g10aMem = null;      /* copia canonica {theme, chars:{}} */
+var g10aApplying = false;
+
+/* ---------- Persistenza ---------- */
+function g10aCharKey(ch){
+  var i = (typeof state !== 'undefined' && state && state.characters)
+    ? state.characters.indexOf(ch) : -1;
+  return i + '|' + String((ch && ch.name) || '').trim().toLowerCase();
+}
+function g10aReadMirror(){
+  try{
+    var raw = localStorage.getItem(G10A_MIRROR_KEY);
+    var m = raw ? JSON.parse(raw) : null;
+    return (m && typeof m === 'object') ? m : null;
+  }catch(e){ return null; }
+}
+function g10aWriteMirror(){
+  try{ localStorage.setItem(G10A_MIRROR_KEY, JSON.stringify(g10aMem)); }
+  catch(e){ /* quota: resta la persistenza in state */ }
+}
+/* Legge una volta da state (prima che vtBHydrate lo ripulisca)
+   e dallo specchio; state vince se presente, specchio se state
+   e' gia' stato ripulito dal sanitize vtB. */
+function g10aLoad(){
+  if(g10aMem) return g10aMem;
+  var mem = { theme:null, chars:{} };
+  var mirror = g10aReadMirror();
+  if(mirror){
+    if(mirror.theme === 'pergamena' || mirror.theme === 'notte')
+      mem.theme = mirror.theme;
+    if(mirror.chars && typeof mirror.chars === 'object')
+      mem.chars = mirror.chars;
+  }
+  try{
+    var g = state.extrasVaiTuttoB && state.extrasVaiTuttoB.giro10;
+    if(g && (g.theme === 'pergamena' || g.theme === 'notte'))
+      mem.theme = g.theme;
+    (state.characters || []).forEach(function(ch){
+      var cg = ch && ch.vaiTuttoB && ch.vaiTuttoB.giro10;
+      if(cg && typeof cg.trainingReadable === 'boolean')
+        mem.chars[g10aCharKey(ch)] = { trainingReadable: cg.trainingReadable };
+    });
+  }catch(e){ /* state non pronto: vale lo specchio */ }
+  g10aMem = mem;
+  return mem;
+}
+/* Riaggancia giro10 nei contenitori esistenti (backup/sync li
+   includono gia') e restituisce le impostazioni globali. */
+function g10aSettings(){
+  var mem = g10aLoad();
+  try{
+    if(!state.extrasVaiTuttoB || typeof state.extrasVaiTuttoB !== 'object')
+      state.extrasVaiTuttoB = {};
+    var b = state.extrasVaiTuttoB;
+    if(!b.giro10 || typeof b.giro10 !== 'object') b.giro10 = {};
+    if(b.giro10.theme !== mem.theme) b.giro10.theme = mem.theme;
+    b.giro10.v = 1;
+    return b.giro10;
+  }catch(e){ return { theme: mem.theme, v:1 }; }
+}
+function g10aChar(ch){
+  var c = ch || (typeof C === 'function' ? C() : null);
+  var mem = g10aLoad();
+  var key = g10aCharKey(c);
+  if(!mem.chars[key] || typeof mem.chars[key] !== 'object')
+    mem.chars[key] = { trainingReadable:true };
+  if(typeof mem.chars[key].trainingReadable !== 'boolean')
+    mem.chars[key].trainingReadable = true;
+  try{
+    if(c){
+      if(!c.vaiTuttoB || typeof c.vaiTuttoB !== 'object') c.vaiTuttoB = {};
+      if(!c.vaiTuttoB.giro10 || typeof c.vaiTuttoB.giro10 !== 'object')
+        c.vaiTuttoB.giro10 = {};
+      c.vaiTuttoB.giro10.trainingReadable = mem.chars[key].trainingReadable;
+      return c.vaiTuttoB.giro10;
+    }
+  }catch(e){ /* personaggio non pronto */ }
+  return mem.chars[key];
+}
+function g10aPersist(){
+  g10aSettings(); g10aChar();
+  g10aWriteMirror();
+  if(typeof save === 'function') save(true);
+}
+
+/* ---------- 10. Tema pergamena / notte ---------- */
+/* Senza scelta esplicita segue il tema tavolo vtA esistente
+   (scuro -> notte, altrimenti pergamena): niente cambio a
+   sorpresa al primo avvio. La scelta dal hub e' persistita. */
+function g10aEffectiveTheme(){
+  var t = g10aSettings().theme;
+  if(t === 'pergamena' || t === 'notte') return t;
+  try{
+    if(document.body && document.body.dataset.vtaTheme === 'scuro')
+      return 'notte';
+  }catch(e){}
+  return 'pergamena';
+}
+function g10aApplyTheme(){
+  if(typeof document === 'undefined' || !document.body) return;
+  var theme = g10aEffectiveTheme();
+  document.body.classList.toggle('g10a-theme-pergamena', theme === 'pergamena');
+  document.body.classList.toggle('g10a-theme-notte', theme === 'notte');
+  document.body.dataset.g10aTheme = theme;
+  var meta = document.querySelector('meta[name="theme-color"]');
+  if(meta) meta.setAttribute('content', theme === 'notte' ? '#14100d' : '#e7d9ba');
+}
+function g10aSetTheme(theme){
+  if(theme !== 'pergamena' && theme !== 'notte') return;
+  g10aLoad().theme = theme;
+  g10aPersist();
+  g10aApplyTheme();
+  if(typeof showToast === 'function')
+    showToast(theme === 'notte'
+      ? 'Tema notte: tavolo scuro, scheda invariata.'
+      : 'Tema pergamena: tavolo chiaro e caldo, scheda invariata.');
+}
+
+/* ---------- 2. Addestramento leggibile a scheda intera ----------
+   Solo display: il testo salvato (c.training) non cambia.
+   Le label training:weapons / training:tools vengono abbreviate
+   e, se ci sta in altezza, ingrandite del 14% agendo sullo
+   stesso meccanismo scale della base (width 100/k% + scale k,
+   origin 50% 0): posizione, box e centraggio orizzontale
+   restano quelli misurati da renderLabels. */
+function g10aAbbrevTraining(text){
+  return String(text || '').split('\n').map(function(line){
+    var s = line.trim()
+      /* L'intestazione e' gia' stampata sulla scheda. */
+      .replace(/^(strumenti|armi|addestramento|competenze?)\s*[:\-–—]\s*/i, '')
+      .replace(/\bstrumenti musicali\b/gi, 'strum. mus.')
+      .replace(/\bstrumenti\b/gi, 'strum.')
+      .replace(/\bstrumento\b/gi, 'strum.')
+      .replace(/\barmature\b/gi, 'arm.')
+      .replace(/\barmatura\b/gi, 'arm.')
+      .replace(/\bcompetenze\b/gi, 'comp.')
+      .replace(/\bcompetenza\b/gi, 'comp.')
+      .replace(/\barmi da guerra\b/gi, 'armi guerra')
+      .replace(/\barmi semplici\b/gi, 'armi sempl.')
+      .replace(/\barmi marziali\b/gi, 'armi marz.')
+      .replace(/\battrezzi da scasso\b/gi, 'scasso')
+      .replace(/\bkit da erborista\b/gi, 'kit erbor.')
+      .replace(/\bforniture da calligrafo\b/gi, 'calligrafia')
+      .replace(/\s+/g, ' ').trim();
+    return s;
+  }).filter(Boolean).join('\n');
+}
+function g10aRestoreTrainingLabel(el){
+  var span = el.querySelector('.label-text');
+  if(!span || span.dataset.g10aOrig == null) return;
+  span.textContent = span.dataset.g10aOrig;
+  var k0 = parseFloat(span.dataset.g10aK0);
+  if(k0 > 0){
+    span.style.width = (100 / Math.max(k0, .01)).toFixed(2) + '%';
+    span.style.transform = 'scale(' + k0 + ')';
+    el.dataset.kscale = String(k0);
+  }
+  delete span.dataset.g10aOrig;
+  delete span.dataset.g10aK0;
+  el.classList.remove('g10a-training');
+  el.removeAttribute('title');
+}
+function g10aApplyTraining(){
+  if(typeof document === 'undefined' || !document.querySelectorAll) return;
+  var on = g10aChar().trainingReadable !== false;
+  var labels = document.querySelectorAll(
+    '#labels .label[data-direct-target="training:weapons"],' +
+    '#labels .label[data-direct-target="training:tools"]');
+  labels.forEach(function(el){
+    var span = el.querySelector('.label-text');
+    if(!span) return;
+    if(!on){ g10aRestoreTrainingLabel(el); return; }
+    if(span.dataset.g10aOrig == null){
+      span.dataset.g10aOrig = span.textContent;
+      span.dataset.g10aK0 = el.dataset.kscale || '';
+    }
+    var orig = span.dataset.g10aOrig;
+    var short = g10aAbbrevTraining(orig);
+    el.classList.add('g10a-training');
+    if(short !== orig) el.title = orig; else el.removeAttribute('title');
+    span.textContent = short;
+    var k0 = parseFloat(span.dataset.g10aK0) || parseFloat(el.dataset.kscale) || 0;
+    if(!(k0 > 0)) return;
+    var k1 = k0 * 1.14;
+    span.style.width = (100 / Math.max(k1, .01)).toFixed(2) + '%';
+    span.style.transform = 'scale(' + k1 + ')';
+    /* Se l'ingrandimento sfora in altezza si torna alla misura
+       della base: abbreviazioni e contrasto restano. */
+    if(span.offsetHeight * k1 > el.clientHeight * 0.98){
+      span.style.width = (100 / Math.max(k0, .01)).toFixed(2) + '%';
+      span.style.transform = 'scale(' + k0 + ')';
+      el.dataset.kscale = String(k0);
+    }else{
+      el.dataset.kscale = String(k1);
+    }
+  });
+  /* Rombi armature (cy 837.8 -> top 83.38% circa): piu' grandi
+     e con alone, senza toccare gli slot di pagina 2. */
+  document.querySelectorAll('#labels .label.diamond').forEach(function(el){
+    var top = parseFloat(el.style.top), left = parseFloat(el.style.left);
+    if(top > 80 && top < 87 && left < 34)
+      el.classList.toggle('g10a-train-dia', on);
+  });
+}
+
+/* ---------- 1. Fix ricerca + Ritratto orfana ----------
+   Observer leggero sul solo #dialog: placeholder corti (il
+   dettaglio resta in aria-label e nel testo sotto il campo),
+   card risultati sistemate da CSS, etichetta Ritratto agganciata
+   alla sua miniatura invece di restare sola a capo. */
+function g10aFixSearch(dlg){
+  var map = [
+    ['g15-search', 'Cerca…', 'Ricerca globale: voce, incantesimo, homebrew o nota'],
+    ['g15-tools-search', 'Cerca…', 'Cerca nelle impostazioni e negli strumenti'],
+    ['voice-search', 'Cerca…', 'Cerca una voce della scheda']
+  ];
+  map.forEach(function(row){
+    var input = dlg.querySelector('#' + row[0]);
+    if(!input) return;
+    if(input.getAttribute('placeholder') !== row[1])
+      input.setAttribute('placeholder', row[1]);
+    input.setAttribute('aria-label', row[2]);
+    input.classList.add('g10a-search-input');
+  });
+  var results = dlg.querySelector('#g15-results, #voice-results');
+  if(results) results.classList.add('g10a-results');
+}
+function g10aFixPortrait(dlg){
+  var input = dlg.querySelector('#portrait-file');
+  if(!input) return;
+  var label = input.closest ? input.closest('label') : input.parentElement;
+  if(!label || label.dataset.g10aDone) return;
+  var row = label.parentElement;
+  if(!row) return;
+  var img = row.querySelector('.char-thumb.big');
+  var del = row.querySelector('[data-tools="portrait-del"]');
+  label.dataset.g10aDone = '1';
+  label.classList.add('g10a-portrait-label');
+  var textNode = null;
+  for(var i = 0; i < label.childNodes.length; i++){
+    if(label.childNodes[i].nodeType === 3){ textNode = label.childNodes[i]; break; }
+  }
+  var verb = img ? 'Cambia ritratto' : 'Aggiungi ritratto';
+  if(textNode) textNode.textContent = verb;
+  label.setAttribute('aria-label', verb + ' del personaggio');
+  label.title = verb;
+  if(img || del){
+    /* Miniatura + azioni in un unico gruppo: niente etichetta
+       orfana sulla riga successiva quando la riga va a capo. */
+    var group = document.createElement('span');
+    group.className = 'g10a-portrait-group';
+    row.insertBefore(group, img || label);
+    if(img) group.appendChild(img);
+    group.appendChild(label);
+    if(del) group.appendChild(del);
+  }else{
+    label.classList.add('g10a-portrait-solo');
+  }
+}
+function g10aInjectHubEntry(dlg){
+  if(dlg.querySelector('[data-g10a-inject]')) return;
+  var h2 = dlg.querySelector('h2');
+  if(!h2 || h2.textContent.trim() !== 'Strumenti e aggiunte') return;
+  var sec = document.createElement('div');
+  sec.dataset.g10aInject = '1';
+  sec.innerHTML = '<h3>Ricerca, addestramento e tema</h3>'
+    + '<div class="row"><button type="button" class="ghost" '
+    + 'data-g10a="hub">Novità al tavolo: ricerca, addestramento, tema</button></div>';
+  var closeRow = null;
+  dlg.querySelectorAll('.row').forEach(function(r){
+    if(!closeRow && r.querySelector('[onclick*="closeDialog"]')) closeRow = r;
+  });
+  if(closeRow) dlg.insertBefore(sec, closeRow); else dlg.appendChild(sec);
+}
+var g10aDialogQueued = false;
+function g10aFixDialog(){
+  if(g10aApplying || typeof document === 'undefined') return;
+  var dlg = typeof $ === 'function' ? $('dialog') : document.getElementById('dialog');
+  if(!dlg || dlg.hidden) return;
+  g10aApplying = true;
+  try{
+    g10aFixSearch(dlg);
+    g10aFixPortrait(dlg);
+    g10aInjectHubEntry(dlg);
+  }catch(e){ /* mai rompere il dialogo per un fix cosmetico */ }
+  g10aApplying = false;
+}
+function g10aQueueFixDialog(){
+  if(g10aDialogQueued) return;
+  g10aDialogQueued = true;
+  var run = function(){ g10aDialogQueued = false; g10aFixDialog(); };
+  if(typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
+  else setTimeout(run, 0);
+}
+
+/* ---------- Hub ---------- */
+function g10aSectionButton(mod, label, note){
+  var present = !!(window[mod] && typeof window[mod].open === 'function');
+  return '<button type="button" class="ghost g10a-hub-btn" data-g10a="'
+    + (mod === '__g10b' ? 'open-b' : 'open-c') + '"'
+    + (present ? '' : ' disabled aria-disabled="true"') + '>'
+    + '<span>' + esc(label) + '</span><small>'
+    + esc(present ? note : 'Sezione non ancora caricata in questa versione.')
+    + '</small></button>';
+}
+function g10aOpenHub(){
+  var theme = g10aEffectiveTheme();
+  var trainingOn = g10aChar().trainingReadable !== false;
+  var c = (typeof C === 'function') ? C() : null;
+  var preview = c ? g10aAbbrevTraining(c.training || '') : '';
+  var html = '<h2>Novità al tavolo</h2>'
+    + '<p class="small">Ricerca più pulita, addestramento leggibile '
+    + 'a scheda intera e tema del tavolo. La scheda carta non cambia.</p>'
+
+    + '<h3>1 · Ricerca e ritratto</h3>'
+    + '<p class="small">Campo con invito corto, risultati su due righe '
+    + 'ordinate (nome sopra, tipo sotto) e pulsante ritratto agganciato '
+    + 'alla miniatura negli Strumenti.</p>'
+    + '<div class="row"><button type="button" class="ghost" '
+    + 'data-g10a="search">Apri la ricerca globale</button></div>'
+
+    + '<h3>2 · Addestramento leggibile</h3>'
+    + '<p class="small">A scheda intera armi e strumenti si abbreviano '
+    + 'e si ingrandiscono un poco, con più contrasto. Solo a schermo: '
+    + 'il testo salvato resta intero e toccando la casella lo vedi tutto.</p>'
+    + (preview
+        ? '<p class="small g10a-preview">Anteprima: ' + esc(preview) + '</p>'
+        : '<p class="small">Nessun addestramento scritto per questo personaggio.</p>')
+    + '<div class="row"><button type="button" class="ghost" '
+    + 'data-g10a="training-toggle" aria-pressed="' + trainingOn + '">'
+    + (trainingOn ? 'Addestramento leggibile: attivo ◆'
+                  : 'Addestramento leggibile: spento ◇') + '</button></div>'
+
+    + '<h3>10 · Tema del tavolo</h3>'
+    + '<p class="small">Pergamena chiara e calda oppure notte scura: '
+    + 'cambiano tavolo, controlli e dialoghi, mai la scheda.</p>'
+    + '<div class="row g10a-theme-row" role="group" aria-label="Tema del tavolo">'
+    + '<button type="button" class="ghost' + (theme === 'pergamena' ? ' g10a-on' : '')
+    + '" data-g10a="theme-pergamena" aria-pressed="' + (theme === 'pergamena')
+    + '">Pergamena</button>'
+    + '<button type="button" class="ghost' + (theme === 'notte' ? ' g10a-on' : '')
+    + '" data-g10a="theme-notte" aria-pressed="' + (theme === 'notte')
+    + '">Notte</button></div>'
+
+    + '<h3>Altre sezioni</h3>'
+    + '<div class="g10a-hub-grid">'
+    + g10aSectionButton('__g10b', 'Sezione B', 'Apri la sezione B delle novità.')
+    + g10aSectionButton('__g10c', 'Sezione C', 'Apri la sezione C delle novità.')
+    + '</div>'
+
+    + '<div class="row"><button type="button" class="act" '
+    + 'data-g10a="close">Chiudi</button></div>';
+  showDialog(html);
+  g10aQueueFixDialog();
+}
+
+document.addEventListener('click', function(e){
+  var b = e.target.closest && e.target.closest('[data-g10a]');
+  if(!b || b.disabled) return;
+  var act = b.dataset.g10a;
+  if(act === 'hub') g10aOpenHub();
+  else if(act === 'close'){ if(typeof closeDialog === 'function') closeDialog(false); }
+  else if(act === 'search'){
+    if(window.g15 && typeof window.g15.search === 'function') window.g15.search();
+    else if(typeof showToast === 'function')
+      showToast('Ricerca globale non disponibile in questa versione.');
+  }
+  else if(act === 'training-toggle'){
+    var ch = g10aChar();
+    var next = !(ch.trainingReadable !== false);
+    g10aLoad().chars[g10aCharKey(typeof C === 'function' ? C() : null)]
+      .trainingReadable = next;
+    g10aPersist();
+    g10aApplyTraining();
+    g10aOpenHub();
+    if(typeof showToast === 'function')
+      showToast(next ? 'Addestramento leggibile attivo a scheda intera.'
+                     : 'Addestramento come prima, testo intero a scheda intera.');
+  }
+  else if(act === 'theme-pergamena' || act === 'theme-notte'){
+    g10aSetTheme(act === 'theme-notte' ? 'notte' : 'pergamena');
+    g10aOpenHub();
+  }
+  else if(act === 'open-b'){
+    if(window.__g10b && typeof window.__g10b.open === 'function') window.__g10b.open();
+    else if(typeof showToast === 'function') showToast('Sezione B non ancora caricata.');
+  }
+  else if(act === 'open-c'){
+    if(window.__g10c && typeof window.__g10c.open === 'function') window.__g10c.open();
+    else if(typeof showToast === 'function') showToast('Sezione C non ancora caricata.');
+  }
+});
+
+/* ---------- Avvio ---------- */
+function g10aInit(){
+  g10aSettings(); g10aChar();
+  g10aApplyTheme();
+  g10aApplyTraining();
+  g10aFixDialog();
+}
+if(typeof document !== 'undefined'){
+  var dlg = document.getElementById('dialog');
+  if(dlg && typeof MutationObserver === 'function'){
+    new MutationObserver(g10aQueueFixDialog)
+      .observe(dlg, { childList:true, subtree:true });
+  }
+  var labels = document.getElementById('labels');
+  if(labels && typeof MutationObserver === 'function'){
+    /* Solo childList diretto: le nostre modifiche allo span non
+       riattivano l'observer. Scatta a ogni renderLabels. */
+    new MutationObserver(function(){ g10aApplyTraining(); })
+      .observe(labels, { childList:true });
+  }
+  if(document.readyState === 'loading')
+    document.addEventListener('DOMContentLoaded', function(){ setTimeout(g10aInit, 0); });
+  setTimeout(g10aInit, 0);
+}
+
+window.__g10a = {
+  openHub: g10aOpenHub,
+  open: g10aOpenHub,
+  setTheme: g10aSetTheme,
+  effectiveTheme: g10aEffectiveTheme,
+  abbrevTraining: g10aAbbrevTraining,
+  applyTraining: g10aApplyTraining
+};
+})();
+
+/* Giro10 modulo b */
+
+/* ===== Giro 10 · Modulo B (proposte 3, 4, 5) =====
+   3) Scorciatoie gesti personalizzabili   4) Fine sessione
+   5) Diario di sessione
+   Snippet da incollare in fondo ad app.js (stesso scope: usa i
+   globali state, C(), $, esc, save, showDialog, closeDialog,
+   showToast e, con guardie, openDice/openCompendio/toggleHud/
+   setPage/toggleFullscreen/setDirectTool/openSheet/hitAt).
+   Persistenza: state.extrasVaiTuttoB.giro10 (globale) +
+   character.vaiTuttoB.giro10 (per personaggio): contenitori già
+   sanificati e inclusi in backup/sync dalla base.
+   Ingresso: window.__g10b.open('gesti'|'fine'|'diario').
+   Nessuna rete, nessun costo. */
+(function(){
+'use strict';
+var G10B_ACTIONS=[
+  ['none','Nessuna azione'],['dice','Dadi'],['compendio','Compendio'],
+  ['combat','Combattimento (mostra/nascondi)'],['search','Ricerca'],
+  ['page','Cambia pagina (1 ↔ 2)'],['fullscreen','Schermo intero'],
+  ['pen','Penna (attiva/disattiva)'],['fine','Fine sessione'],
+  ['diario','Diario di sessione']];
+var G10B_GESTURES=[
+  ['doubleTap','Doppio tocco sullo sfondo',
+   'Se assegni un’azione sostituisce lo zoom con doppio tocco, ma solo sullo sfondo libero. «Nessuna» lascia lo zoom com’è.'],
+  ['swipeUp','Swipe verso l’alto sullo sfondo','Solo a scheda intera (non zoomata): da zoomato il dito sposta la scheda.'],
+  ['swipeDown','Swipe verso il basso sullo sfondo','Solo a scheda intera (non zoomata).'],
+  ['longPress','Pressione lunga sullo sfondo','Circa mezzo secondo, senza muovere il dito.']];
+var G10B_DEFAULTS={doubleTap:'none',swipeUp:'compendio',
+  swipeDown:'combat',longPress:'search'};
+var g10bSection='gesti', g10bResetArmed=false, g10bBannerEl=null;
+
+function g10bSafe(fn,fb){ try{ return fn(); }catch(e){ return fb; } }
+function g10bIsObj(v){ return !!v&&typeof v==='object'&&!Array.isArray(v); }
+function g10bNum(v,fb){ v=+v; return Number.isFinite(v)?v:(fb||0); }
+function g10bDay(at){ var d=new Date(at||Date.now());
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'
+    +String(d.getDate()).padStart(2,'0'); }
+function g10bWhen(at){ if(!at) return 'mai'; var d=new Date(at);
+  return d.toLocaleDateString('it-IT')+' '+d.toLocaleTimeString('it-IT',
+    {hour:'2-digit',minute:'2-digit'}); }
+function g10bTime(at){ return new Date(at).toLocaleTimeString('it-IT',
+  {hour:'2-digit',minute:'2-digit'}); }
+function g10bToast(msg){ if(typeof showToast==='function') showToast(msg); }
+
+/* ---------- Persistenza ---------- */
+function g10bSettings(){
+  if(!g10bIsObj(state.extrasVaiTuttoB)) state.extrasVaiTuttoB={};
+  var b=state.extrasVaiTuttoB;
+  if(!g10bIsObj(b.giro10)) b.giro10={};
+  var s=b.giro10;
+  if(!g10bIsObj(s.gestures)) s.gestures={};
+  var g=s.gestures;
+  g.enabled=g.enabled!==false;
+  G10B_GESTURES.forEach(function(row){
+    var k=row[0];
+    if(!G10B_ACTIONS.some(function(a){return a[0]===g[k];}))
+      g[k]=G10B_DEFAULTS[k];
+  });
+  if(!g10bIsObj(s.endReminder)) s.endReminder={};
+  var r=s.endReminder;
+  r.enabled=r.enabled!==false;
+  r.backupDays=Math.max(1,Math.min(90,Math.round(g10bNum(r.backupDays,14))||14));
+  r.lowHpPct=Math.max(0,Math.min(90,Math.round(g10bNum(r.lowHpPct,25))));
+  r.lastPromptDay=typeof r.lastPromptDay==='string'?r.lastPromptDay:'';
+  r.snoozedUntil=g10bNum(r.snoozedUntil,0);
+  return s;
+}
+function g10bChar(ch){
+  var c=ch||C(); if(!c) return null;
+  if(!g10bIsObj(c.vaiTuttoB)) c.vaiTuttoB={};
+  if(!g10bIsObj(c.vaiTuttoB.giro10)) c.vaiTuttoB.giro10={};
+  var g=c.vaiTuttoB.giro10;
+  if(!Array.isArray(g.hpEvents)) g.hpEvents=[];
+  g.hpEvents=g.hpEvents.filter(g10bIsObj).slice(-200).map(function(e){
+    return {at:g10bNum(e.at,0),kind:String(e.kind||'').slice(0,20),
+      amount:g10bNum(e.amount,0),from:g10bNum(e.from,0),to:g10bNum(e.to,0),
+      tempFrom:g10bNum(e.tempFrom,0),tempTo:g10bNum(e.tempTo,0),
+      note:String(e.note||'').slice(0,120)};});
+  if(!Array.isArray(g.rolls)) g.rolls=[];
+  g.rolls=g.rolls.filter(g10bIsObj).slice(-200).map(function(r){
+    return {at:g10bNum(r.at,0),label:String(r.label||'').slice(0,200),
+      detail:String(r.detail||'').slice(0,500),total:g10bNum(r.total,0),
+      raw:(typeof r.raw==='number'&&Number.isFinite(r.raw))?r.raw:null};});
+  g.sessionStartedAt=g10bNum(g.sessionStartedAt,0);
+  g.diarySavedAt=g10bNum(g.diarySavedAt,0);
+  g.lastEndAt=g10bNum(g.lastEndAt,0);
+  if(!g10bIsObj(g.endCheck)) g.endCheck={};
+  if(g.endCheck.day!==g10bDay()) g.endCheck={day:g10bDay(),done:{}};
+  if(!g10bIsObj(g.endCheck.done)) g.endCheck.done={};
+  return g;
+}
+function g10bPersist(){ g10bSettings(); g10bChar(); save(); }
+
+/* ---------- Azioni assegnabili ---------- */
+function g10bClick(id){ var b=$(id); if(b){ b.click(); return true; } return false; }
+function g10bRunAction(action){
+  if(!action||action==='none') return false;
+  if(action==='fine'){ g10bOpen('fine'); return true; }
+  if(action==='diario'){ g10bOpen('diario'); return true; }
+  /* Chiudi il dialogo impostazioni prima di aprire altro. */
+  g10bSafe(function(){
+    var bd=$('dialog-backdrop');
+    if(bd&&!bd.hidden) closeDialog(false,{keepFocus:true});
+  });
+  var run=function(){
+    if(action==='dice'){
+      if(typeof openDice==='function') openDice(); else g10bClick('btn-dice');
+    }else if(action==='compendio'){
+      if(typeof openCompendio==='function') openCompendio();
+      else g10bClick('btn-compendio');
+    }else if(action==='combat'){
+      if(typeof toggleHud==='function') toggleHud(); else g10bClick('btn-combat');
+    }else if(action==='search'){
+      if(!g10bClick('btn-search')) g10bToast('Ricerca non disponibile.');
+    }else if(action==='page'){
+      var p=g10bSafe(function(){return page;},1);
+      if(typeof setPage==='function') setPage(p===1?2:1,true);
+      else g10bClick(p===1?'btn-p2':'btn-p1');
+    }else if(action==='fullscreen'){
+      if(typeof toggleFullscreen==='function') toggleFullscreen();
+      else g10bClick('btn-fullscreen');
+    }else if(action==='pen'){
+      if(typeof setDirectTool==='function') setDirectTool('pen');
+      else g10bClick('btn-direct-pen');
+    }
+  };
+  setTimeout(run,60);
+  return true;
+}
+
+/* ---------- 3) Gesti: solo sfondo libero, mai hotspot/penna/zoom ----------
+   Listener in capture su document: decidono PRIMA dei gesti base
+   dello stage, ma intervengono (stopPropagation) solo quando il
+   gesto personalizzato è riconosciuto per intero. In tutti gli
+   altri casi non toccano l’evento: hotspot, pinch-zoom, pan,
+   swipe orizzontale cambio pagina e penna restano quelli base.
+   Eligibilità: un solo puntatore, non penna, nessuno strumento
+   Penna/Gomma attivo, nessuna finestrella/dialogo/compendio/dadi
+   aperti, punto di partenza fuori da ogni hotspot (hitAt null,
+   tolleranza allargata inclusa) e non su controlli. */
+var g10bTrack=null, g10bSuppressUp={}, g10bLastTap=null;
+function g10bOverlayOpen(){
+  return g10bSafe(function(){
+    if(typeof currentSheet!=='undefined'&&currentSheet) return true;
+    if(typeof penState!=='undefined'&&penState) return true;
+    if(typeof directTool!=='undefined'&&directTool) return true;
+    var ids=['dialog-backdrop','compendio','dice3d'];
+    for(var i=0;i<ids.length;i++){ var el=$(ids[i]);
+      if(el&&!el.hidden) return true; }
+    return false;
+  },true);
+}
+function g10bEligibleStart(e){
+  var s=g10bSettings();
+  if(!s.gestures.enabled) return false;
+  if(e.pointerType==='pen') return false;
+  if(e.pointerType==='mouse'&&e.button>0) return false;
+  if(e.ctrlKey||e.metaKey||e.altKey) return false;
+  if(g10bOverlayOpen()) return false;
+  var stage=$('stage'); if(!stage) return false;
+  var t=e.target;
+  if(!t||!stage.contains(t)) return false;
+  if(t.closest&&t.closest('button,input,textarea,select,a,[data-hotspot],'
+      +'.glass-dock,#combat-hud,#direct-status')) return false;
+  /* Sfondo libero: nessuna casella nemmeno nella tolleranza. */
+  var hit=g10bSafe(function(){
+    return (typeof hitAt==='function')?hitAt(e.clientX,e.clientY):null;},null);
+  if(hit) return false;
+  return true;
+}
+function g10bCleanupBase(e){
+  /* Il gesto è nostro: lo stage base non deve vederne il pointerup
+     (niente zoom/tap residui), quindi si ripulisce il suo stato. */
+  g10bSafe(function(){
+    if(typeof pointers!=='undefined') pointers.delete(e.pointerId);
+    if(typeof pointers==='undefined'||pointers.size===0){
+      downPos=null; downAt=null; moved=0;
+      gesturePinched=false; swipePreview=false; lastTap=0;
+    }
+  });
+}
+function g10bConsume(e){ e.preventDefault(); e.stopPropagation();
+  if(e.stopImmediatePropagation) e.stopImmediatePropagation();
+  g10bCleanupBase(e); }
+function g10bFire(gesture,e){
+  var action=g10bSettings().gestures[gesture];
+  if(!action||action==='none') return false;
+  if(e) g10bConsume(e);
+  g10bSafe(function(){ if(state.settings&&state.settings.vibrate
+    &&navigator.vibrate) navigator.vibrate(15); });
+  return g10bRunAction(action);
+}
+document.addEventListener('pointerdown',function(e){
+  if(g10bTrack){ /* secondo dito: pinch base, gesto annullato */
+    clearTimeout(g10bTrack.longTimer); g10bTrack=null; g10bLastTap=null;
+    return;
+  }
+  if(!g10bEligibleStart(e)) return;
+  var t={id:e.pointerId,x:e.clientX,y:e.clientY,at:Date.now(),
+    maxMove:0,longTimer:null,longFired:false};
+  g10bTrack=t;
+  var lp=g10bSettings().gestures.longPress;
+  if(lp&&lp!=='none'){
+    t.longTimer=setTimeout(function(){
+      if(g10bTrack!==t||t.maxMove>12) return;
+      t.longFired=true; g10bSuppressUp[t.id]=true;
+      g10bFire('longPress',null);
+    },560);
+  }
+},true);
+document.addEventListener('pointermove',function(e){
+  var t=g10bTrack; if(!t||e.pointerId!==t.id) return;
+  t.maxMove=Math.max(t.maxMove,
+    Math.hypot(e.clientX-t.x,e.clientY-t.y));
+  if(t.maxMove>12) clearTimeout(t.longTimer);
+},true);
+document.addEventListener('pointercancel',function(e){
+  if(g10bTrack&&e.pointerId===g10bTrack.id){
+    clearTimeout(g10bTrack.longTimer); g10bTrack=null; }
+  delete g10bSuppressUp[e.pointerId];
+},true);
+document.addEventListener('pointerup',function(e){
+  if(g10bSuppressUp[e.pointerId]){
+    delete g10bSuppressUp[e.pointerId];
+    if(g10bTrack&&e.pointerId===g10bTrack.id) g10bTrack=null;
+    g10bConsume(e); return;
+  }
+  var t=g10bTrack; if(!t||e.pointerId!==t.id) return;
+  g10bTrack=null; clearTimeout(t.longTimer);
+  if(t.longFired){ g10bConsume(e); return; }
+  var s=g10bSettings(); if(!s.gestures.enabled) return;
+  var dx=e.clientX-t.x, dy=e.clientY-t.y, dt=Date.now()-t.at;
+  var zoomed=g10bSafe(function(){return scale>1.01;},false);
+  /* Swipe verticale: solo a scheda intera (zoomato = pan base). */
+  if(!zoomed&&dt<650&&Math.abs(dy)>72&&Math.abs(dy)>Math.abs(dx)*1.6){
+    g10bLastTap=null;
+    g10bFire(dy<0?'swipeUp':'swipeDown',e);
+    return;
+  }
+  /* Doppio tocco: due tocchi brevi e fermi sullo sfondo. */
+  if(t.maxMove<12&&dt<400){
+    var now=Date.now();
+    if(g10bLastTap&&now-g10bLastTap.at<360
+       &&Math.hypot(e.clientX-g10bLastTap.x,e.clientY-g10bLastTap.y)<44){
+      g10bLastTap=null;
+      /* Se nessuna azione è assegnata non si consuma nulla:
+         il doppio tocco continua a fare zoom come prima. */
+      g10bFire('doubleTap',e);
+      return;
+    }
+    g10bLastTap={at:now,x:e.clientX,y:e.clientY};
+  }else g10bLastTap=null;
+},true);
+document.addEventListener('contextmenu',function(e){
+  var s=g10bSettings();
+  if(s.gestures.enabled&&s.gestures.longPress!=='none'
+     &&g10bEligibleStart({pointerType:'touch',button:0,target:e.target,
+        clientX:e.clientX,clientY:e.clientY}))
+    e.preventDefault();
+},true);
+
+/* ---------- 5) Diario: osservazione leggera dello stato ----------
+   Nessun hook base per PF/tiri: si osserva a intervalli (1,2 s,
+   e a pagina nascosta). rollLog non ha timestamp e tiene solo
+   gli ultimi 60 tiri: si registrano i tiri NUOVI visti da ora,
+   con ora; i vecchi restano riassunti dal registro attuale.
+   Cambio personaggio/import/annulla possono apparire come
+   variazione PF: il diario è un promemoria, correggibile. */
+var g10bBase=null;
+function g10bRollSig(r){ return [r&&r.label,r&&r.total,r&&r.detail].join('|'); }
+function g10bSnapshot(){
+  var c=C(); if(!c) return null;
+  return {active:state.active,hp:+c.hpCurrent||0,temp:+c.hpTemp||0,
+    max:+c.hpMax||0,
+    slots:(c.slotsSpent||[]).map(function(v){return +v||0;}),
+    rolls:(state.rollLog||[]).map(g10bRollSig)};
+}
+function g10bAddEvent(g,ev){
+  var last=g.hpEvents[g.hpEvents.length-1];
+  if(last&&last.kind===ev.kind&&ev.at-last.at<5000
+     &&last.to===ev.from&&last.tempTo===ev.tempFrom
+     &&(ev.kind==='danno'||ev.kind==='cura'||ev.kind==='slot')){
+    last.amount+=ev.amount; last.to=ev.to; last.tempTo=ev.tempTo;
+    last.at=ev.at;
+  }else g.hpEvents.push(ev);
+  g.hpEvents=g.hpEvents.slice(-200);
+}
+function g10bObserve(){
+  var snap=g10bSnapshot(); if(!snap) return;
+  if(!g10bBase||g10bBase.active!==snap.active){ g10bBase=snap; return; }
+  var prev=g10bBase; g10bBase=snap;
+  var g=g10bChar(), now=Date.now(), changed=false;
+  if(!g.sessionStartedAt) g.sessionStartedAt=now;
+  /* Tiri nuovi: voci aggiunte in testa a rollLog. */
+  var added=0;
+  if(snap.rolls.length&&prev.rolls.length){
+    var idx=snap.rolls.indexOf(prev.rolls[0]);
+    added=idx>0?idx:0;
+  }else if(snap.rolls.length&&!prev.rolls.length){
+    added=snap.rolls.length;
+  }
+  if(added>0){
+    var fresh=(state.rollLog||[]).slice(0,added).reverse();
+    fresh.forEach(function(r){
+      g.rolls.push({at:now,label:String(r.label||'').slice(0,200),
+        detail:String(r.detail||'').slice(0,500),total:g10bNum(r.total,0),
+        raw:(typeof r.raw==='number')?r.raw:null});
+    });
+    g.rolls=g.rolls.slice(-200); changed=true;
+  }
+  /* Variazioni PF. */
+  var dCur=snap.hp-prev.hp, dTemp=snap.temp-prev.temp,
+      dMax=snap.max-prev.max;
+  var evBase={at:now,from:prev.hp,to:snap.hp,
+    tempFrom:prev.temp,tempTo:snap.temp,note:''};
+  if(dMax!==0){
+    g10bAddEvent(g,Object.assign({},evBase,
+      {kind:'massimi',amount:dMax,
+       note:'PF '+prev.hp+'/'+prev.max+' → '+snap.hp+'/'+snap.max}));
+    changed=true;
+  }else if(dCur<0||(dCur===0&&dTemp<0)){
+    g10bAddEvent(g,Object.assign({},evBase,
+      {kind:'danno',amount:-(Math.min(dCur,0)+Math.min(dTemp,0))}));
+    changed=true;
+  }else if(dCur>0){
+    g10bAddEvent(g,Object.assign({},evBase,{kind:'cura',amount:dCur,
+      note:dTemp<0?'PF temporanei azzerati/ridotti':''}));
+    changed=true;
+  }else if(dTemp>0){
+    g10bAddEvent(g,Object.assign({},evBase,
+      {kind:'temporanei',amount:dTemp}));
+    changed=true;
+  }
+  /* Slot spesi/recuperati (totale). */
+  var spentNow=snap.slots.reduce(function(a,v){return a+v;},0),
+      spentPrev=prev.slots.reduce(function(a,v){return a+v;},0);
+  if(spentNow!==spentPrev){
+    g10bAddEvent(g,{at:now,kind:'slot',amount:spentNow-spentPrev,
+      from:spentPrev,to:spentNow,tempFrom:snap.temp,tempTo:snap.temp,
+      note:snap.slots.map(function(v,i){
+        return v?(i+1)+'° spesi '+v:'';}).filter(Boolean).join(' · ')});
+    changed=true;
+  }
+  if(changed) save();
+}
+setInterval(function(){
+  if(document.visibilityState!=='hidden') g10bSafe(g10bObserve);
+},1200);
+document.addEventListener('visibilitychange',function(){
+  if(document.visibilityState==='hidden') g10bSafe(g10bObserve);
+});
+
+function g10bDiaryStats(g){
+  var rolls=g.rolls, ev=g.hpEvents;
+  var sum=function(kind){ return ev.filter(function(e){return e.kind===kind;})
+    .reduce(function(a,e){return a+Math.abs(e.amount);},0); };
+  var totals=rolls.map(function(r){return r.total;});
+  var nat20=rolls.filter(function(r){return r.raw===20;}).length,
+      nat1=rolls.filter(function(r){return r.raw===1;}).length;
+  return {rolls:rolls.length,
+    avg:totals.length?totals.reduce(function(a,v){return a+v;},0)/totals.length:null,
+    max:totals.length?Math.max.apply(null,totals):null,
+    min:totals.length?Math.min.apply(null,totals):null,
+    nat20:nat20,nat1:nat1,
+    damage:sum('danno'),healing:sum('cura'),temp:sum('temporanei'),
+    slotsUsed:ev.filter(function(e){return e.kind==='slot'&&e.amount>0;})
+      .reduce(function(a,e){return a+e.amount;},0),
+    zeroHp:ev.some(function(e){return e.kind==='danno'&&e.to===0;})};
+}
+function g10bEventText(e){
+  var pf='PF '+e.from+' → '+e.to
+    +(e.tempFrom!==e.tempTo?' · temp. '+e.tempFrom+' → '+e.tempTo:'');
+  if(e.kind==='danno') return 'Danni '+Math.abs(e.amount)+' ('+pf+')';
+  if(e.kind==='cura') return 'Cura +'+Math.abs(e.amount)+' ('+pf+')'
+    +(e.note?' · '+e.note:'');
+  if(e.kind==='temporanei') return 'PF temporanei +'+Math.abs(e.amount)
+    +' ('+pf+')';
+  if(e.kind==='massimi') return 'PF massimi '+(e.amount>0?'+':'')+e.amount
+    +' ('+(e.note||pf)+')';
+  if(e.kind==='slot') return e.amount>0
+    ? 'Slot usati: '+e.amount+(e.note?' ('+e.note+')':'')
+    : 'Slot recuperati: '+Math.abs(e.amount);
+  return e.kind+' '+e.amount;
+}
+function g10bDiaryText(){
+  var c=C(), g=g10bChar(), st=g10bDiaryStats(g);
+  var lines=['— Diario di sessione · '
+    +new Date().toLocaleDateString('it-IT')
+    +' · '+(c.name||'Senza nome')+' —'];
+  if(g.sessionStartedAt)
+    lines.push('Registrazione da: '+g10bWhen(g.sessionStartedAt));
+  lines.push('PF finali: '+c.hpCurrent+'/'+c.hpMax
+    +(c.hpTemp?' (+'+c.hpTemp+' temporanei)':'')
+    +' · Round combattimento: '+(state.combatRound||0));
+  var slots=(c.slotsTotal||[]).map(function(t,i){
+    return t?(i+1)+'° liberi '+(t-(c.slotsSpent[i]||0))+'/'+t:'';})
+    .filter(Boolean).join(' · ');
+  if(slots) lines.push('Slot: '+slots);
+  lines.push('Tiri registrati: '+st.rolls
+    +(st.avg!=null?' · media '+st.avg.toFixed(1)
+      +' · max '+st.max+' · min '+st.min:'')
+    +(st.nat20?' · 20 naturali '+st.nat20:'')
+    +(st.nat1?' · 1 naturali '+st.nat1:''));
+  lines.push('Danni subiti: '+st.damage+' · Cure ricevute: '+st.healing
+    +(st.temp?' · PF temporanei guadagnati: '+st.temp:'')
+    +' · Slot usati: '+st.slotsUsed
+    +(st.zeroHp?' · Sceso a 0 PF':''));
+  if(g.hpEvents.length){
+    lines.push('Eventi:');
+    g.hpEvents.forEach(function(e){
+      lines.push('· '+g10bTime(e.at)+' '+g10bEventText(e)); });
+  }
+  if(g.rolls.length){
+    lines.push('Tiri:');
+    g.rolls.forEach(function(r){
+      lines.push('· '+g10bTime(r.at)+' '+r.label+': '+r.total
+        +(r.detail?' ('+r.detail+')':''));
+    });
+  }
+  if(!g.hpEvents.length&&!g.rolls.length)
+    lines.push('Nessun tiro o variazione PF registrati da quando '
+      +'il diario è attivo su questo personaggio.');
+  return lines.join('\n');
+}
+function g10bSaveDiaryToNotes(){
+  var c=C(), g=g10bChar(), text=g10bDiaryText();
+  var cur=String(c.sessionNotes||'');
+  var next=(cur?cur.replace(/\n*$/,'\n\n'):'')+text+'\n';
+  if(next.length>30000){
+    g10bToast('Note di sessione quasi piene (30.000 caratteri): '
+      +'diario non aggiunto. Copialo o accorcia le note.');
+    return false;
+  }
+  g10bSafe(function(){ if(typeof pushUndoOnce==='function')
+    pushUndoOnce('diario nelle note'); });
+  if(typeof update==='function')
+    update(function(ch){ ch.sessionNotes=next; });
+  else { c.sessionNotes=next; save(true); }
+  g.diarySavedAt=Date.now();
+  g.endCheck.done.notes=true;
+  save(true);
+  g10bToast('Diario salvato nelle note di sessione con la data di oggi.');
+  return true;
+}
+
+/* ---------- 4) Fine sessione ---------- */
+function g10bEndReasons(){
+  var c=C(), s=g10bSettings(), r=s.endReminder, out=[];
+  var backupAge=state.lastBackupAt?Date.now()-state.lastBackupAt:null;
+  if(backupAge==null) out.push({key:'backup',
+    text:'Nessun backup esportato finora.'});
+  else if(backupAge>r.backupDays*24*3600*1000) out.push({key:'backup',
+    text:'Ultimo backup: '+g10bWhen(state.lastBackupAt)
+      +' (oltre '+r.backupDays+' giorni).'});
+  if(c.hpMax>0&&c.hpCurrent<=Math.max(0,Math.floor(c.hpMax*r.lowHpPct/100)))
+    out.push({key:'hp',text:'PF bassi: '+c.hpCurrent+'/'+c.hpMax+'.'});
+  var g=g10bChar();
+  var notesToday=g.diarySavedAt&&g10bDay(g.diarySavedAt)===g10bDay();
+  if(!String(c.sessionNotes||'').trim()&&!notesToday)
+    out.push({key:'notes',text:'Note di sessione vuote.'});
+  else if(!notesToday&&g.lastEndAt&&g10bDay(g.lastEndAt)!==g10bDay())
+    out.push({key:'notes',
+      text:'Nessun diario/note di oggi salvati finora.'});
+  return out;
+}
+function g10bHasActivityToday(){
+  var g=g10bChar(), today=g10bDay();
+  return g.rolls.some(function(r){return g10bDay(r.at)===today;})
+    ||g.hpEvents.some(function(e){return g10bDay(e.at)===today;});
+}
+function g10bMaybeRemind(){
+  var s=g10bSettings(), r=s.endReminder;
+  if(!r.enabled||g10bBannerEl) return;
+  if(r.lastPromptDay===g10bDay()||Date.now()<r.snoozedUntil) return;
+  if(g10bOverlayOpen()) return;
+  /* Niente promemoria a freddo: solo se oggi si è giocato davvero
+     (tiri o PF registrati), così non disturba all’apertura. */
+  if(!g10bHasActivityToday()) return;
+  var reasons=g10bEndReasons();
+  if(!reasons.length) return;
+  r.lastPromptDay=g10bDay(); save();
+  var el=document.createElement('div');
+  el.className='g10b-banner'; el.setAttribute('role','status');
+  el.innerHTML='<strong>Fine sessione?</strong><span>'
+    +esc(reasons.map(function(x){return x.text;}).join(' '))
+    +'</span><div class="g10b-banner-row">'
+    +'<button type="button" class="g10b-banner-main" data-g10b="banner-open">'
+    +'Apri checklist</button>'
+    +'<button type="button" data-g10b="banner-snooze">Più tardi</button>'
+    +'<button type="button" data-g10b="banner-close" '
+    +'aria-label="Chiudi promemoria">✕</button></div>';
+  document.body.appendChild(el);
+  g10bBannerEl=el;
+}
+function g10bCloseBanner(){
+  if(g10bBannerEl){ g10bBannerEl.remove(); g10bBannerEl=null; }
+}
+
+/* ---------- Dialogo a sezioni ---------- */
+function g10bTabs(){
+  var tab=function(key,label){
+    return '<button type="button" class="ghost g10b-tab'
+      +(g10bSection===key?' g10b-on':'')+'" data-g10b="tab" data-arg="'
+      +key+'" aria-pressed="'+(g10bSection===key)+'">'+label+'</button>';
+  };
+  return '<div class="row g10b-tabs">'+tab('gesti','Gesti')
+    +tab('fine','Fine sessione')+tab('diario','Diario')+'</div>';
+}
+function g10bGesturesHtml(){
+  var s=g10bSettings(), g=s.gestures;
+  var opts=function(sel){ return G10B_ACTIONS.map(function(a){
+    return '<option value="'+a[0]+'"'+(a[0]===sel?' selected':'')+'>'
+      +esc(a[1])+'</option>'; }).join(''); };
+  var html='<p class="small">I gesti valgono solo sullo <strong>sfondo '
+    +'libero</strong> della scheda: mai sulle caselle, mai con la penna '
+    +'o con Penna/Gomma attive, mai da zoomato (lì il dito sposta la '
+    +'scheda) e mai con finestrella, dialogo, compendio o dadi aperti. '
+    +'Pinch-zoom e swipe orizzontale per cambiare pagina restano quelli '
+    +'di sempre.</p>'
+    +'<div class="row"><span class="grow"><strong>Scorciatoie gesti</strong></span>'
+    +'<button type="button" class="ghost" data-g10b="gestures-toggle" '
+    +'aria-pressed="'+g.enabled+'">'+(g.enabled?'Attive ◆':'Spente ◇')
+    +'</button></div>';
+  G10B_GESTURES.forEach(function(row){
+    html+='<label class="g10b-field" for="g10b-g-'+row[0]+'">'
+      +esc(row[1])+'</label>'
+      +'<select class="g10b-select" id="g10b-g-'+row[0]+'" '
+      +'data-g10b-gesture="'+row[0]+'"'+(g.enabled?'':' disabled')+'>'
+      +opts(g[row[0]])+'</select>'
+      +'<p class="small g10b-hint">'+esc(row[2])+'</p>'
+      +'<div class="row"><button type="button" class="ghost" '
+      +'data-g10b="gesture-test" data-arg="'+row[0]+'"'
+      +(g[row[0]]==='none'||!g.enabled?' disabled':'')
+      +'>Prova azione</button></div>';
+  });
+  html+='<div class="row"><button type="button" class="ghost" '
+    +'data-g10b="gestures-reset">Ripristina predefiniti</button></div>';
+  return html;
+}
+function g10bFineHtml(){
+  var c=C(), g=g10bChar(), s=g10bSettings(), r=s.endReminder;
+  var done=g.endCheck.done, reasons=g10bEndReasons();
+  var reasonFor=function(k){ var x=reasons.filter(function(y){
+    return y.key===k;})[0]; return x?x.text:''; };
+  var backupToday=state.lastBackupAt
+    &&g10bDay(state.lastBackupAt)===g10bDay();
+  var slots=(c.slotsTotal||[]).map(function(t,i){
+    return t?(i+1)+'° liberi '+(t-(c.slotsSpent[i]||0))+'/'+t:'';})
+    .filter(Boolean).join(' · ')||'nessuno slot impostato';
+  var notesLen=String(c.sessionNotes||'').trim().length;
+  var item=function(key,title,detail,buttons){
+    var ok=!!done[key];
+    return '<div class="g10b-check'+(ok?' g10b-done':'')+'">'
+      +'<label class="g10b-check-head"><input type="checkbox" '
+      +'data-g10b-check="'+key+'"'+(ok?' checked':'')+'>'
+      +'<span><strong>'+esc(title)+'</strong></span></label>'
+      +'<p class="small">'+detail+'</p>'
+      +(buttons?'<div class="row">'+buttons+'</div>':'')+'</div>';
+  };
+  var html='<p class="small">Checklist di chiusura per <strong>'
+    +esc(c.name||'Senza nome')+'</strong>: si azzera ogni giorno, '
+    +'le spunte restano su questo personaggio.</p>';
+  html+=item('backup','Backup esportato',
+    'Ultimo backup: '+esc(g10bWhen(state.lastBackupAt))+'.'
+    +(reasonFor('backup')?' <strong>'+esc(reasonFor('backup'))+'</strong>':'')
+    +(backupToday?' Esportato oggi ✓':''),
+    '<button type="button" class="ghost" data-menu="export" '
+    +'data-g10b="backup-export">Esporta backup ora</button>');
+  html+=item('notes','Note / diario di oggi',
+    notesLen?('Note presenti ('+notesLen+' caratteri).'
+      +(g.diarySavedAt?' Diario salvato: '+esc(g10bWhen(g.diarySavedAt))+'.':''))
+      :'<strong>Note di sessione vuote.</strong>',
+    '<button type="button" class="ghost" data-g10b="diary-to-notes">'
+    +'Salva diario nelle note</button>'
+    +'<button type="button" class="ghost" data-g10b="tab" data-arg="diario">'
+    +'Vedi diario</button>');
+  html+='<label class="g10b-field" for="g10b-quick-note">Nota rapida '
+    +'da aggiungere alle note di sessione</label>'
+    +'<textarea class="g10b-textarea" id="g10b-quick-note" rows="2" '
+    +'placeholder="Es. Ci siamo fermati davanti alla porta sigillata…">'
+    +'</textarea><div class="row"><button type="button" class="ghost" '
+    +'data-g10b="quick-note-save">Aggiungi nota con data</button></div>';
+  html+=item('hp','Punti Ferita controllati',
+    'PF '+c.hpCurrent+'/'+c.hpMax
+    +(c.hpTemp?' (+'+c.hpTemp+' temporanei)':'')+'.'
+    +(reasonFor('hp')?' <strong>'+esc(reasonFor('hp'))
+      +' Valuta riposo o cure prima di chiudere.</strong>':''),
+    '<button type="button" class="ghost" data-g10b="open-pf">'
+    +'Apri PF e riposi</button>');
+  html+=item('slots','Slot incantesimo controllati',
+    'Slot: '+esc(slots)+'.',
+    '<button type="button" class="ghost" data-g10b="open-slot">'
+    +'Apri slot</button>');
+  var all=['backup','notes','hp','slots'].every(function(k){return done[k];});
+  html+='<div class="row"><button type="button" class="act" '
+    +'data-g10b="end-complete">'
+    +(all?'Completa fine sessione ✓':'Completa fine sessione')
+    +'</button></div>'
+    +(g.lastEndAt?'<p class="small">Ultima fine sessione completata: '
+      +esc(g10bWhen(g.lastEndAt))+'.</p>':'');
+  html+='<h3>Promemoria automatico</h3>'
+    +'<div class="row"><span class="grow">Avvisami a fine giornata di gioco '
+    +'se backup vecchio, PF bassi o note vuote (una volta al giorno, '
+    +'solo se oggi hai tirato o cambiato PF)</span>'
+    +'<button type="button" class="ghost" data-g10b="reminder-toggle" '
+    +'aria-pressed="'+r.enabled+'">'+(r.enabled?'Attivo ◆':'Spento ◇')
+    +'</button></div>'
+    +'<label class="g10b-field" for="g10b-backup-days">Backup considerato '
+    +'vecchio dopo (giorni)</label>'
+    +'<input class="g10b-input" type="number" id="g10b-backup-days" '
+    +'min="1" max="90" value="'+r.backupDays+'" data-g10b-setting="backupDays">'
+    +'<label class="g10b-field" for="g10b-lowhp">PF bassi sotto il '
+    +'(% dei massimi)</label>'
+    +'<input class="g10b-input" type="number" id="g10b-lowhp" '
+    +'min="0" max="90" value="'+r.lowHpPct+'" data-g10b-setting="lowHpPct">';
+  return html;
+}
+function g10bDiarioHtml(){
+  var c=C(), g=g10bChar(), st=g10bDiaryStats(g);
+  var html='<p class="small">Riepilogo dai tiri e dalle variazioni PF '
+    +'<strong>registrati da quando il diario è attivo</strong> su '
+    +esc(c.name||'Senza nome')
+    +(g.sessionStartedAt?' (dal '+esc(g10bWhen(g.sessionStartedAt))+')':'')
+    +'. Il registro tiri della scheda tiene solo gli ultimi '
+    +(state.rollLog||[]).length+' tiri e senza orari: quelli vecchi '
+    +'non sono ricostruibili.</p>';
+  html+='<div class="g10b-stats">'
+    +'<span>Tiri <strong>'+st.rolls+'</strong></span>'
+    +(st.avg!=null?'<span>Media <strong>'+st.avg.toFixed(1)+'</strong></span>'
+      +'<span>Max <strong>'+st.max+'</strong></span>'
+      +'<span>Min <strong>'+st.min+'</strong></span>':'')
+    +(st.nat20?'<span>20 naturali <strong>'+st.nat20+'</strong></span>':'')
+    +(st.nat1?'<span>1 naturali <strong>'+st.nat1+'</strong></span>':'')
+    +'<span>Danni <strong>'+st.damage+'</strong></span>'
+    +'<span>Cure <strong>'+st.healing+'</strong></span>'
+    +'<span>Slot usati <strong>'+st.slotsUsed+'</strong></span>'
+    +(st.zeroHp?'<span><strong>Sceso a 0 PF</strong></span>':'')
+    +'</div>';
+  html+='<label class="g10b-field" for="g10b-diary-text">Diario '
+    +'(anteprima, modificabile prima di copiarlo)</label>'
+    +'<textarea class="g10b-textarea g10b-diary" id="g10b-diary-text" '
+    +'rows="12">'+esc(g10bDiaryText())+'</textarea>'
+    +'<div class="row">'
+    +'<button type="button" class="act" data-g10b="diary-to-notes">'
+    +'Salva nelle note con data</button>'
+    +'<button type="button" class="ghost" data-g10b="diary-copy">'
+    +'Copia diario</button></div>'
+    +'<div class="row"><button type="button" class="ghost" '
+    +'data-g10b="diary-reset">'
+    +(g10bResetArmed?'Tocca di nuovo: azzera registrazione e riparti da ora'
+      :'Nuova sessione: azzera registrazione')
+    +'</button></div>'
+    +'<p class="small">L’azzeramento cancella solo tiri/eventi del '
+    +'diario, non personaggi, note o registro tiri.</p>';
+  return html;
+}
+function g10bOpen(section){
+  if(section===3||section==='3') section='gesti';
+  if(section===4||section==='4') section='fine';
+  if(section===5||section==='5') section='diario';
+  if(['gesti','fine','diario'].indexOf(section)>=0) g10bSection=section;
+  g10bObserve();
+  var titles={gesti:'Scorciatoie gesti',fine:'Fine sessione',
+    diario:'Diario di sessione'};
+  var body=g10bSection==='gesti'?g10bGesturesHtml()
+    :g10bSection==='fine'?g10bFineHtml():g10bDiarioHtml();
+  showDialog('<div class="g10b-wrap"><h2>'+titles[g10bSection]+'</h2>'
+    +g10bTabs()+body
+    +'<div class="row"><button type="button" class="act" '
+    +'data-g10b="close">Chiudi</button></div></div>');
+}
+
+/* ---------- Eventi dialogo/banner (delegati, una volta sola) ---------- */
+document.addEventListener('click',function(e){
+  var b=e.target.closest&&e.target.closest('[data-g10b]');
+  if(!b) return;
+  var act=b.dataset.g10b, arg=b.dataset.arg;
+  if(act==='tab'){ g10bResetArmed=false; g10bOpen(arg); }
+  else if(act==='close'){ closeDialog(false); }
+  else if(act==='open'){ g10bOpen(arg); }
+  else if(act==='gestures-toggle'){
+    var g=g10bSettings().gestures; g.enabled=!g.enabled;
+    g10bPersist(); g10bOpen('gesti');
+    g10bToast(g.enabled?'Scorciatoie gesti attive.':'Scorciatoie gesti spente.');
+  }
+  else if(act==='gestures-reset'){
+    var gg=g10bSettings().gestures;
+    Object.keys(G10B_DEFAULTS).forEach(function(k){ gg[k]=G10B_DEFAULTS[k]; });
+    gg.enabled=true; g10bPersist(); g10bOpen('gesti');
+  }
+  else if(act==='gesture-test'){
+    g10bRunAction(g10bSettings().gestures[arg]);
+  }
+  else if(act==='reminder-toggle'){
+    var r=g10bSettings().endReminder; r.enabled=!r.enabled;
+    if(!r.enabled) g10bCloseBanner();
+    g10bPersist(); g10bOpen('fine');
+  }
+  else if(act==='backup-export'){
+    /* L’export vero lo fa il gestore base [data-menu=export]:
+       qui si segna solo la spunta e si riapre aggiornata. */
+    setTimeout(function(){
+      var g2=g10bChar();
+      if(state.lastBackupAt&&g10bDay(state.lastBackupAt)===g10bDay())
+        g2.endCheck.done.backup=true;
+      save(); g10bOpen('fine');
+    },350);
+  }
+  else if(act==='quick-note-save'){
+    var ta=$('g10b-quick-note'), v=ta?ta.value.trim():'';
+    if(!v){ g10bToast('Scrivi prima la nota rapida.'); return; }
+    var c=C(), cur=String(c.sessionNotes||'');
+    var next=(cur?cur.replace(/\n*$/,'\n'):'')
+      +'— '+new Date().toLocaleString('it-IT')+' — '+v+'\n';
+    if(next.length>30000){ g10bToast('Note quasi piene: nota non aggiunta.'); return; }
+    g10bSafe(function(){ if(typeof pushUndoOnce==='function')
+      pushUndoOnce('note di sessione'); });
+    if(typeof update==='function')
+      update(function(ch){ ch.sessionNotes=next; });
+    else { c.sessionNotes=next; save(true); }
+    g10bChar().endCheck.done.notes=true; save(true);
+    g10bToast('Nota aggiunta alle note di sessione.');
+    g10bOpen('fine');
+  }
+  else if(act==='open-pf'||act==='open-slot'){
+    var c2=C(), id='pf';
+    if(act==='open-slot'){
+      var lv=(c2.slotsTotal||[]).findIndex(function(t){return t>0;});
+      if(lv<0){ g10bToast('Nessuno slot impostato per questo personaggio.'); return; }
+      id='slot-'+(lv+1);
+    }
+    closeDialog(false,{keepHistory:true,keepFocus:true,keepInert:true});
+    if(typeof openSheet==='function') openSheet(id);
+  }
+  else if(act==='diary-to-notes'){
+    if(g10bSaveDiaryToNotes()) g10bOpen(g10bSection);
+  }
+  else if(act==='diary-copy'){
+    var ta2=$('g10b-diary-text');
+    var text=ta2?ta2.value:g10bDiaryText();
+    var done=function(){ g10bToast('Diario copiato.'); };
+    if(navigator.clipboard&&navigator.clipboard.writeText)
+      navigator.clipboard.writeText(text).then(done,function(){
+        if(ta2){ ta2.focus(); ta2.select(); }
+        g10bToast('Copia non riuscita: testo selezionato, copia a mano.');
+      });
+    else if(ta2){ ta2.focus(); ta2.select();
+      g10bToast('Testo selezionato: copialo a mano.'); }
+  }
+  else if(act==='diary-reset'){
+    if(!g10bResetArmed){ g10bResetArmed=true; g10bOpen('diario'); return; }
+    g10bResetArmed=false;
+    var g3=g10bChar();
+    g3.rolls=[]; g3.hpEvents=[]; g3.sessionStartedAt=Date.now();
+    g10bBase=g10bSnapshot(); save(true);
+    g10bToast('Diario azzerato: registrazione ripartita da ora.');
+    g10bOpen('diario');
+  }
+  else if(act==='end-complete'){
+    var g4=g10bChar(), done4=g4.endCheck.done;
+    var missing=['backup','notes','hp','slots']
+      .filter(function(k){return !done4[k];});
+    if(missing.length){
+      var names={backup:'backup',notes:'note/diario',hp:'PF',slots:'slot'};
+      g10bToast('Manca ancora: '+missing.map(function(k){
+        return names[k];}).join(', ')+'. Spunta le voci fatte.');
+      return;
+    }
+    g4.lastEndAt=Date.now(); save(true); g10bCloseBanner();
+    closeDialog(false);
+    g10bToast('Fine sessione completata. Buon riposo, '
+      +(C().name||'avventuriero')+'!');
+  }
+  else if(act==='banner-open'){ g10bCloseBanner(); g10bOpen('fine'); }
+  else if(act==='banner-snooze'){
+    g10bSettings().endReminder.snoozedUntil=Date.now()+2*3600*1000;
+    g10bSettings().endReminder.lastPromptDay='';
+    save(); g10bCloseBanner();
+    g10bToast('Promemoria rimandato di 2 ore.');
+  }
+  else if(act==='banner-close'){ g10bCloseBanner(); }
+});
+document.addEventListener('change',function(e){
+  var t=e.target; if(!t||!t.dataset) return;
+  if(t.dataset.g10bGesture){
+    g10bSettings().gestures[t.dataset.g10bGesture]=t.value;
+    g10bPersist(); g10bOpen('gesti');
+    var label=G10B_ACTIONS.filter(function(a){return a[0]===t.value;})[0];
+    g10bToast('Gesto assegnato: '+(label?label[1]:t.value)+'.');
+  }else if(t.dataset.g10bCheck){
+    g10bChar().endCheck.done[t.dataset.g10bCheck]=!!t.checked;
+    save(); g10bOpen('fine');
+  }else if(t.dataset.g10bSetting){
+    var r=g10bSettings().endReminder;
+    r[t.dataset.g10bSetting]=g10bNum(t.value,r[t.dataset.g10bSetting]);
+    g10bPersist(); g10bOpen('fine');
+  }
+});
+
+/* ---------- Ingressi nei dialoghi esistenti ---------- */
+function g10bInject(){
+  var dlg=$('dialog'); if(!dlg||dlg.hidden) return;
+  if(dlg.querySelector('[data-g10b-inject]')) return;
+  var h2=dlg.querySelector('h2'); if(!h2) return;
+  var title=h2.textContent.trim();
+  if(title!=='Strumenti e aggiunte'&&title!=='Personaggi') return;
+  var sec=document.createElement('div');
+  sec.dataset.g10bInject='1';
+  sec.innerHTML='<h3>Gesti, fine sessione e diario</h3><div class="row">'
+    +'<button type="button" class="ghost" data-g10b="open" data-arg="gesti">'
+    +'Scorciatoie gesti</button>'
+    +'<button type="button" class="ghost" data-g10b="open" data-arg="fine">'
+    +'Fine sessione</button>'
+    +'<button type="button" class="ghost" data-g10b="open" data-arg="diario">'
+    +'Diario di sessione</button></div>';
+  var closeRow=[].slice.call(dlg.querySelectorAll('.row')).filter(
+    function(r){ return r.querySelector('[onclick*="closeDialog"]'); })[0];
+  if(closeRow) dlg.insertBefore(sec,closeRow); else dlg.appendChild(sec);
+}
+function g10bInit(){
+  g10bSettings(); g10bChar();
+  g10bBase=g10bSnapshot();
+  var g=g10bChar();
+  if(g&&!g.sessionStartedAt){ g.sessionStartedAt=Date.now(); save(); }
+  var dlg=$('dialog');
+  if(dlg&&window.MutationObserver)
+    new MutationObserver(function(){ g10bSafe(g10bInject); })
+      .observe(dlg,{childList:true});
+  /* Promemoria: controllo ritardato e poi ogni 30 minuti. */
+  setTimeout(function(){ g10bSafe(g10bMaybeRemind); },9000);
+  setInterval(function(){ g10bSafe(g10bMaybeRemind); },30*60*1000);
+}
+window.__g10b={open:g10bOpen,
+  settings:function(){return g10bSettings();},
+  diaryText:g10bDiaryText,stats:function(){return g10bDiaryStats(g10bChar());},
+  endReasons:g10bEndReasons,observe:g10bObserve};
+if(document.readyState==='loading')
+  document.addEventListener('DOMContentLoaded',function(){
+    setTimeout(g10bInit,0); });
+else setTimeout(g10bInit,0);
+})();
+
+/* Giro10 modulo c */
+/* ============================================================
+   Giro 10 · Modulo C — proposte 6, 7, 8, 9
+   6 Oggetti magici (sintonia max 3, cariche, ricarica)
+   7 Famiglio / compagnia (mini-scheda, danni e cure)
+   8 Forma selvatica / evocazioni rapide (PF forma separati)
+   9 Multiclase leggero (slot combinati, patto separato)
+
+   Integrazione: incollare in fondo a web/app.js (dopo il giro15)
+   e c.css in fondo a web/app.css. Nessuna modifica alla base.
+   Globali usati (verificati sulla base giro15): state, C(),
+   $ (getElementById), esc, save, showDialog, closeDialog,
+   showToast; renderLabels/charVersion solo se presenti.
+   Campi personaggio usati: name, clazz (NON class), level,
+   armorClass, hpCurrent/hpMax/hpTemp, slotsTotal[9],
+   slotsSpent[9], attunement (testo, 3 righe sulla scheda).
+   Persistenza: character.vaiTuttoB.giro10 (incluso in backup
+   e sync dal contenitore esistente; sanitizeCharacter lo
+   conserva intero se <= 400 KB).
+   ATTENZIONE integratore: vtBSanitizeCharExtras() scarta le
+   chiavi sconosciute e vtBHydrate() (apertura pannello vtB)
+   sostituisce vaiTuttoB: giro10 (come giro15) andrebbe perso.
+   Qui sotto uno specchio localStorage di recupero; la cura
+   vera e' far conservare giro10/giro15 a quel sanitize.
+   Entrata: window.__g10c.open(sezione?) con sezione in
+   'oggetti'|'famiglio'|'forme'|'multiclase' (default oggetti).
+   __g10c.calc(rows) espone il calcolo slot (test/riuso).
+   ============================================================ */
+(function(){
+'use strict';
+
+/* ---------- utilita' ---------- */
+const g10cClamp=(v,min,max,def)=>{
+  v=Math.round(+v);
+  return Number.isFinite(v)?Math.max(min,Math.min(max,v)):def;
+};
+const g10cStr=(v,cap)=>typeof v==='string'?v.slice(0,cap||300):'';
+const g10cId=p=>p+'-'+Date.now().toString(36)
+  +Math.random().toString(36).slice(2,7);
+const g10cVal=id=>{ const el=$(id); return el?el.value:''; };
+const g10cNum=id=>g10cClamp(g10cVal(id),0,9999,0);
+function g10cRefreshSheet(){
+  try{ if(typeof charVersion!=='undefined') charVersion++; }catch(e){}
+  try{ if(typeof renderLabels==='function') renderLabels(); }catch(e){}
+}
+
+/* ---------- dati: character.vaiTuttoB.giro10 ---------- */
+const G10C_MIRROR='scheda-g10c-mirror-v1';
+let g10cSection='oggetti', g10cEditId=null, g10cConfirmId=null;
+let g10cAmt=1, g10cWarn='';
+
+function g10cBlank(){
+  return {items:[],companions:[],forms:[],activeForm:null,classes:[]};
+}
+function g10cSanItem(r){
+  if(!r||typeof r!=='object')return null;
+  const max=g10cClamp(r.chargesMax,0,999,0);
+  return {id:g10cStr(r.id,60)||g10cId('ogg'),
+    name:g10cStr(r.name,120), attune:!!r.attune, attuned:!!r.attuned,
+    chargesMax:max, charges:g10cClamp(r.charges,0,max,max),
+    recharge:['alba','breve','lungo'].includes(r.recharge)
+      ?r.recharge:'nessuna',
+    rechargeAmt:g10cClamp(r.rechargeAmt,0,999,0),
+    notes:g10cStr(r.notes,500)};
+}
+function g10cSanComp(r){
+  if(!r||typeof r!=='object')return null;
+  const max=g10cClamp(r.hpMax,1,9999,1);
+  return {id:g10cStr(r.id,60)||g10cId('fam'),
+    name:g10cStr(r.name,120), type:g10cStr(r.type,120),
+    ac:g10cClamp(r.ac,0,40,10), hpMax:max,
+    hp:g10cClamp(r.hp,0,max,max), speed:g10cStr(r.speed,60),
+    attacks:g10cStr(r.attacks,500), notes:g10cStr(r.notes,500)};
+}
+function g10cSanForm(r){
+  if(!r||typeof r!=='object')return null;
+  return {id:g10cStr(r.id,60)||g10cId('frm'),
+    name:g10cStr(r.name,120), hpMax:g10cClamp(r.hpMax,1,9999,1),
+    ac:g10cClamp(r.ac,0,40,10), speed:g10cStr(r.speed,60),
+    attacks:g10cStr(r.attacks,500), notes:g10cStr(r.notes,500)};
+}
+const G10C_TYPES=['full','half','halfup','third','pact','none'];
+function g10cSanClass(r){
+  if(!r||typeof r!=='object')return null;
+  return {name:g10cStr(r.name,60),
+    level:g10cClamp(r.level,1,20,1),
+    type:G10C_TYPES.includes(r.type)?r.type:'none'};
+}
+function g10cSanitize(raw){
+  const g=g10cBlank();
+  if(!raw||typeof raw!=='object')return g;
+  g.items=(Array.isArray(raw.items)?raw.items:[])
+    .slice(0,60).map(g10cSanItem).filter(x=>x&&x.name);
+  g.companions=(Array.isArray(raw.companions)?raw.companions:[])
+    .slice(0,20).map(g10cSanComp).filter(x=>x&&x.name);
+  g.forms=(Array.isArray(raw.forms)?raw.forms:[])
+    .slice(0,40).map(g10cSanForm).filter(x=>x&&x.name);
+  g.classes=(Array.isArray(raw.classes)?raw.classes:[])
+    .slice(0,6).map(g10cSanClass).filter(Boolean);
+  const af=raw.activeForm;
+  if(af&&typeof af==='object'&&g.forms.some(f=>f.id===af.formId)){
+    const form=g.forms.find(f=>f.id===af.formId);
+    g.activeForm={formId:af.formId,
+      hp:g10cClamp(af.hp,0,form.hpMax,form.hpMax),
+      overflow:g10cClamp(af.overflow,0,9999,0)};
+  }
+  return g;
+}
+function g10cMirrorKey(c){
+  return state.active+'|'+String(c.name||'').trim().toLowerCase();
+}
+function g10cMirrorRead(){
+  try{ return JSON.parse(localStorage.getItem(G10C_MIRROR))||{}; }
+  catch(e){ return {}; }
+}
+function g10cData(){
+  const c=C();
+  if(!c.vaiTuttoB||typeof c.vaiTuttoB!=='object')c.vaiTuttoB={};
+  if(!c.vaiTuttoB.giro10||typeof c.vaiTuttoB.giro10!=='object'){
+    /* Recupero specchio: vtBHydrate puo' aver scartato giro10.
+       Ripristina solo se manca del tutto (mai sopra dati presenti:
+       svuotare le liste lascia l'oggetto, niente resurrezioni). */
+    const m=g10cMirrorRead()[g10cMirrorKey(c)];
+    c.vaiTuttoB.giro10=g10cSanitize(m);
+  }else{
+    c.vaiTuttoB.giro10=g10cSanitize(c.vaiTuttoB.giro10);
+  }
+  return c.vaiTuttoB.giro10;
+}
+function g10cPersist(sheetChanged){
+  const c=C(), g=c.vaiTuttoB.giro10;
+  try{
+    const all=g10cMirrorRead();
+    all[g10cMirrorKey(c)]=g;
+    localStorage.setItem(G10C_MIRROR,JSON.stringify(all));
+  }catch(e){/* quota: resta il salvataggio principale */}
+  save();
+  if(sheetChanged)g10cRefreshSheet();
+}
+
+/* ---------- 9. Multiclase: calcolo slot (puro, testabile) ----
+   Tabella incantatore combinato (livello incantatore 1-20,
+   slot di livello 1-9). Tipi dichiarati per classe:
+   full = intero (Mago, Chierico, Druido, Bardo, Stregone),
+   half = meta' arrotondata giu' (Paladino, Ranger),
+   halfup = meta' arrotondata su (Artefice),
+   third = un terzo giu' (Cavaliere Mistico, Mistificatore),
+   pact = Magia del Patto (Warlock), SEMPRE separata,
+   none = non incantatore.
+   Con una sola classe incantatrice vale la sua progressione
+   (es. Paladino 5 da solo: 4+2, non il combinato 3).        */
+const G10C_TABLE=[
+  null,
+  [2,0,0,0,0,0,0,0,0],[3,0,0,0,0,0,0,0,0],[4,2,0,0,0,0,0,0,0],
+  [4,3,0,0,0,0,0,0,0],[4,3,2,0,0,0,0,0,0],[4,3,3,0,0,0,0,0,0],
+  [4,3,3,1,0,0,0,0,0],[4,3,3,2,0,0,0,0,0],[4,3,3,3,1,0,0,0,0],
+  [4,3,3,3,2,0,0,0,0],[4,3,3,3,2,1,0,0,0],[4,3,3,3,2,1,0,0,0],
+  [4,3,3,3,2,1,1,0,0],[4,3,3,3,2,1,1,0,0],[4,3,3,3,2,1,1,1,0],
+  [4,3,3,3,2,1,1,1,0],[4,3,3,3,2,1,1,1,1],[4,3,3,3,3,1,1,1,1],
+  [4,3,3,3,3,2,1,1,1],[4,3,3,3,3,2,2,1,1]];
+const G10C_CAPS=[4,3,3,3,3,2,2,1,1]; /* stessi tetti della base */
+function g10cPactSlots(warlockLevel){
+  const l=g10cClamp(warlockLevel,0,20,0);
+  if(!l)return {count:0,level:0};
+  const level=l>=9?5:l>=7?4:l>=5?3:l>=3?2:1;
+  const count=l>=17?4:l>=11?3:l>=2?2:1;
+  return {count,level};
+}
+function g10cCalc(rawRows){
+  const rows=(Array.isArray(rawRows)?rawRows:[])
+    .map(g10cSanClass).filter(Boolean);
+  const total=rows.reduce((a,r)=>a+r.level,0);
+  const casters=rows.filter(r=>['full','half','halfup','third']
+    .includes(r.type));
+  const pactLevel=rows.filter(r=>r.type==='pact')
+    .reduce((a,r)=>a+r.level,0);
+  let casterLevel=0, single=false;
+  if(casters.length===1){
+    single=true;
+    const r=casters[0];
+    casterLevel=r.type==='full'?r.level
+      :r.type==='third'?(r.level<3?0:Math.ceil(r.level/3))
+      :Math.ceil(r.level/2); /* half e halfup da soli: stessa tabella */
+  }else{
+    casterLevel=casters.reduce((a,r)=>a+(
+      r.type==='full'?r.level
+      :r.type==='half'?Math.floor(r.level/2)
+      :r.type==='halfup'?Math.ceil(r.level/2)
+      :Math.floor(r.level/3)),0);
+  }
+  const slots=casterLevel>0
+    ?G10C_TABLE[Math.min(20,casterLevel)].slice()
+    :Array(9).fill(0);
+  return {rows,total,casterLevel,single,slots,
+    pact:g10cPactSlots(pactLevel),pactLevel};
+}
+
+/* ---------- interfaccia: cornice e sezioni ---------- */
+const G10C_TABS=[['oggetti','Oggetti magici'],['famiglio','Famiglio'],
+  ['forme','Forme'],['multiclase','Multiclase']];
+function g10cBtn(act,label,arg,cls){
+  return '<button type="button" class="'+(cls||'ghost')
+    +'" data-g10c="'+act+'"'
+    +(arg!=null?' data-arg="'+esc(arg)+'"':'')+'>'+label+'</button>';
+}
+function g10cDelBtn(id){
+  return g10cConfirmId===id
+    ?g10cBtn('del-confirm','Confermi eliminazione?',id,'act')
+    :g10cBtn('del','Elimina',id);
+}
+function g10cHpBar(hp,max){
+  const pct=max>0?Math.round(100*hp/max):0;
+  return '<div class="g10c-bar" role="img" aria-label="PF '+hp+' di '
+    +max+'"><span style="width:'+pct+'%"></span></div>';
+}
+function g10cAmtRow(label){
+  return '<div class="row g10c-amt"><label for="g10c-amt">'+label
+    +'</label><input type="number" id="g10c-amt" inputmode="numeric"'
+    +' min="0" max="9999" value="'+g10cAmt+'"></div>';
+}
+function g10cReadAmt(){
+  g10cAmt=Math.max(0,g10cNum('g10c-amt'));
+  return g10cAmt;
+}
+function g10cOpen(section){
+  if(G10C_TABS.some(t=>t[0]===section))g10cSection=section;
+  g10cEditId=null; g10cConfirmId=null; g10cWarn='';
+  g10cRender();
+}
+function g10cRender(){
+  const c=C(), g=g10cData();
+  const body=g10cSection==='oggetti'?g10cItemsHtml(c,g)
+    :g10cSection==='famiglio'?g10cCompHtml(c,g)
+    :g10cSection==='forme'?g10cFormsHtml(c,g)
+    :g10cMultiHtml(c,g);
+  showDialog('<h2>Oggetti, compagni, forme e multiclase</h2>'
+    +'<p class="small">'+esc(c.name||'Senza nome')+' · '
+    +esc(c.clazz||'classe da definire')+' '+c.level+'° livello</p>'
+    +'<div class="row g10c-tabs" role="tablist">'
+    +G10C_TABS.map(t=>'<button type="button" role="tab"'
+      +' aria-selected="'+(g10cSection===t[0])+'" class="ghost'
+      +(g10cSection===t[0]?' g10c-on':'')+'" data-g10c="tab"'
+      +' data-arg="'+t[0]+'">'+t[1]+'</button>').join('')
+    +'</div>'
+    +(g10cWarn?'<p class="g10c-warn" role="alert">'
+      +esc(g10cWarn)+'</p>':'')
+    +body
+    +'<div class="row"><button type="button" class="act"'
+    +' onclick="closeDialog(false)">Chiudi</button></div>');
+}
+
+/* ---------- 6. Oggetti magici ---------- */
+const G10C_RECHARGE={alba:"all'alba",breve:'a riposo breve',
+  lungo:'a riposo lungo',nessuna:'nessuna ricarica'};
+function g10cAttuned(g){ return g.items.filter(i=>i.attuned); }
+function g10cSyncAttunement(c,g){
+  /* Le 3 righe Sintonia della scheda seguono gli oggetti in
+     sintonia (oltre la terza la scheda non le mostra). */
+  c.attunement=g10cAttuned(g).map(i=>i.name).join('\n');
+}
+function g10cItemsHtml(c,g){
+  const att=g10cAttuned(g);
+  const edit=g.items.find(i=>i.id===g10cEditId)||null;
+  const list=g.items.length?g.items.map(i=>{
+    const pips=i.chargesMax>0&&i.chargesMax<=20
+      ?'<span class="g10c-pips" aria-hidden="true">'
+        +'●'.repeat(i.charges)+'○'.repeat(i.chargesMax-i.charges)
+        +'</span> ':'';
+    return '<div class="g10c-card"><div class="row">'
+      +'<strong class="grow">'+esc(i.name)+'</strong>'
+      +(i.attuned?'<span class="g10c-badge">in sintonia ◆</span>'
+        :i.attune?'<span class="g10c-badge g10c-dim">richiede sintonia</span>':'')
+      +'</div>'
+      +(i.chargesMax>0?'<p class="small">'+pips+'Cariche '
+        +i.charges+'/'+i.chargesMax+' · ricarica '
+        +G10C_RECHARGE[i.recharge]
+        +(i.rechargeAmt?' (+'+i.rechargeAmt+')':' (tutte)')+'</p>':'')
+      +(i.notes?'<p class="small">'+esc(i.notes)+'</p>':'')
+      +'<div class="row">'
+      +(i.attune?g10cBtn('attune',i.attuned
+          ?'Interrompi sintonia':'Entra in sintonia',i.id):'')
+      +(i.chargesMax>0?g10cBtn('charge-use','Usa 1 carica',i.id,
+          i.charges>0?'act':'ghost')
+        +g10cBtn('charge-plus','+1',i.id)
+        +g10cBtn('charge-minus','−1',i.id):'')
+      +g10cBtn('edit','Modifica',i.id)+g10cDelBtn(i.id)
+      +'</div></div>';
+  }).join(''):'<p role="status">Nessun oggetto magico salvato. '
+    +'Aggiungilo qui sotto.</p>';
+  const f=edit||{name:'',attune:false,chargesMax:0,recharge:'alba',
+    rechargeAmt:0,notes:''};
+  return '<h3>Oggetti magici</h3>'
+    +'<p class="small">In sintonia: <strong>'+att.length+'/3</strong>'
+    +(att.length>3?' — oltre il limite consueto (eccezione segnata).':'')
+    +' I nomi in sintonia vengono scritti anche nelle righe '
+    +'Sintonia della scheda.</p>'
+    +list
+    +'<div class="row"><span class="grow small">Recupera cariche:</span>'
+    +g10cBtn('recharge','Alba','alba')
+    +g10cBtn('recharge','Riposo breve','breve')
+    +g10cBtn('recharge','Riposo lungo','lungo')+'</div>'
+    +'<h3>'+(edit?'Modifica oggetto':'Nuovo oggetto')+'</h3>'
+    +'<div class="g10c-form">'
+    +'<label>Nome<input type="text" id="g10c-i-name" value="'
+    +esc(f.name)+'" placeholder="Es. Bacchetta dei fulmini"></label>'
+    +'<label class="g10c-check"><input type="checkbox"'
+    +' id="g10c-i-attune"'+(f.attune?' checked':'')
+    +'> Richiede sintonia</label>'
+    +'<label>Cariche massime (0 = nessuna)'
+    +'<input type="number" id="g10c-i-max" inputmode="numeric"'
+    +' min="0" max="999" value="'+f.chargesMax+'"></label>'
+    +'<label>Ricarica<select id="g10c-i-recharge">'
+    +Object.keys(G10C_RECHARGE).map(k=>'<option value="'+k+'"'
+      +(f.recharge===k?' selected':'')+'>'
+      +G10C_RECHARGE[k]+'</option>').join('')+'</select></label>'
+    +'<label>Cariche recuperate (0 = tutte)'
+    +'<input type="number" id="g10c-i-amt" inputmode="numeric"'
+    +' min="0" max="999" value="'+f.rechargeAmt+'"></label>'
+    +'<label>Note<input type="text" id="g10c-i-notes" value="'
+    +esc(f.notes)+'" placeholder="Effetto, CD, rarita…"></label>'
+    +'</div><div class="row">'
+    +g10cBtn('item-save',edit?'Salva modifiche':'Aggiungi oggetto',
+      null,'act')
+    +(edit?g10cBtn('edit-cancel','Annulla modifica'):'')
+    +'</div>';
+}
+
+/* ---------- 7. Famiglio / compagnia ---------- */
+function g10cCompHtml(c,g){
+  const edit=g.companions.find(x=>x.id===g10cEditId)||null;
+  const list=g.companions.length?g.companions.map(x=>
+    '<div class="g10c-card"><div class="row">'
+    +'<strong class="grow">'+esc(x.name)
+    +(x.type?' <span class="g10c-dim">· '+esc(x.type)+'</span>':'')
+    +'</strong>'
+    +(x.hp<=0?'<span class="g10c-badge g10c-bad">a terra</span>':'')
+    +'</div>'
+    +'<p class="small">CA '+x.ac+' · PF <strong>'+x.hp+'/'+x.hpMax
+    +'</strong>'+(x.speed?' · velocita '+esc(x.speed):'')+'</p>'
+    +g10cHpBar(x.hp,x.hpMax)
+    +(x.attacks?'<p class="small">Attacchi: '+esc(x.attacks)+'</p>':'')
+    +(x.notes?'<p class="small">'+esc(x.notes)+'</p>':'')
+    +'<div class="row">'
+    +g10cBtn('comp-dmg','Danni',x.id,'act')
+    +g10cBtn('comp-heal','Cura',x.id)
+    +g10cBtn('comp-full','PF pieni',x.id)
+    +g10cBtn('edit','Modifica',x.id)+g10cDelBtn(x.id)
+    +'</div></div>').join('')
+    :'<p role="status">Nessun famiglio o compagno salvato.</p>';
+  const f=edit||{name:'',type:'',ac:10,hpMax:1,speed:'',
+    attacks:'',notes:''};
+  return '<h3>Famiglio e compagnia</h3>'
+    +'<p class="small">Mini-scheda con PF propri, separati da '
+    +'quelli del personaggio ('+c.hpCurrent+'/'+c.hpMax+').</p>'
+    +g10cAmtRow('Danni / cure da applicare')
+    +list
+    +'<h3>'+(edit?'Modifica compagno':'Nuovo compagno')+'</h3>'
+    +'<div class="g10c-form">'
+    +'<label>Nome<input type="text" id="g10c-p-name" value="'
+    +esc(f.name)+'" placeholder="Es. Gufo, Cavallo, Lupo"></label>'
+    +'<label>Tipo<input type="text" id="g10c-p-type" value="'
+    +esc(f.type)+'" placeholder="Famiglio, cavalcatura, evocato…"></label>'
+    +'<label>CA<input type="number" id="g10c-p-ac"'
+    +' inputmode="numeric" min="0" max="40" value="'+f.ac+'"></label>'
+    +'<label>PF massimi<input type="number" id="g10c-p-hpmax"'
+    +' inputmode="numeric" min="1" max="9999" value="'+f.hpMax+'"></label>'
+    +'<label>Velocita<input type="text" id="g10c-p-speed" value="'
+    +esc(f.speed)+'" placeholder="Es. 12 m, volo 18 m"></label>'
+    +'<label>Attacchi<input type="text" id="g10c-p-attacks" value="'
+    +esc(f.attacks)+'" placeholder="Es. Becco +3, 1d4+1"></label>'
+    +'<label>Note<input type="text" id="g10c-p-notes" value="'
+    +esc(f.notes)+'"></label>'
+    +'</div><div class="row">'
+    +g10cBtn('comp-save',edit?'Salva modifiche':'Aggiungi compagno',
+      null,'act')
+    +(edit?g10cBtn('edit-cancel','Annulla modifica'):'')
+    +'</div>';
+}
+
+/* ---------- 8. Forma selvatica / evocazioni ---------- */
+function g10cFormsHtml(c,g){
+  const edit=g.forms.find(x=>x.id===g10cEditId)||null;
+  const af=g.activeForm;
+  const active=af?g.forms.find(x=>x.id===af.formId):null;
+  let head='<h3>Forma selvatica ed evocazioni rapide</h3>'
+    +'<p class="small">I PF della forma sono separati dai tuoi '
+    +'('+c.hpCurrent+'/'+c.hpMax+'): i danni colpiscono prima la '
+    +'forma; a 0 PF la forma termina e l\'eccesso puo passare a te.</p>';
+  if(active){
+    head+='<div class="g10c-card g10c-active"><div class="row">'
+      +'<strong class="grow">Forma attiva: '+esc(active.name)
+      +'</strong><span class="g10c-badge">CA '+active.ac+'</span></div>'
+      +'<p class="small">PF forma <strong>'+af.hp+'/'+active.hpMax
+      +'</strong>'+(active.speed?' · velocita '+esc(active.speed):'')
+      +(active.attacks?' · '+esc(active.attacks):'')+'</p>'
+      +g10cHpBar(af.hp,active.hpMax)
+      +(af.overflow>0?'<p class="g10c-warn">Forma a 0 PF: eccesso '
+        +af.overflow+' danni da applicare al personaggio.</p>'
+        +'<div class="row">'
+        +g10cBtn('form-overflow','Applica eccesso a me e termina',
+          null,'act')
+        +g10cBtn('form-end','Termina senza eccesso')+'</div>'
+        :'<div class="row">'
+        +g10cBtn('form-dmg','Danni alla forma',null,'act')
+        +g10cBtn('form-heal','Cura forma')
+        +g10cBtn('form-end','Termina forma')+'</div>')
+      +'</div>'+g10cAmtRow('Danni / cure alla forma');
+  }
+  const list=g.forms.length?g.forms.map(x=>
+    '<div class="g10c-card"><div class="row">'
+    +'<strong class="grow">'+esc(x.name)+'</strong>'
+    +'<span class="small">CA '+x.ac+' · PF '+x.hpMax
+    +(x.speed?' · '+esc(x.speed):'')+'</span></div>'
+    +(x.attacks?'<p class="small">Attacchi: '+esc(x.attacks)+'</p>':'')
+    +(x.notes?'<p class="small">'+esc(x.notes)+'</p>':'')
+    +'<div class="row">'
+    +(af&&af.formId===x.id
+      ?'<span class="g10c-badge">attiva ora</span>'
+      :g10cBtn('form-start','Assumi forma',x.id,'act'))
+    +g10cBtn('edit','Modifica',x.id)+g10cDelBtn(x.id)
+    +'</div></div>').join('')
+    :'<p role="status">Nessuna forma salvata. Aggiungila qui sotto '
+      +'(orso, lupo, elemento evocato…).</p>';
+  const f=edit||{name:'',ac:10,hpMax:1,speed:'',attacks:'',notes:''};
+  return head+list
+    +'<h3>'+(edit?'Modifica forma':'Nuova forma')+'</h3>'
+    +'<div class="g10c-form">'
+    +'<label>Nome<input type="text" id="g10c-f-name" value="'
+    +esc(f.name)+'" placeholder="Es. Orso bruno"></label>'
+    +'<label>CA<input type="number" id="g10c-f-ac"'
+    +' inputmode="numeric" min="0" max="40" value="'+f.ac+'"></label>'
+    +'<label>PF della forma<input type="number" id="g10c-f-hpmax"'
+    +' inputmode="numeric" min="1" max="9999" value="'+f.hpMax+'"></label>'
+    +'<label>Velocita<input type="text" id="g10c-f-speed" value="'
+    +esc(f.speed)+'"></label>'
+    +'<label>Attacchi<input type="text" id="g10c-f-attacks" value="'
+    +esc(f.attacks)+'" placeholder="Es. Morso +5, 1d8+4"></label>'
+    +'<label>Note<input type="text" id="g10c-f-notes" value="'
+    +esc(f.notes)+'"></label>'
+    +'</div><div class="row">'
+    +g10cBtn('form-save',edit?'Salva modifiche':'Aggiungi forma',
+      null,'act')
+    +(edit?g10cBtn('edit-cancel','Annulla modifica'):'')
+    +'</div>';
+}
+
+/* ---------- 9. Multiclase leggero ---------- */
+const G10C_TYPE_LABEL={full:'Incantatore intero',
+  half:"Meta (giu) · Paladino/Ranger",
+  halfup:'Meta (su) · Artefice',
+  third:'Un terzo · Cav. Mistico/Mistificatore',
+  pact:'Patto · Warlock (separato)',none:'Non incantatore'};
+function g10cSeedClasses(c,g){
+  if(!g.classes.length)
+    g.classes=[{name:g10cStr(c.clazz,60),level:c.level||1,
+      type:'full'}];
+  return g.classes;
+}
+function g10cCollectClasses(){
+  const rows=[];
+  document.querySelectorAll('[data-g10c-row]').forEach(el=>{
+    const i=el.getAttribute('data-g10c-row');
+    rows.push({name:g10cVal('g10c-m-name-'+i),
+      level:g10cClamp(g10cVal('g10c-m-level-'+i),1,20,1),
+      type:g10cVal('g10c-m-type-'+i)||'none'});
+  });
+  return rows.map(g10cSanClass).filter(Boolean);
+}
+function g10cSlotsText(slots){
+  const parts=slots.map((n,i)=>n?n+' di '+ (i+1)+'°':'')
+    .filter(Boolean);
+  return parts.length?parts.join(' · '):'nessuno slot';
+}
+function g10cMultiHtml(c,g){
+  const rows=g10cSeedClasses(c,g);
+  const r=g10cCalc(rows);
+  const pactOnly=r.pact.count>0&&r.casterLevel===0;
+  return '<h3>Multiclase leggero</h3>'
+    +'<p class="small">Classi e livelli: gli slot combinati '
+    +'seguono la tabella dell\'incantatore multiclasse '
+    +'(intero + meta Paladino/Ranger giu + meta Artefice su '
+    +'+ un terzo Cavaliere Mistico/Mistificatore giu). '
+    +'Gli slot del Patto (Warlock) restano <strong>separati</strong> '
+    +'e non si sommano: ricaricano a riposo breve.</p>'
+    +rows.map((row,i)=>
+      '<div class="g10c-card" data-g10c-row="'+i+'"><div class="g10c-form">'
+      +'<label>Classe<input type="text" id="g10c-m-name-'+i
+      +'" value="'+esc(row.name)+'" placeholder="Es. Mago"></label>'
+      +'<label>Livello<input type="number" id="g10c-m-level-'+i
+      +'" inputmode="numeric" min="1" max="20" value="'
+      +row.level+'"></label>'
+      +'<label>Tipo di incantatore<select id="g10c-m-type-'+i+'">'
+      +G10C_TYPES.map(t=>'<option value="'+t+'"'
+        +(row.type===t?' selected':'')+'>'
+        +G10C_TYPE_LABEL[t]+'</option>').join('')
+      +'</select></label></div>'
+      +(rows.length>1?'<div class="row">'
+        +g10cBtn('multi-del','Togli classe',i)+'</div>':'')
+      +'</div>').join('')
+    +'<div class="row">'
+    +(rows.length<6?g10cBtn('multi-add','+ Aggiungi classe'):'')
+    +g10cBtn('multi-calc','Ricalcola',null,'act')+'</div>'
+    +'<div class="g10c-card"><p class="small">Livello totale: '
+    +'<strong>'+r.total+'</strong>'
+    +(r.total>20?' <span class="g10c-bad">(oltre 20: controlla '
+      +'i livelli)</span>':'')
+    +' · livello incantatore: <strong>'+r.casterLevel+'</strong>'
+    +(r.single&&r.casterLevel?' (una sola classe incantatrice: '
+      +'vale la sua progressione)':'')
+    +'</p><p class="small">Slot combinati: <strong>'
+    +g10cSlotsText(r.slots)+'</strong></p>'
+    +(r.pact.count?'<p class="small">Slot del Patto (separati): '
+      +'<strong>'+r.pact.count+' di '+r.pact.level+'°</strong>'
+      +' · riposo breve</p>':'')
+    +'<p class="small">Sulla scheda ora: '
+    +g10cSlotsText(c.slotsTotal||[])+'.</p>'
+    +'<p class="small">Correggi pure i numeri prima di applicare: '
+    +'quello che applichi resta modificabile dalla scheda.</p>'
+    +'<div class="g10c-slots">'
+    +r.slots.map((n,i)=>'<label>'+(i+1)+'°'
+      +'<input type="number" id="g10c-m-slot-'+i
+      +'" inputmode="numeric" min="0" max="'+G10C_CAPS[i]
+      +'" value="'+n+'"></label>').join('')
+    +'</div><div class="row">'
+    +g10cBtn('multi-apply','Applica slot alla scheda',null,'act')
+    +(pactOnly?g10cBtn('multi-apply-pact',
+      'Applica slot del Patto (unico incantatore)'):'')
+    +'</div><div class="row">'
+    +g10cBtn('multi-apply-class',
+      'Aggiorna anche classe e livello sulla scheda')
+    +'</div></div>';
+}
+
+/* ---------- azioni ---------- */
+function g10cAfter(msg,sheetChanged){
+  g10cPersist(!!sheetChanged);
+  if(msg)showToast(msg);
+  g10cRender();
+}
+document.addEventListener('click',e=>{
+  const btn=e.target.closest&&e.target.closest('[data-g10c]');
+  if(!btn)return;
+  const act=btn.getAttribute('data-g10c');
+  const arg=btn.getAttribute('data-arg');
+  const c=C(); if(!c)return;
+  const g=g10cData();
+  if(act!=='del')g10cConfirmId=null;
+  if(act!=='attune-force')g10cWarn='';
+
+  if(act==='tab'){ g10cSection=arg; g10cEditId=null; g10cRender(); }
+  else if(act==='edit'){ g10cEditId=arg; g10cRender(); }
+  else if(act==='edit-cancel'){ g10cEditId=null; g10cRender(); }
+  else if(act==='del'){ g10cConfirmId=arg; g10cRender(); }
+  else if(act==='del-confirm'){
+    let sheet=false;
+    g.items=g.items.filter(i=>i.id!==arg);
+    g.companions=g.companions.filter(i=>i.id!==arg);
+    g.forms=g.forms.filter(i=>i.id!==arg);
+    if(g.activeForm&&g.activeForm.formId===arg)g.activeForm=null;
+    g10cSyncAttunement(c,g); sheet=true;
+    g10cEditId=null; g10cConfirmId=null;
+    g10cAfter('Eliminato.',sheet);
+  }
+
+  /* 6 oggetti */
+  else if(act==='item-save'){
+    const name=g10cVal('g10c-i-name').trim();
+    if(!name){ g10cWarn='Dai un nome all\'oggetto.'; g10cRender(); return; }
+    const max=g10cClamp(g10cVal('g10c-i-max'),0,999,0);
+    const old=g.items.find(i=>i.id===g10cEditId);
+    const item=g10cSanItem({id:old?old.id:g10cId('ogg'),name,
+      attune:$('g10c-i-attune')&&$('g10c-i-attune').checked,
+      attuned:old?old.attuned:false,chargesMax:max,
+      charges:old?Math.min(old.charges,max):max,
+      recharge:g10cVal('g10c-i-recharge'),
+      rechargeAmt:g10cClamp(g10cVal('g10c-i-amt'),0,999,0),
+      notes:g10cVal('g10c-i-notes')});
+    if(!item.attune)item.attuned=false;
+    if(old)g.items[g.items.indexOf(old)]=item; else g.items.push(item);
+    g10cSyncAttunement(c,g); g10cEditId=null;
+    g10cAfter('Oggetto salvato: '+name+'.',true);
+  }
+  else if(act==='attune'||act==='attune-force'){
+    const item=g.items.find(i=>i.id===(arg||g10cWarnId));
+    if(!item)return;
+    if(!item.attuned&&act==='attune'&&g10cAttuned(g).length>=3){
+      g10cWarn='Sintonia piena (3/3): interrompi prima la sintonia '
+        +'con un altro oggetto. Se hai un\'eccezione (talento, '
+        +'oggetto speciale), tocca di nuovo per forzare.';
+      g10cWarnId=item.id;
+      showToast('Avviso: hai gia 3 oggetti in sintonia.');
+      /* secondo tocco sullo stesso pulsante = forza */
+      btn.setAttribute('data-g10c','attune-force');
+      g10cRender();
+      const b=document.querySelector(
+        '[data-g10c="attune"][data-arg="'+item.id+'"]');
+      if(b){ b.setAttribute('data-g10c','attune-force');
+        b.textContent='Forza sintonia (eccezione)'; }
+      return;
+    }
+    item.attuned=!item.attuned; g10cWarnId=null;
+    g10cSyncAttunement(c,g);
+    g10cAfter(item.attuned?'In sintonia con '+item.name
+      +' ('+g10cAttuned(g).length+'/3).'
+      :'Sintonia interrotta: '+item.name+'.',true);
+  }
+  else if(act==='charge-use'||act==='charge-plus'
+          ||act==='charge-minus'){
+    const item=g.items.find(i=>i.id===arg); if(!item)return;
+    if(act==='charge-use'){
+      if(item.charges<=0){
+        showToast(item.name+': nessuna carica rimasta.'); return; }
+      item.charges--;
+      g10cAfter(item.name+': carica usata, ne restano '
+        +item.charges+'/'+item.chargesMax+'.');
+    }else{
+      item.charges=g10cClamp(item.charges
+        +(act==='charge-plus'?1:-1),0,item.chargesMax,item.charges);
+      g10cAfter(item.name+': cariche '+item.charges
+        +'/'+item.chargesMax+'.');
+    }
+  }
+  else if(act==='recharge'){
+    let n=0;
+    g.items.forEach(i=>{
+      if(i.recharge===arg&&i.charges<i.chargesMax){
+        i.charges=i.rechargeAmt
+          ?Math.min(i.chargesMax,i.charges+i.rechargeAmt)
+          :i.chargesMax;
+        n++;
+      }
+    });
+    g10cAfter(n?'Cariche recuperate ('+G10C_RECHARGE[arg]+') su '
+      +n+' oggett'+(n===1?'o':'i')+'.'
+      :'Nessun oggetto da ricaricare '+G10C_RECHARGE[arg]+'.');
+  }
+
+  /* 7 famiglio */
+  else if(act==='comp-save'){
+    const name=g10cVal('g10c-p-name').trim();
+    if(!name){ g10cWarn='Dai un nome al compagno.'; g10cRender(); return; }
+    const max=g10cClamp(g10cVal('g10c-p-hpmax'),1,9999,1);
+    const old=g.companions.find(x=>x.id===g10cEditId);
+    const comp=g10cSanComp({id:old?old.id:g10cId('fam'),name,
+      type:g10cVal('g10c-p-type'),
+      ac:g10cClamp(g10cVal('g10c-p-ac'),0,40,10),hpMax:max,
+      hp:old?Math.min(old.hp,max):max,
+      speed:g10cVal('g10c-p-speed'),
+      attacks:g10cVal('g10c-p-attacks'),
+      notes:g10cVal('g10c-p-notes')});
+    if(old)g.companions[g.companions.indexOf(old)]=comp;
+    else g.companions.push(comp);
+    g10cEditId=null;
+    g10cAfter('Compagno salvato: '+name+'.');
+  }
+  else if(act==='comp-dmg'||act==='comp-heal'||act==='comp-full'){
+    const x=g.companions.find(v=>v.id===arg); if(!x)return;
+    const amt=g10cReadAmt();
+    if(act==='comp-full')x.hp=x.hpMax;
+    else if(act==='comp-dmg')x.hp=Math.max(0,x.hp-amt);
+    else x.hp=Math.min(x.hpMax,x.hp+amt);
+    g10cAfter(x.name+': PF '+x.hp+'/'+x.hpMax
+      +(x.hp<=0?' — a terra!':'.'));
+  }
+
+  /* 8 forme */
+  else if(act==='form-save'){
+    const name=g10cVal('g10c-f-name').trim();
+    if(!name){ g10cWarn='Dai un nome alla forma.'; g10cRender(); return; }
+    const old=g.forms.find(x=>x.id===g10cEditId);
+    const form=g10cSanForm({id:old?old.id:g10cId('frm'),name,
+      ac:g10cClamp(g10cVal('g10c-f-ac'),0,40,10),
+      hpMax:g10cClamp(g10cVal('g10c-f-hpmax'),1,9999,1),
+      speed:g10cVal('g10c-f-speed'),
+      attacks:g10cVal('g10c-f-attacks'),
+      notes:g10cVal('g10c-f-notes')});
+    if(old){
+      g.forms[g.forms.indexOf(old)]=form;
+      if(g.activeForm&&g.activeForm.formId===form.id)
+        g.activeForm.hp=Math.min(g.activeForm.hp,form.hpMax);
+    }else g.forms.push(form);
+    g10cEditId=null;
+    g10cAfter('Forma salvata: '+name+'.');
+  }
+  else if(act==='form-start'){
+    const form=g.forms.find(x=>x.id===arg); if(!form)return;
+    const prev=g.activeForm
+      ?g.forms.find(x=>x.id===g.activeForm.formId):null;
+    g.activeForm={formId:form.id,hp:form.hpMax,overflow:0};
+    g10cAfter('Forma assunta: '+form.name+' (PF '+form.hpMax
+      +', CA '+form.ac+')'
+      +(prev&&prev.id!==form.id?'. La forma precedente ('
+        +prev.name+') e terminata.':'.'));
+  }
+  else if(act==='form-dmg'||act==='form-heal'){
+    const af=g.activeForm; if(!af)return;
+    const form=g.forms.find(x=>x.id===af.formId); if(!form)return;
+    const amt=g10cReadAmt();
+    if(act==='form-heal'){
+      af.hp=Math.min(form.hpMax,af.hp+amt); af.overflow=0;
+      g10cAfter(form.name+': PF forma '+af.hp+'/'+form.hpMax+'.');
+    }else if(amt>=af.hp){
+      af.overflow=amt-af.hp; af.hp=0;
+      g10cAfter(form.name+' a 0 PF: la forma termina'
+        +(af.overflow?' con '+af.overflow+' danni in eccesso.':'.'));
+    }else{
+      af.hp-=amt;
+      g10cAfter(form.name+': PF forma '+af.hp+'/'+form.hpMax
+        +'. I tuoi PF restano '+c.hpCurrent+'/'+c.hpMax+'.');
+    }
+  }
+  else if(act==='form-overflow'){
+    const af=g.activeForm; if(!af)return;
+    let dmg=af.overflow;
+    const absorbed=Math.min(c.hpTemp||0,dmg);
+    c.hpTemp=(c.hpTemp||0)-absorbed; dmg-=absorbed;
+    c.hpCurrent=Math.max(0,c.hpCurrent-dmg);
+    g.activeForm=null;
+    g10cAfter('Eccesso applicato: i tuoi PF sono '
+      +c.hpCurrent+'/'+c.hpMax+'. Forma terminata.',true);
+  }
+  else if(act==='form-end'){
+    const form=g.activeForm
+      ?g.forms.find(x=>x.id===g.activeForm.formId):null;
+    g.activeForm=null;
+    g10cAfter('Forma terminata'+(form?': '+form.name:'')
+      +'. Torni ai tuoi PF '+c.hpCurrent+'/'+c.hpMax+'.');
+  }
+
+  /* 9 multiclase */
+  else if(act==='multi-add'||act==='multi-del'
+          ||act==='multi-calc'){
+    g.classes=g10cCollectClasses();
+    if(act==='multi-add'&&g.classes.length<6)
+      g.classes.push({name:'',level:1,type:'none'});
+    if(act==='multi-del')
+      g.classes.splice(g10cClamp(arg,0,5,0),1);
+    if(!g.classes.length)g.classes=[{name:'',level:1,type:'full'}];
+    g10cPersist(false); g10cRender();
+  }
+  else if(act==='multi-apply'||act==='multi-apply-pact'){
+    g.classes=g10cCollectClasses();
+    const r=g10cCalc(g.classes);
+    let slots;
+    if(act==='multi-apply-pact'){
+      slots=Array(9).fill(0);
+      if(r.pact.count)slots[r.pact.level-1]=r.pact.count;
+    }else{
+      slots=r.slots.map((n,i)=>g10cClamp(
+        g10cVal('g10c-m-slot-'+i),0,G10C_CAPS[i],n));
+    }
+    c.slotsTotal=slots;
+    c.slotsSpent=(c.slotsSpent||Array(9).fill(0))
+      .map((v,i)=>Math.min(v||0,slots[i]));
+    g10cAfter('Slot applicati alla scheda: '
+      +g10cSlotsText(slots)
+      +(r.pact.count&&act!=='multi-apply-pact'
+        ?'. Slot del Patto separati: '+r.pact.count+' di '
+          +r.pact.level+'° (non sommati).':'.'),true);
+  }
+  else if(act==='multi-apply-class'){
+    g.classes=g10cCollectClasses();
+    const r=g10cCalc(g.classes);
+    c.level=g10cClamp(r.total,1,20,c.level);
+    const label=g.classes.filter(x=>x.name)
+      .map(x=>x.name+' '+x.level).join(' / ');
+    if(label)c.clazz=label;
+    g10cAfter('Scheda aggiornata: '+c.clazz+', livello '
+      +c.level+'.',true);
+  }
+});
+let g10cWarnId=null;
+
+window.__g10c={open:g10cOpen,calc:g10cCalc};
+})();
