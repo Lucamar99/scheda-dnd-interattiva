@@ -1149,30 +1149,34 @@ function focusHotspot(id){
 /* Fit celle Armi: UNA riga per cella, mai wrap (le seconde righe
    venivano attraversate dalle linee stampate). Abbreviazioni sempre
    attive per danno/note/nomi lunghi, misura canvas conservativa:
-   font fallback largo (Arial 600, non il condensed reale) + 12%
-   di margine, testo entro colonna-8%. Ellipsis CSS solo ultima
+   font fallback largo (Arial 600, non il condensed reale) + 20%
+   di margine, testo entro colonna-12%. Ellipsis CSS solo ultima
    risorsa. Altezza cella = riga stampata, centrata verticalmente. */
 const weaponMeasureCtx = (()=>{ try{ return document.createElement('canvas').getContext('2d'); }catch(e){ return null; } })();
 function abbreviateWeaponText(t){
   return String(t)
     .replace(/marchio del cacciatore/gi,'Marchio Cacc.')
     .replace(/rallentamento/gi,'Rallent.').replace(/vessazione/gi,'Vessaz.')
-    .replace(/concentrazione/gi,'conc.').replace(/gittata/gi,'gitt.')
+    .replace(/concentrazione/gi,'conc.')
+    /* «gittata» davanti a una distanza è ridondante: via del tutto
+       («Rallent. · 45/180 m»); da sola resta «gitt.» */
+    .replace(/gittata\s+(?=\d)/gi,'').replace(/gittata/gi,'gitt.')
     .replace(/perforanti/gi,'perf.').replace(/taglienti/gi,'tagl.')
     .replace(/contundenti/gi,'cont.').replace(/leggera/gi,'legg.')
     .replace(/pesante/gi,'pes.').replace(/accurata/gi,'acc.')
-    .replace(/versatile/gi,'vers.').replace(/a ogni colpo/gi,'/colpo')
+    .replace(/versatile/gi,'vers.').replace(/maestria/gi,'maestr.')
+    .replace(/a ogni colpo/gi,'/colpo')
     .replace(/\s+/g,' ').trim();
 }
 function weaponTextWidth(text, px){
   const ctx=weaponMeasureCtx;
-  if(!ctx) return text.length*px*0.62*1.12; // fallback largo
+  if(!ctx) return text.length*px*0.62*1.20; // fallback largo
   ctx.font=`600 ${px}px Arial,Helvetica,Roboto,system-ui,sans-serif`;
-  return ctx.measureText(text).width*1.12; // margine extra 12%
+  return ctx.measureText(text).width*1.20; // margine extra 20%
 }
 function fitWeaponCell(l, fs){
-  const maxW=l.w*fs*0.92; // entro colonna-8%
-  const maxPx=l.size*fs, minPx=6.0*fs;
+  const maxW=l.w*fs*0.88; // entro colonna-12%
+  const maxPx=l.size*fs, minPx=5.0*fs;
   const text=abbreviateWeaponText(l.text);
   if(weaponTextWidth(text,maxPx)<=maxW) return {text, px:maxPx};
   if(weaponTextWidth(text,minPx)>maxW) return {text, px:minPx}; // ellipsis CSS
